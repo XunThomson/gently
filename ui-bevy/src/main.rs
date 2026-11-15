@@ -50,6 +50,7 @@ fn main() {
                 shell::seek_on_click,
                 shell::sync_confirm,
                 shell::sync_header_action,
+                shell::submit_scan,
                 shell::submit_search,
                 shell::hotkeys,
             )

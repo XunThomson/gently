@@ -249,6 +249,14 @@ pub struct ConfirmDesc;
 #[derive(Component)]
 pub struct HeaderAction;
 
+/// 「扫描本地目录」整组（只在本地音乐页出现）。
+#[derive(Component)]
+pub struct ScanBar;
+
+/// 扫描目录输入框。
+#[derive(Component)]
+pub struct ScanInput;
+
 /// 顶栏搜索框。回车 → 走核心的 `library.local.list{query}`；Esc 清空。
 #[derive(Component)]
 pub struct SearchInput;
@@ -662,6 +670,91 @@ pub fn setup(
                                 HeaderSubtitle,
                                 TextLayout::no_wrap(),
                             ));
+                        });
+
+                        /* 扫描目录：输入路径 → library.local.scan（只在本地音乐页出现） */
+                        head.spawn((
+                            Node {
+                                display: Display::None,
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: px(8.0),
+                                ..default()
+                            },
+                            ScanBar,
+                        ))
+                        .with_children(|scan| {
+                            scan.spawn((
+                                Text::new(strings.t(*lang, "page.local.scanTitle")),
+                                TextFont {
+                                    font: face.clone(),
+                                    font_size: FontSize::Px(12.0),
+                                    ..default()
+                                },
+                                RoleFg("textTertiary"),
+                                TextLayout::no_wrap(),
+                            ));
+                            scan.spawn((
+                                TextInput,
+                                ScanInput,
+                                Text::new(""),
+                                EditableText {
+                                    allow_newlines: false,
+                                    ..default()
+                                },
+                                TextCursorStyle::default(),
+                                TextFont {
+                                    font: face.clone(),
+                                    font_size: FontSize::Px(13.0),
+                                    ..default()
+                                },
+                                Node {
+                                    width: px(300.0),
+                                    height: px(32.0),
+                                    padding: UiRect {
+                                        left: px(12.0),
+                                        right: px(12.0),
+                                        top: px(6.0),
+                                        bottom: px(6.0),
+                                    },
+                                    align_items: AlignItems::Center,
+                                    border_radius: BorderRadius::all(px(10.0)),
+                                    ..default()
+                                },
+                            ))
+                            .insert((
+                                RoleBg("surfaceAlt"),
+                                RoleBorder("borderSubtle"),
+                                BorderColor::all(TRANSPARENT),
+                                TabIndex(0),
+                            ));
+                            scan.spawn(chip(
+                                strings.t(*lang, "page.local.scanStart"),
+                                I18nText("page.local.scanStart"),
+                                &face,
+                                13.0,
+                                "surfaceAlt",
+                                "textSecondary",
+                            ))
+                            .observe(
+                                |_: On<Activate>,
+                                 inputs: Query<&EditableText, With<ScanInput>>,
+                                 worker: Res<Worker>,
+                                 mut library: ResMut<Library>| {
+                                    let Ok(input) = inputs.single() else {
+                                        return;
+                                    };
+                                    let path = input.value().to_string().trim().to_string();
+                                    if path.is_empty() {
+                                        return;
+                                    }
+                                    library.state = LoadState::Loading;
+                                    worker.invoke(
+                                        "library.local.scan",
+                                        json!({ "dirs": [path], "recursive": true }),
+                                    );
+                                },
+                            );
                         });
 
                         /* 危险操作的入口：只在「最近播放」页出现；点击先弹确认 */
@@ -1594,19 +1687,57 @@ pub fn sync_confirm(
     }
 }
 
-/// 页头危险操作入口：只在「最近播放」页出现。
-pub fn sync_header_action(nav: Res<NavState>, mut actions: Query<&mut Node, With<HeaderAction>>) {
+/// 页头动作的显隐：「清空记录」只在最近播放，「扫描目录」只在本地音乐。
+pub fn sync_header_action(
+    nav: Res<NavState>,
+    mut actions: Query<&mut Node, (With<HeaderAction>, Without<ScanBar>)>,
+    mut scans: Query<&mut Node, (With<ScanBar>, Without<HeaderAction>)>,
+) {
     if !nav.is_changed() {
         return;
     }
-    let recent = PanelKind::Recent.tab();
     for mut node in &mut actions {
-        node.display = if nav.0 == recent {
+        node.display = if nav.0 == PanelKind::Recent.tab() {
             Display::Flex
         } else {
             Display::None
         };
     }
+    for mut node in &mut scans {
+        node.display = if nav.0 == PanelKind::Local.tab() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+}
+
+/// 扫描输入框里按回车 = 点「开始扫描」。
+pub fn submit_scan(
+    keys: Res<ButtonInput<KeyCode>>,
+    focus: Res<InputFocus>,
+    inputs: Query<&EditableText, With<ScanInput>>,
+    worker: Res<Worker>,
+    mut library: ResMut<Library>,
+) {
+    if !keys.just_pressed(KeyCode::Enter) {
+        return;
+    }
+    let Some(focused) = focus.get() else {
+        return;
+    };
+    let Ok(input) = inputs.get(focused) else {
+        return;
+    };
+    let path = input.value().to_string().trim().to_string();
+    if path.is_empty() {
+        return;
+    }
+    library.state = LoadState::Loading;
+    worker.invoke(
+        "library.local.scan",
+        json!({ "dirs": [path], "recursive": true }),
+    );
 }
 
 /// 点进度条跳转：读命中区的相对光标位置换算成秒数。
