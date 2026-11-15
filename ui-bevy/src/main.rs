@@ -39,6 +39,8 @@ fn main() {
                 shell::sync_content,
                 shell::sync_pools,
                 shell::rebuild_settings,
+                shell::rebuild_plugins,
+                shell::rebuild_downloads,
                 shell::sync_rows,
                 shell::sync_chrome,
                 shell::submit_search,

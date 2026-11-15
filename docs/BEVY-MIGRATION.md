@@ -165,6 +165,18 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
   **代价**：暂时没有滚动条、键盘翻页（PgUp/PgDn/Home/End）与触控板惯性——这是 R2 收尾项。
 - 行池 32 行 ≈ 一屏 15 行 + 缓冲；303 首与 10 万首的节点数与内存相同。
 
+### 5.5 R3 首批视图（收藏 / 插件 / 下载）
+
+- 面板收敛成 `PanelKind` + `PanelView`：导航下标 → 面板一一对应，`sync_content` 用**一次**查询切显隐，
+  不再是为每个面板各写一个 marker 组件（原来三个，现在五类面板共用一套）。
+- 新增三个真实视图（全部走契约命令，零新命令）：
+  - **我的收藏** `library.favorites.list`（复用行池；1 条真实收藏）
+  - **插件管理** `plugin.list`（返回数组而非分页信封；2 个真实插件，显示名称/版本/启用态）
+  - **下载管理** `download.list`（空任务 → 产品自己的「暂无下载任务」文案；副标题按产品保持空）
+- 取舍：曲库类走**行池**（可到万级），插件/下载走**直接重建**（数量少、字段不同）。
+  两种模式并存是有意的，不是漏做——统一抽象会让「三种数据形状」被硬塞进同一个模板。
+- 现状：7 个侧栏入口里 **6 个是真的**；只剩「排行榜」（需要音源插件 + 网络）未迁移。
+
 ## 6. 缺口清单（这些是真实风险，不是待办美化）
 | 缺口 | 影响 | 方案 |
 |---|---|---|
@@ -184,11 +196,11 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
 |---|---|---|---|
 | 本地音乐 | `library.local.*` | ✅ 已迁移 | 扫描入口属 R5 |
 | 最近播放 | `library.history.*` | ✅ 已迁移 | 清空属 R5（危险操作） |
-| 收藏 / 歌单集合 | `library.favorites.*` / `playlists.*` | ✅ | 表格 + 行操作，R3 |
-| 排行 / 热门 | `catalog.topLists` / `topList` / `recommend.home` | ✅ | 封面图需要 `png` 解码与缓存，R2 |
+| 收藏 / 歌单集合 | `library.favorites.*` / `playlists.*` | ✅ 收藏已迁移（§5.5）；歌单集合未做 | R3 余项 |
+| 排行 / 热门 | `catalog.topLists` / `topList` / `recommend.home` | ⚠️ 需要已启用音源 + 网络；未迁移 | R3 余项 |
 | 搜索 | `catalog.search`（流式事件） / `library.local.list{query}` | ⚠️ 本地搜索已通（§5.3）；全音源搜索仍需事件桥 + IME 人工验证 | R3 |
-| 下载 | `download.*` | ✅ | 进度条用事件驱动，R5 |
-| 插件管理 | `plugin.*` | ✅ | 导入需要原生文件对话框（新依赖 `rfd`），R5 |
+| 下载 | `download.*` | ✅ 列表已迁移（§5.5）；下载/暂停/清理属 R5 | R5 |
+| 插件管理 | `plugin.*` | ✅ 列表已迁移（§5.5）；导入/启用/排序属 R5 | R5 |
 | 主题市场 | `skin.*` | ✅ | 预设缩略图，R3 |
 | 设置 | `system.*` | ✅ 诊断视图已迁移；数据目录迁移/重启应用属 R5 | R5 |
 | 播放页 / 歌词 | `catalog.lyrics*` + 播放链路 | ⚠️ | 歌词滚动 + 桌面歌词独立窗口，R4 |

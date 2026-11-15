@@ -17,7 +17,7 @@ use bevy::text::{EditableText, FontCx, FontSize, FontSource, TextCursorStyle};
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, Button, TextInput};
 
-use crate::core_bridge::{Library, LoadState, Worker};
+use crate::core_bridge::{Library, LoadState, PluginRow, Worker};
 use crate::i18n::{Lang, Strings};
 use crate::theme::{RoleBg, RoleBorder, RoleFg, Theme, UiTheme, TRANSPARENT};
 
@@ -36,14 +36,10 @@ const NAV_KEYS: [&str; 7] = [
 
 /// 「本地音乐」在 [`NAV_KEYS`] 里的下标。
 const LOCAL_TAB: usize = 6;
-/// 「最近播放」在 [`NAV_KEYS`] 里的下标。
-const RECENT_TAB: usize = 3;
-/// 「设置」在 [`NAV_KEYS`] 里的下标。
-const SETTINGS_TAB: usize = 4;
 
-/// 支持的视图：列表两个 + 设置里的「本机核心」诊断。
+/// 支持的视图：有真实数据与真实布局的那些。
 fn is_migrated(tab: usize) -> bool {
-    tab == LOCAL_TAB || tab == RECENT_TAB || tab == SETTINGS_TAB
+    PanelKind::from_tab(tab).is_some()
 }
 
 /// 全局字体：优先系统里的中文字体。切片**不打包**字体文件（计划 R2）。
@@ -65,15 +61,53 @@ pub struct HeaderTitle;
 #[derive(Component)]
 pub struct HeaderSubtitle;
 
-#[derive(Component)]
-pub struct LocalPanel;
+/// 内容区的面板种类：导航 tab → 面板一一对应。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanelKind {
+    Downloads,
+    Local,
+    Recent,
+    Favorites,
+    Plugins,
+    Settings,
+}
+
+impl PanelKind {
+    /// 对应的导航下标（与 [`NAV_KEYS`] 对齐）。
+    pub fn tab(self) -> usize {
+        match self {
+            PanelKind::Downloads => 1,
+            PanelKind::Plugins => 2,
+            PanelKind::Recent => 3,
+            PanelKind::Settings => 4,
+            PanelKind::Favorites => 5,
+            PanelKind::Local => 6,
+        }
+    }
+
+    pub fn from_tab(tab: usize) -> Option<Self> {
+        match tab {
+            1 => Some(PanelKind::Downloads),
+            2 => Some(PanelKind::Plugins),
+            3 => Some(PanelKind::Recent),
+            4 => Some(PanelKind::Settings),
+            5 => Some(PanelKind::Favorites),
+            6 => Some(PanelKind::Local),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Component)]
-pub struct HistoryPanel;
+pub struct PanelView(pub PanelKind);
 
-/// 设置页「本机核心」诊断面板（`system.status`）。
+/// 插件列表面板（数量少，直接重建，不做行池）。
 #[derive(Component)]
-pub struct SettingsPanel;
+pub struct PluginListPanel;
+
+/// 下载任务面板（同上）。
+#[derive(Component)]
+pub struct DownloadListPanel;
 
 #[derive(Component)]
 pub struct ListRow;
@@ -83,6 +117,7 @@ pub struct ListRow;
 pub enum TrackSource {
     Local,
     Recent,
+    Favorites,
 }
 
 /// 行高：虚拟列表按固定行高换算可见区间。
@@ -578,7 +613,7 @@ pub fn setup(
                             overflow: Overflow::clip(),
                             ..default()
                         },
-                        LocalPanel,
+                        PanelView(PanelKind::Local),
                         VirtualList::new(TrackSource::Local),
                     ))
                     .with_children(|list| {
@@ -599,7 +634,7 @@ pub fn setup(
                             display: Display::None,
                             ..default()
                         },
-                        HistoryPanel,
+                        PanelView(PanelKind::Recent),
                         VirtualList::new(TrackSource::Recent),
                     ))
                     .with_children(|list| {
@@ -616,11 +651,59 @@ pub fn setup(
                             width: percent(100),
                             flex_grow: 1.0,
                             flex_direction: FlexDirection::Column,
+                            overflow: Overflow::clip(),
+                            display: Display::None,
+                            ..default()
+                        },
+                        PanelView(PanelKind::Favorites),
+                        VirtualList::new(TrackSource::Favorites),
+                    ))
+                    .with_children(|list| {
+                        spawn_empty_state(list, TrackSource::Favorites, &face, view_pad_x);
+                        for slot in 0..POOL_SLOTS {
+                            spawn_pool_row(list, slot, &face);
+                        }
+                    })
+                    .observe(scroll_virtual_list);
+
+                /* 插件数量少，直接重建（不走行池） */
+                content.spawn((
+                    Node {
+                        width: percent(100),
+                        flex_grow: 1.0,
+                        flex_direction: FlexDirection::Column,
+                        overflow: Overflow::clip(),
+                        display: Display::None,
+                        ..default()
+                    },
+                    PanelView(PanelKind::Plugins),
+                    PluginListPanel,
+                ));
+
+                content.spawn((
+                    Node {
+                        width: percent(100),
+                        flex_grow: 1.0,
+                        flex_direction: FlexDirection::Column,
+                        overflow: Overflow::clip(),
+                        display: Display::None,
+                        ..default()
+                    },
+                    PanelView(PanelKind::Downloads),
+                    DownloadListPanel,
+                ));
+
+                content
+                    .spawn((
+                        Node {
+                            width: percent(100),
+                            flex_grow: 1.0,
+                            flex_direction: FlexDirection::Column,
                             overflow: Overflow::scroll_y(),
                             display: Display::None,
                             ..default()
                         },
-                        SettingsPanel,
+                        PanelView(PanelKind::Settings),
                         ScrollPosition::default(),
                     ))
                     .observe(scroll_panel);
@@ -812,58 +895,35 @@ pub fn sync_content(
         Option<&DbPathText>,
     )>,
     mut banners: Query<&mut Node, With<Banner>>,
-    mut local_panels: Query<
-        &mut Node,
-        (With<LocalPanel>, Without<HistoryPanel>, Without<SettingsPanel>, Without<Banner>),
-    >,
-    mut history_panels: Query<
-        &mut Node,
-        (With<HistoryPanel>, Without<LocalPanel>, Without<SettingsPanel>, Without<Banner>),
-    >,
-    mut settings_panels: Query<
-        &mut Node,
-        (With<SettingsPanel>, Without<LocalPanel>, Without<HistoryPanel>, Without<Banner>),
+    mut panels: Query<
+        (&PanelView, &mut Node),
+        (Without<Banner>, Without<PoolRow>, Without<ListEmpty>),
     >,
 ) {
     if !nav.is_changed() && !lang.is_changed() && !library.is_changed() {
         return;
     }
 
-    let local_visible = nav.0 == LOCAL_TAB;
-    for mut node in &mut local_panels {
-        node.display = if local_visible {
-            Display::Flex
-        } else {
-            Display::None
-        };
-    }
-    for mut node in &mut history_panels {
-        node.display = if nav.0 == RECENT_TAB {
-            Display::Flex
-        } else {
-            Display::None
-        };
-    }
-    for mut node in &mut settings_panels {
-        node.display = if nav.0 == SETTINGS_TAB {
+    for (view, mut node) in &mut panels {
+        node.display = if view.0.tab() == nav.0 {
             Display::Flex
         } else {
             Display::None
         };
     }
 
-    let searching = local_visible && library.data.query.is_some();
+    let kind = PanelKind::from_tab(nav.0);
+    let searching = kind == Some(PanelKind::Local) && library.data.query.is_some();
     let title = if searching {
         strings.t(*lang, "page.search.title")
-    } else if nav.0 == SETTINGS_TAB {
-        strings.t(*lang, "page.setting.title")
     } else {
         strings.t(*lang, NAV_KEYS[nav.0])
     };
-    let subtitle = if nav.0 == SETTINGS_TAB {
-        strings.t(*lang, "page.setting.diagnostics")
-    } else {
-        match library.state {
+    let subtitle = match kind {
+        Some(PanelKind::Settings) => strings.t(*lang, "page.setting.diagnostics"),
+        /* 产品里下载页没有副标题（`page.download.subtitle` 是空串），这里也不编一句 */
+        Some(PanelKind::Downloads) => String::new(),
+        _ => match library.state {
             LoadState::Loading => strings.t(*lang, "common.loading"),
             LoadState::Failed => "—".to_string(),
             LoadState::Ready => {
@@ -877,15 +937,22 @@ pub fn sync_content(
                         ],
                     )
                 } else {
-                    let (key, count) = if local_visible {
-                        ("page.local.subtitle", library.data.local_total)
-                    } else {
-                        ("page.recent.subtitle", library.data.recent_total)
+                    let (key, count) = match kind {
+                        Some(PanelKind::Recent) => {
+                            ("page.recent.subtitle", library.data.recent_total)
+                        }
+                        Some(PanelKind::Favorites) => {
+                            ("page.favorites.subtitle", library.data.favorites_total)
+                        }
+                        Some(PanelKind::Plugins) => {
+                            ("page.plugin.subtitle", library.data.plugins.len())
+                        }
+                        _ => ("page.local.subtitle", library.data.local_total),
                     };
                     strings.tf(*lang, key, &[("count", count.to_string())])
                 }
             }
-        }
+        },
     };
     let banner = library.error.clone();
 
@@ -937,6 +1004,7 @@ pub fn sync_pools(
         let (data, len) = match list.source {
             TrackSource::Local => (&library.data.local, library.data.local.len()),
             TrackSource::Recent => (&library.data.recent, library.data.recent.len()),
+            TrackSource::Favorites => (&library.data.favorites, library.data.favorites.len()),
         };
         let searching = list.source == TrackSource::Local && library.data.query.is_some();
 
@@ -1008,6 +1076,9 @@ pub fn sync_pools(
                 LoadState::Loading => strings.t(*lang, "common.loading"),
                 _ if searching => strings.t(*lang, "page.search.empty"),
                 _ if list.source == TrackSource::Local => strings.t(*lang, "page.local.empty"),
+                _ if list.source == TrackSource::Favorites => {
+                    strings.t(*lang, "page.favorites.empty")
+                }
                 _ => strings.t(*lang, "page.recent.empty"),
             };
         }
@@ -1026,6 +1097,7 @@ fn scroll_virtual_list(
     let len = match list.source {
         TrackSource::Local => library.data.local.len(),
         TrackSource::Recent => library.data.recent.len(),
+        TrackSource::Favorites => library.data.favorites.len(),
     };
     let delta = match on_scroll.unit {
         MouseScrollUnit::Line => on_scroll.y * ROW_HEIGHT,
@@ -1219,7 +1291,7 @@ pub fn rebuild_settings(
     font: Res<UiFont>,
     strings: Res<Strings>,
     theme: Res<Theme>,
-    panels: Query<Entity, With<SettingsPanel>>,
+    panels: Query<(Entity, &PanelView)>,
 ) {
     if !library.is_changed() && !lang.is_changed() {
         return;
@@ -1283,13 +1355,270 @@ pub fn rebuild_settings(
     rows.push((strings.t(*lang, "page.setting.diagCredentials"), credentials));
 
     for panel in &panels {
-        commands.entity(panel).despawn_children();
-        commands.entity(panel).with_children(|list| {
+        if panel.1 .0 != PanelKind::Settings {
+            continue;
+        }
+        commands.entity(panel.0).despawn_children();
+        commands.entity(panel.0).with_children(|list| {
             for (label, value) in &rows {
                 spawn_kv_row(list, label, value, &face, pad);
             }
         });
     }
+}
+
+/// 插件列表：数量少，数据/语言变化时直接重建。
+pub fn rebuild_plugins(
+    mut commands: Commands,
+    library: Res<Library>,
+    lang: Res<Lang>,
+    font: Res<UiFont>,
+    strings: Res<Strings>,
+    theme: Res<Theme>,
+    panels: Query<(Entity, &PanelView), With<PluginListPanel>>,
+) {
+    if !library.is_changed() && !lang.is_changed() {
+        return;
+    }
+
+    let face = font.0.clone();
+    let pad = theme.num_or("components.view.paddingX", 28.0);
+    let empty = strings.t(*lang, "page.plugin.empty");
+    let plugins = library.data.plugins.clone();
+
+    for (panel, _) in &panels {
+        commands.entity(panel).despawn_children();
+        commands.entity(panel).with_children(|list| {
+            if plugins.is_empty() {
+                list.spawn((
+                    Node {
+                        width: percent(100),
+                        padding: UiRect {
+                            left: px(pad),
+                            right: px(pad),
+                            top: px(24.0),
+                            bottom: px(24.0),
+                        },
+                        ..default()
+                    },
+                    Text::new(empty.clone()),
+                    TextFont {
+                        font: face.clone(),
+                        font_size: FontSize::Px(13.0),
+                        ..default()
+                    },
+                    RoleFg("textTertiary"),
+                ));
+                return;
+            }
+            for plugin in &plugins {
+                spawn_plugin_row(list, plugin, &face, pad, &strings, *lang);
+            }
+        });
+    }
+}
+
+/// 下载任务面板：数量少，直接重建。
+pub fn rebuild_downloads(
+    mut commands: Commands,
+    library: Res<Library>,
+    lang: Res<Lang>,
+    font: Res<UiFont>,
+    strings: Res<Strings>,
+    theme: Res<Theme>,
+    panels: Query<(Entity, &PanelView), With<DownloadListPanel>>,
+) {
+    if !library.is_changed() && !lang.is_changed() {
+        return;
+    }
+
+    let face = font.0.clone();
+    let pad = theme.num_or("components.view.paddingX", 28.0);
+    let empty = strings.t(*lang, "page.download.empty");
+    let downloads = library.data.downloads.clone();
+
+    for (panel, _) in &panels {
+        commands.entity(panel).despawn_children();
+        commands.entity(panel).with_children(|list| {
+            if downloads.is_empty() {
+                list.spawn((
+                    Node {
+                        width: percent(100),
+                        padding: UiRect {
+                            left: px(pad),
+                            right: px(pad),
+                            top: px(24.0),
+                            bottom: px(24.0),
+                        },
+                        ..default()
+                    },
+                    Text::new(empty.clone()),
+                    TextFont {
+                        font: face.clone(),
+                        font_size: FontSize::Px(13.0),
+                        ..default()
+                    },
+                    RoleFg("textTertiary"),
+                ));
+                return;
+            }
+            for task in &downloads {
+                spawn_download_row(list, task, &face, pad, &strings, *lang);
+            }
+        });
+    }
+}
+
+fn spawn_download_row(
+    parent: &mut ChildSpawnerCommands,
+    task: &crate::core_bridge::DownloadRow,
+    font: &FontSource,
+    pad: f32,
+    strings: &Strings,
+    lang: Lang,
+) {
+    let status = match task.status.as_str() {
+        "pending" => strings.t(lang, "page.download.status.pending"),
+        "downloading" => strings.t(lang, "page.download.status.downloading"),
+        "paused" => strings.t(lang, "page.download.status.paused"),
+        "done" => strings.t(lang, "page.download.status.done"),
+        "error" => strings.t(lang, "page.download.status.error"),
+        other => other.to_string(),
+    };
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                padding: UiRect {
+                    left: px(pad),
+                    right: px(pad),
+                    top: px(10.0),
+                    bottom: px(10.0),
+                },
+                column_gap: px(12.0),
+                border: UiRect {
+                    left: px(0.0),
+                    right: px(0.0),
+                    top: px(0.0),
+                    bottom: px(1.0),
+                },
+                ..default()
+            },
+            RoleBorder("divider"),
+            BorderColor::all(TRANSPARENT),
+        ))
+        .with_children(|row| {
+            row.spawn((
+                Text::new(task.title.clone()),
+                TextFont {
+                    font: font.clone(),
+                    font_size: FontSize::Px(13.5),
+                    ..default()
+                },
+                RoleFg("textPrimary"),
+                TextLayout::no_wrap(),
+                Node {
+                    flex_grow: 1.0,
+                    ..default()
+                },
+            ));
+            row.spawn((
+                Text::new(status),
+                TextFont {
+                    font: font.clone(),
+                    font_size: FontSize::Px(12.0),
+                    ..default()
+                },
+                RoleFg("textSecondary"),
+                TextLayout::no_wrap(),
+            ));
+            row.spawn((
+                Text::new(task.size_text.clone()),
+                TextFont {
+                    font: font.clone(),
+                    font_size: FontSize::Px(12.0),
+                    ..default()
+                },
+                RoleFg("textTertiary"),
+                TextLayout::no_wrap(),
+            ));
+        });
+}
+
+fn spawn_plugin_row(    parent: &mut ChildSpawnerCommands,
+    plugin: &PluginRow,
+    font: &FontSource,
+    pad: f32,
+    strings: &Strings,
+    lang: Lang,
+) {
+    let state = if plugin.enabled {
+        strings.t(lang, "common.enabled")
+    } else {
+        strings.t(lang, "common.disabled")
+    };
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                padding: UiRect {
+                    left: px(pad),
+                    right: px(pad),
+                    top: px(10.0),
+                    bottom: px(10.0),
+                },
+                column_gap: px(12.0),
+                border: UiRect {
+                    left: px(0.0),
+                    right: px(0.0),
+                    top: px(0.0),
+                    bottom: px(1.0),
+                },
+                ..default()
+            },
+            RoleBorder("divider"),
+            BorderColor::all(TRANSPARENT),
+        ))
+        .with_children(|row| {
+            row.spawn((
+                Text::new(plugin.name.clone()),
+                TextFont {
+                    font: font.clone(),
+                    font_size: FontSize::Px(13.5),
+                    ..default()
+                },
+                RoleFg("textPrimary"),
+                TextLayout::no_wrap(),
+                Node {
+                    flex_grow: 1.0,
+                    ..default()
+                },
+            ));
+            row.spawn((
+                Text::new(format!("v{}", plugin.version)),
+                TextFont {
+                    font: font.clone(),
+                    font_size: FontSize::Px(12.0),
+                    ..default()
+                },
+                RoleFg("textSecondary"),
+                TextLayout::no_wrap(),
+            ));
+            row.spawn((
+                Text::new(state),
+                TextFont {
+                    font: font.clone(),
+                    font_size: FontSize::Px(12.0),
+                    ..default()
+                },
+                RoleFg("textTertiary"),
+                TextLayout::no_wrap(),
+            ));
+        });
 }
 
 fn spawn_kv_row(

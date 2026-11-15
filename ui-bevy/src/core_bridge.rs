@@ -26,6 +26,23 @@ pub struct TrackRow {
     pub duration: String,
 }
 
+/// 已安装插件（`plugin.list`）里界面要显示的字段。
+#[derive(Clone, Debug, Default)]
+pub struct PluginRow {
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    pub enabled: bool,
+}
+
+/// 下载任务（`download.list`）里界面要显示的字段。
+#[derive(Clone, Debug, Default)]
+pub struct DownloadRow {
+    pub title: String,
+    pub status: String,
+    pub size_text: String,
+}
+
 /// `system.status` 的快照（设置页「本机核心」那一块）。
 #[derive(Clone, Debug, Default)]
 pub struct SystemStatus {
@@ -48,6 +65,10 @@ pub struct LibraryData {
     pub local_total: usize,
     pub recent: Vec<TrackRow>,
     pub recent_total: usize,
+    pub favorites: Vec<TrackRow>,
+    pub favorites_total: usize,
+    pub plugins: Vec<PluginRow>,
+    pub downloads: Vec<DownloadRow>,
     pub db_path: String,
     /// 当前列表是不是搜索结果（`Some("关键词")` 时 `local/local_total` 是搜索命中）。
     pub query: Option<String>,
@@ -261,6 +282,16 @@ fn query_all(core: &CoreContext) -> Result<LibraryData, String> {
     data.recent_total = total_of(&recent);
     data.recent = rows_of(&recent);
 
+    let favorites = fetch(core, "library.favorites.list", json!({ "limit": 500 }))?;
+    data.favorites_total = total_of(&favorites);
+    data.favorites = rows_of(&favorites);
+
+    let plugins = fetch(core, "plugin.list", json!({}))?;
+    data.plugins = plugins_of(&plugins);
+
+    let downloads = fetch(core, "download.list", json!({ "limit": 200 }))?;
+    data.downloads = downloads_of(&downloads);
+
     data.status = Some(query_status(core)?);
 
     Ok(data)
@@ -341,6 +372,50 @@ fn rows_of(data: &serde_json::Value) -> Vec<TrackRow> {
     data.get("items")
         .and_then(|value| value.as_array())
         .map(|items| items.iter().map(track_row).collect())
+        .unwrap_or_default()
+}
+
+/// `download.list` 返回分页信封，曲目标题嵌在 `track` 里。
+fn downloads_of(value: &serde_json::Value) -> Vec<DownloadRow> {
+    value
+        .get("items")
+        .and_then(|items| items.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| DownloadRow {
+                    title: item
+                        .get("track")
+                        .and_then(|track| track.get("title"))
+                        .and_then(|field| field.as_str())
+                        .unwrap_or_default()
+                        .to_string(),
+                    status: text_at(item, "status"),
+                    size_text: text_at(item, "sizeText"),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `plugin.list` 返回的是**数组本身**（不是分页信封）。
+fn plugins_of(value: &serde_json::Value) -> Vec<PluginRow> {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| PluginRow {
+                    name: text_at(item, "name"),
+                    version: text_at(item, "version"),
+                    author: text_at(item, "author"),
+                    enabled: item
+                        .get("enabled")
+                        .and_then(|field| field.as_bool())
+                        .unwrap_or(false),
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 
