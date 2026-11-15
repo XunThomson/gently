@@ -274,6 +274,10 @@ pub struct FavoriteToggle {
     pub id: String,
 }
 
+/// 滚动条滑块（属于哪个列表）。
+#[derive(Component)]
+pub struct ScrollThumbFor(pub TrackSource);
+
 /// 顶栏搜索框。回车 → 走核心的 `library.local.list{query}`；Esc 清空。
 #[derive(Component)]
 pub struct SearchInput;
@@ -855,6 +859,7 @@ pub fn setup(
                         for slot in 0..POOL_SLOTS {
                             spawn_pool_row(list, slot, &face, true);
                         }
+                        spawn_scrollbar(list, TrackSource::Local);
                     })
                     .observe(scroll_virtual_list);
 
@@ -876,6 +881,7 @@ pub fn setup(
                         for slot in 0..POOL_SLOTS {
                             spawn_pool_row(list, slot, &face, false);
                         }
+                        spawn_scrollbar(list, TrackSource::Recent);
                     })
                     .observe(scroll_virtual_list);
 
@@ -897,6 +903,7 @@ pub fn setup(
                         for slot in 0..POOL_SLOTS {
                             spawn_pool_row(list, slot, &face, false);
                         }
+                        spawn_scrollbar(list, TrackSource::Favorites);
                     })
                     .observe(scroll_virtual_list);
 
@@ -2414,6 +2421,183 @@ fn spawn_empty_state(
 }
 
 /// 行池里的一行：绝对定位，4 个单元格留给 [`sync_pools`] 直接改文本。
+/// 滚动条：右侧细条 + 滑块（虚拟列表是手动偏移，滑块位置由 `sync_scrollbars` 算）。
+fn spawn_scrollbar(parent: &mut ChildSpawnerCommands, source: TrackSource) {
+    parent
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(2.0),
+                top: px(6.0),
+                bottom: px(6.0),
+                width: px(6.0),
+                ..default()
+            },
+            BackgroundColor(TRANSPARENT),
+        ))
+        .with_children(|track| {
+            track.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0.0),
+                    top: px(0.0),
+                    width: percent(100.0),
+                    height: percent(40.0),
+                    border_radius: BorderRadius::all(px(3.0)),
+                    ..default()
+                },
+                RoleBg("scrollbarThumb"),
+                ScrollThumbFor(source),
+            ));
+        });
+}
+
+/// 滑块位置与高度：内容不足一屏时隐藏。
+pub fn sync_scrollbars(
+    library: Res<Library>,
+    lists: Query<(&VirtualList, &ComputedNode)>,
+    mut thumbs: Query<(&ScrollThumbFor, &mut Node), Without<VirtualList>>,
+) {
+    for (thumb_source, mut thumb) in &mut thumbs {
+        let Some((list, node)) = lists.iter().find(|(list, _)| list.source == thumb_source.0) else {
+            continue;
+        };
+        let len = match thumb_source.0 {
+            TrackSource::Local => library.data.local.len(),
+            TrackSource::Recent => library.data.recent.len(),
+            TrackSource::Favorites => library.data.favorites.len(),
+        };
+        let content = len as f32 * ROW_HEIGHT;
+        let viewport = node.size.y;
+        if viewport <= 1.0 || content <= viewport {
+            thumb.display = Display::None;
+            continue;
+        }
+        thumb.display = Display::Flex;
+
+        let thumb_height = (viewport * viewport / content).max(24.0);
+        let max_offset = content - viewport;
+        let top = if max_offset > 0.0 {
+            (list.offset / max_offset) * (viewport - thumb_height)
+        } else {
+            0.0
+        };
+        thumb.height = px(thumb_height);
+        thumb.top = px(top.max(0.0));
+    }
+}
+
+/// 翻页/翻行的目标偏移（纯函数：便于无窗口单测）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrollCommand {
+    PageUp,
+    PageDown,
+    LineUp,
+    LineDown,
+    Home,
+    End,
+}
+
+/// 给定当前偏移、视口高度、条目数，算出命令执行后的偏移（始终夹在 [0, max]）。
+pub fn next_offset(current: f32, command: ScrollCommand, viewport: f32, len: usize) -> f32 {
+    let content = len as f32 * ROW_HEIGHT;
+    let max = (content - viewport).max(0.0);
+    let page = viewport.max(ROW_HEIGHT) * 0.9;
+    let target = match command {
+        ScrollCommand::PageUp => current - page,
+        ScrollCommand::PageDown => current + page,
+        ScrollCommand::LineUp => current - ROW_HEIGHT,
+        ScrollCommand::LineDown => current + ROW_HEIGHT,
+        ScrollCommand::Home => 0.0,
+        ScrollCommand::End => max,
+    };
+    target.clamp(0.0, max)
+}
+
+/// 键盘滚动：PgUp/PgDn 一屏、↑/↓ 一行、Home/End 到两端。输入框有焦点时不抢键。
+pub fn keyboard_scroll(
+    keys: Res<ButtonInput<KeyCode>>,
+    nav: Res<NavState>,
+    library: Res<Library>,
+    focus: Res<InputFocus>,
+    text_inputs: Query<(), With<EditableText>>,
+    mut lists: Query<(&mut VirtualList, &ComputedNode)>,
+) {
+    if focus
+        .get()
+        .is_some_and(|entity| text_inputs.contains(entity))
+    {
+        return;
+    }
+
+    let command = [
+        (KeyCode::PageDown, ScrollCommand::PageDown),
+        (KeyCode::PageUp, ScrollCommand::PageUp),
+        (KeyCode::ArrowDown, ScrollCommand::LineDown),
+        (KeyCode::ArrowUp, ScrollCommand::LineUp),
+        (KeyCode::Home, ScrollCommand::Home),
+        (KeyCode::End, ScrollCommand::End),
+    ]
+    .into_iter()
+    .find(|(key, _)| keys.just_pressed(*key))
+    .map(|(_, command)| command);
+
+    let Some(command) = command else {
+        return;
+    };
+    let Some(kind) = PanelKind::from_tab(nav.0) else {
+        return;
+    };
+    let source = match kind {
+        PanelKind::Local => TrackSource::Local,
+        PanelKind::Recent => TrackSource::Recent,
+        PanelKind::Favorites => TrackSource::Favorites,
+        _ => return,
+    };
+    let len = match source {
+        TrackSource::Local => library.data.local.len(),
+        TrackSource::Recent => library.data.recent.len(),
+        TrackSource::Favorites => library.data.favorites.len(),
+    };
+
+    let Some((mut list, node)) = lists.iter_mut().find(|(list, _)| list.source == source) else {
+        return;
+    };
+    list.offset = next_offset(list.offset, command, node.size.y, len);
+}
+
+#[cfg(test)]
+mod scroll_tests {
+    use super::{next_offset, ScrollCommand, ROW_HEIGHT};
+
+    #[test]
+    fn page_down_moves_about_one_viewport_and_clamps_at_end() {
+        let viewport = 600.0;
+        let len = 100; // 4600px 内容
+        let max = 100.0 * ROW_HEIGHT - viewport;
+
+        let after = next_offset(0.0, ScrollCommand::PageDown, viewport, len);
+        assert!(after > 0.0 && after < max);
+
+        let clamped = next_offset(max - 10.0, ScrollCommand::PageDown, viewport, len);
+        assert!((clamped - max).abs() < 0.01, "应该夹在底部：{clamped} vs {max}");
+    }
+
+    #[test]
+    fn line_up_and_home_clamp_at_top() {
+        assert_eq!(next_offset(0.0, ScrollCommand::LineUp, 600.0, 100), 0.0);
+        assert_eq!(next_offset(300.0, ScrollCommand::Home, 600.0, 100), 0.0);
+    }
+
+    #[test]
+    fn end_goes_to_bottom_and_short_lists_stay_at_zero() {
+        let max = 100.0 * ROW_HEIGHT - 600.0;
+        assert!((next_offset(0.0, ScrollCommand::End, 600.0, 100) - max).abs() < 0.01);
+        // 只有 3 首：内容不到一屏，任何命令都停在 0
+        assert_eq!(next_offset(0.0, ScrollCommand::End, 600.0, 3), 0.0);
+        assert_eq!(next_offset(0.0, ScrollCommand::PageDown, 600.0, 3), 0.0);
+    }
+}
 fn spawn_pool_row(
     parent: &mut ChildSpawnerCommands,
     slot: usize,
@@ -2733,6 +2917,11 @@ fn scroll_panel(on_scroll: On<PointerScroll>, mut panels: Query<(&mut ScrollPosi
     let range = (node.content_size.y - node.size.y).max(0.0) * node.inverse_scale_factor;
     position.y = (position.y - delta).clamp(0.0, range);
 }
+
+
+
+
+
 
 
 

@@ -41,6 +41,8 @@ fn main() {
                 shell::sync_nav,
                 shell::sync_content,
                 shell::sync_pools,
+                shell::sync_scrollbars,
+                shell::keyboard_scroll,
                 shell::rebuild_settings,
                 shell::rebuild_plugins,
                 shell::rebuild_downloads,
