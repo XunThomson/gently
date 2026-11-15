@@ -172,7 +172,7 @@ impl VirtualList {
 #[derive(Component)]
 pub struct PoolRow {
     pub slot: usize,
-    pub cells: [Entity; 4],
+    pub cells: [Entity; 5],
 }
 
 /// 空状态文案节点（没有数据时显示）。
@@ -231,9 +231,10 @@ pub struct ConfirmDialog {
     pub kind: Option<ConfirmKind>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfirmKind {
     ClearHistory,
+    RemoveTrack { id: String, name: String },
 }
 
 #[derive(Component)]
@@ -836,7 +837,7 @@ pub fn setup(
                     .with_children(|list| {
                         spawn_empty_state(list, TrackSource::Local, &face, view_pad_x);
                         for slot in 0..POOL_SLOTS {
-                            spawn_pool_row(list, slot, &face);
+                            spawn_pool_row(list, slot, &face, true);
                         }
                     })
                     .observe(scroll_virtual_list);
@@ -857,7 +858,7 @@ pub fn setup(
                     .with_children(|list| {
                         spawn_empty_state(list, TrackSource::Recent, &face, view_pad_x);
                         for slot in 0..POOL_SLOTS {
-                            spawn_pool_row(list, slot, &face);
+                            spawn_pool_row(list, slot, &face, false);
                         }
                     })
                     .observe(scroll_virtual_list);
@@ -878,7 +879,7 @@ pub fn setup(
                     .with_children(|list| {
                         spawn_empty_state(list, TrackSource::Favorites, &face, view_pad_x);
                         for slot in 0..POOL_SLOTS {
-                            spawn_pool_row(list, slot, &face);
+                            spawn_pool_row(list, slot, &face, false);
                         }
                     })
                     .observe(scroll_virtual_list);
@@ -1247,8 +1248,17 @@ pub fn setup(
                                 |_: On<Activate>,
                                  mut dialog: ResMut<ConfirmDialog>,
                                  worker: Res<Worker>| {
-                                    if matches!(dialog.kind, Some(ConfirmKind::ClearHistory)) {
-                                        worker.invoke("library.history.clear", json!({}));
+                                    match &dialog.kind {
+                                        Some(ConfirmKind::ClearHistory) => {
+                                            worker.invoke("library.history.clear", json!({}));
+                                        }
+                                        Some(ConfirmKind::RemoveTrack { id, .. }) => {
+                                            worker.invoke(
+                                                "library.local.remove",
+                                                json!({ "id": id, "deleteFile": false }),
+                                            );
+                                        }
+                                        None => {}
                                     }
                                     dialog.open = false;
                                 },
@@ -1670,10 +1680,18 @@ pub fn sync_confirm(
         };
     }
 
-    let (title, description) = match dialog.kind {
+    let (title, description) = match &dialog.kind {
         Some(ConfirmKind::ClearHistory) => (
             strings.t(*lang, "confirm.clearRecentTitle"),
             strings.t(*lang, "confirm.clearRecentDesc"),
+        ),
+        Some(ConfirmKind::RemoveTrack { name, .. }) => (
+            strings.t(*lang, "confirm.removeLocalTitle"),
+            strings.tf(
+                *lang,
+                "confirm.removeLocalDesc",
+                &[("name", name.clone())],
+            ),
         ),
         None => (String::new(), String::new()),
     };
@@ -2342,8 +2360,13 @@ fn spawn_empty_state(
 }
 
 /// 行池里的一行：绝对定位，4 个单元格留给 [`sync_pools`] 直接改文本。
-fn spawn_pool_row(parent: &mut ChildSpawnerCommands, slot: usize, font: &FontSource) {
-    let mut cells = [Entity::PLACEHOLDER; 4];
+fn spawn_pool_row(
+    parent: &mut ChildSpawnerCommands,
+    slot: usize,
+    font: &FontSource,
+    show_remove: bool,
+) {
+    let mut cells = [Entity::PLACEHOLDER; 5];
     let mut row = parent.spawn((
         Button,
         Hovered::default(),
@@ -2437,6 +2460,71 @@ fn spawn_pool_row(parent: &mut ChildSpawnerCommands, slot: usize, font: &FontSou
                 },
             ))
             .id();
+
+        /* 行内移除：只有本地音乐页显示（其它列表里可能是插件曲目，删不了） */
+        cells[4] = line
+            .spawn((
+                Button,
+                Hovered::default(),
+                Node {
+                    display: if show_remove {
+                        Display::Flex
+                    } else {
+                        Display::None
+                    },
+                    width: px(24.0),
+                    height: px(24.0),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::all(px(6.0)),
+                    ..default()
+                },
+                children![(
+                    Text::new("×"),
+                    TextFont {
+                        font: font.clone(),
+                        font_size: FontSize::Px(15.0),
+                        ..default()
+                    },
+                    RoleFg("textTertiary"),
+                    TextLayout::no_wrap(),
+                )],
+            ))
+            .observe(
+                |activate: On<Activate>,
+                 parents: Query<&ChildOf>,
+                 rows: Query<&PoolRow>,
+                 lists: Query<&VirtualList>,
+                 library: Res<Library>,
+                 mut dialog: ResMut<ConfirmDialog>| {
+                    let Ok(cell_parent) = parents.get(activate.entity) else {
+                        return;
+                    };
+                    let row_entity = cell_parent.parent();
+                    let Ok(row) = rows.get(row_entity) else {
+                        return;
+                    };
+                    let Ok(row_parent) = parents.get(row_entity) else {
+                        return;
+                    };
+                    let Ok(list) = lists.get(row_parent.parent()) else {
+                        return;
+                    };
+                    if list.source != TrackSource::Local {
+                        return;
+                    }
+                    let index = list.start + row.slot;
+                    let Some(track) = library.data.local.get(index) else {
+                        return;
+                    };
+                    dialog.kind = Some(ConfirmKind::RemoveTrack {
+                        id: track.id.clone(),
+                        name: track.title.clone(),
+                    });
+                    dialog.open = true;
+                },
+            )
+            .id();
     });
 
     row.insert(PoolRow { slot, cells }).observe(
@@ -2498,6 +2586,8 @@ fn scroll_panel(on_scroll: On<PointerScroll>, mut panels: Query<(&mut ScrollPosi
     let range = (node.content_size.y - node.size.y).max(0.0) * node.inverse_scale_factor;
     position.y = (position.y - delta).clamp(0.0, range);
 }
+
+
 
 
 

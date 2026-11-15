@@ -244,6 +244,17 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
   而产品本来就支持「填目录路径扫描」；路径输入框 + 粘贴是等价路径，也顺带验证了剪贴板。
 - 下一批写操作：移除曲目（行内操作 + 确认 + `library.local.remove`）、下载暂停/移除、插件导入/启用。
 
+### 5.12 R5：移除曲目（行内操作 + 参数化确认，已验证）
+
+- 行池每行多一个「×」按钮（**只在本地音乐页显示**：最近播放/收藏里可能是插件曲目，
+  `library.local.remove` 对它们没有意义）。点它只弹确认，不触发播放。
+- 确认弹窗按曲目参数化：标题 `confirm.removeLocalTitle`、描述把曲名填进
+  `confirm.removeLocalDesc` 的 `{{name}}`。
+- 确定后走通用写通道调 `library.local.remove{id, deleteFile:false}`，完成后自动重读。
+- 实测：`309 → 308`，「扫描新增 B」那一行消失，**磁盘文件仍在**（`Test-Path` 为 True），
+  与确认文案里「不会删除磁盘文件」一致。
+- 曲目 id 现在从契约的 `Track.id` 解析（之前只存了标题/歌手/时长/路径）。
+
 ## 6. 缺口清单（这些是真实风险，不是待办美化）
 | 缺口 | 影响 | 方案 |
 |---|---|---|

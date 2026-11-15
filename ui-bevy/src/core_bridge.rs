@@ -20,6 +20,8 @@ use serde_json::json;
 /// 一行曲目：只保留界面上要画的字段（契约 `Track` 的子集）。
 #[derive(Clone, Debug, Default)]
 pub struct TrackRow {
+    /// 本地曲目的库内 id（`library.local.remove` 用它）。
+    pub id: String,
     pub title: String,
     pub artist: String,
     pub album: String,
@@ -442,6 +444,7 @@ fn plugins_of(value: &serde_json::Value) -> Vec<PluginRow> {
 
 fn track_row(item: &serde_json::Value) -> TrackRow {
     TrackRow {
+        id: text_at(item, "id"),
         title: text_at(item, "title"),
         artist: text_at(item, "artist"),
         album: text_at(item, "album"),
