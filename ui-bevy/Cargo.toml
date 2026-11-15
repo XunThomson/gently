@@ -31,6 +31,8 @@ bevy = { version = "0.20", default-features = false, features = [
 # 直接调用本机核心的契约分发：与 Tauri 侧 `core_invoke` 是**同一个** dispatch，
 # 命令名/参数/信封完全一致，不新增、不改写任何契约。
 gently-core = { path = "../core" }
+# 播放引擎（ADR 0012 D1）：宿主无关的 symphonia + cpal，Bevy 只通过线程桥调它
+playback-core = { path = "../playback-core" }
 serde_json = "1"
 # 视频背景（ADR 0012 D2）：mp4 解复用 + openh264 解 H.264。
 # 只解 H.264 是有意的：ffmpeg 的许可与体积不适合默认分发，H.264 覆盖产品自带与常见壁纸。

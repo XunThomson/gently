@@ -20,6 +20,7 @@ use bevy::ui_widgets::{Activate, Button, TextInput};
 
 use crate::core_bridge::{Library, LoadState, PluginRow, Worker};
 use crate::i18n::{Lang, Strings};
+use crate::player::Player;
 use crate::theme::{RoleBg, RoleBorder, RoleFg, Theme, UiTheme, TRANSPARENT};
 
 /// 侧边栏入口。只有「本地音乐」与「最近播放」已迁移。
@@ -132,6 +133,8 @@ pub const POOL_SLOTS: usize = 32;
 pub struct VirtualList {
     pub source: TrackSource,
     pub offset: f32,
+    /// 当前可见区间起点（行池里的 `slot` 加它才是数据下标）。
+    pub start: usize,
     last: RepaintKey,
 }
 
@@ -150,6 +153,7 @@ impl VirtualList {
         Self {
             source,
             offset: 0.0,
+            start: 0,
             last: RepaintKey {
                 revision: u64::MAX,
                 start: usize::MAX,
@@ -180,9 +184,6 @@ pub enum ChipKind {
     Theme,
 }
 
-#[derive(Component)]
-pub struct PlayerMeta;
-
 /// 「内容是一段 i18n 键」的文本：语言切换时按 key 重新取文案。
 ///
 /// 刷新按钮、播放条标题、三个传输按钮都用它——这类文本最容易在语言切换时被漏掉
@@ -200,6 +201,22 @@ pub struct BannerText;
 /// 播放条右侧的数据库路径（诊断用：一眼看出读的是哪个库）。
 #[derive(Component)]
 pub struct DbPathText;
+
+/// 播放条：当前曲目标题。
+#[derive(Component)]
+pub struct NowTitle;
+
+/// 播放条：位置 / 时长（没有曲目时显示语言与主题）。
+#[derive(Component)]
+pub struct NowMeta;
+
+/// 播放/暂停按钮的文案。
+#[derive(Component)]
+pub struct PlayPauseLabel;
+
+/// 播放条顶部的进度填充（宽度按比例变化）。
+#[derive(Component)]
+pub struct ProgressFill;
 
 /// 顶栏搜索框。回车 → 走核心的 `library.local.list{query}`；Esc 清空。
 #[derive(Component)]
@@ -796,7 +813,7 @@ pub fn setup(
                         ..default()
                     },
                     RoleFg("textPrimary"),
-                    I18nText("player.notPlaying"),
+                    NowTitle,
                     TextLayout::no_wrap(),
                 ));
                 info.spawn((
@@ -807,7 +824,7 @@ pub fn setup(
                         ..default()
                     },
                     RoleFg("textTertiary"),
-                    PlayerMeta,
+                    NowMeta,
                     TextLayout::no_wrap(),
                 ));
             });
@@ -817,9 +834,67 @@ pub fn setup(
                 ..default()
             });
 
-            /* 播放链路（播放器、解码、媒体代理）仍在 React 侧：这三个按钮先置灰，
-               不假装能播。R4 把它们接到核心的 `playback.*` 命令。 */
-            for key in ["common.prev", "common.play", "common.next"] {
+            /* 上一首/下一首需要队列（R4 余项），先保持「可见但不可点」；
+               播放/暂停已经接到 playback-core。 */
+            for key in ["common.prev"] {
+                bar.spawn((
+                    InteractionDisabled,
+                    Node {
+                        padding: UiRect {
+                            left: px(12.0),
+                            right: px(12.0),
+                            top: px(6.0),
+                            bottom: px(6.0),
+                        },
+                        border_radius: BorderRadius::all(px(10.0)),
+                        ..default()
+                    },
+                    RoleBg("surfaceAlt"),
+                    children![(
+                        Text::new(strings.t(*lang, key)),
+                        TextFont {
+                            font: face.clone(),
+                            font_size: FontSize::Px(13.0),
+                            ..default()
+                        },
+                        RoleFg("textTertiary"),
+                        I18nText(key),
+                        TextLayout::no_wrap(),
+                    )],
+                ));
+            }
+
+            bar.spawn((
+                Button,
+                Hovered::default(),
+                Node {
+                    padding: UiRect {
+                        left: px(12.0),
+                        right: px(12.0),
+                        top: px(6.0),
+                        bottom: px(6.0),
+                    },
+                    border_radius: BorderRadius::all(px(10.0)),
+                    ..default()
+                },
+                RoleBg("surfaceAlt"),
+                children![(
+                    Text::new(strings.t(*lang, "common.play")),
+                    TextFont {
+                        font: face.clone(),
+                        font_size: FontSize::Px(13.0),
+                        ..default()
+                    },
+                    RoleFg("textPrimary"),
+                    PlayPauseLabel,
+                    TextLayout::no_wrap(),
+                )],
+            ))
+            .observe(|_: On<Activate>, player: Res<Player>| {
+                player.toggle();
+            });
+
+            for key in ["common.next"] {
                 bar.spawn((
                     InteractionDisabled,
                     Node {
@@ -858,6 +933,30 @@ pub fn setup(
                 DbPathText,
                 TextLayout::no_wrap(),
             ));
+
+            /* 进度条：贴播放条顶边（产品里是 SeekBar），宽度按播放比例走 */
+            bar.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0.0),
+                    right: px(0.0),
+                    top: px(0.0),
+                    height: px(3.0),
+                    ..default()
+                },
+                RoleBg("divider"),
+            ))
+            .with_children(|track| {
+                track.spawn((
+                    Node {
+                        width: percent(0.0),
+                        height: percent(100.0),
+                        ..default()
+                    },
+                    RoleBg("brand"),
+                    ProgressFill,
+                ));
+            });
         })
         .id();
 
@@ -1064,6 +1163,7 @@ pub fn sync_pools(
             continue;
         }
         list.last = key;
+        list.start = start;
 
         for (pool, parent, mut row_node) in &mut rows {
             if parent.parent() != entity {
@@ -1163,28 +1263,88 @@ pub fn sync_chrome(
     lang: Res<Lang>,
     ui: Res<UiTheme>,
     strings: Res<Strings>,
-    mut texts: Query<(
-        &mut Text,
-        Option<&ChipKind>,
-        Option<&PlayerMeta>,
-        Option<&I18nText>,
-    )>,
+    mut texts: Query<(&mut Text, Option<&ChipKind>, Option<&I18nText>)>,
 ) {
     if !lang.is_changed() && !ui.is_changed() {
         return;
     }
-    for (mut text, chip, meta, i18n) in &mut texts {
+    for (mut text, chip, i18n) in &mut texts {
         if let Some(kind) = chip {
             **text = match kind {
                 ChipKind::Lang => target_lang_label(&strings, *lang),
                 ChipKind::Theme => target_mode_label(&strings, *lang, ui.mode),
             };
-        } else if meta.is_some() {
-            **text = player_meta(&strings, *lang, ui.mode);
         } else if let Some(key) = i18n {
             **text = strings.t(*lang, key.0);
         }
     }
+}
+
+/// 播放条：标题 / 位置 / 播放按钮文案 / 进度填充。
+///
+/// 数据来自 [`Player`] 的原子快照（音频线程 50ms 更新一次），界面不做计时。
+pub fn sync_player(
+    player: Res<Player>,
+    lang: Res<Lang>,
+    ui: Res<UiTheme>,
+    strings: Res<Strings>,
+    mut texts: Query<(
+        &mut Text,
+        Option<&NowTitle>,
+        Option<&NowMeta>,
+        Option<&PlayPauseLabel>,
+    )>,
+    mut fills: Query<&mut Node, With<ProgressFill>>,
+) {
+    let has_track = player.has_track();
+    let playing = player.playing();
+    let (position, duration) = player.progress();
+
+    let title = if has_track {
+        player.title()
+    } else {
+        strings.t(*lang, "player.notPlaying")
+    };
+    let meta = if has_track {
+        format!("{} / {}", mmss(position), mmss(duration))
+    } else {
+        player_meta(&strings, *lang, ui.mode)
+    };
+    let label = if playing {
+        strings.t(*lang, "common.pause")
+    } else {
+        strings.t(*lang, "common.play")
+    };
+
+    for (mut text, title_marker, meta_marker, label_marker) in &mut texts {
+        if title_marker.is_some() {
+            if **text != title {
+                **text = title.clone();
+            }
+        } else if meta_marker.is_some() {
+            if **text != meta {
+                **text = meta.clone();
+            }
+        } else if label_marker.is_some() {
+            if **text != label {
+                **text = label.clone();
+            }
+        }
+    }
+
+    let ratio = if duration > 0.0 {
+        (position / duration).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    for mut node in &mut fills {
+        node.width = percent((ratio * 100.0) as f32);
+    }
+}
+
+fn mmss(seconds: f64) -> String {
+    let total = seconds.max(0.0).round() as u64;
+    format!("{}:{:02}", total / 60, total % 60)
 }
 
 /// 搜索提交：回车搜索、Esc 清空。
@@ -1848,11 +2008,39 @@ fn spawn_pool_row(parent: &mut ChildSpawnerCommands, slot: usize, font: &FontSou
             .id();
     });
 
-    row.insert(PoolRow { slot, cells })
-        .observe(|_: On<Activate>| {
-            /* 播放动作属于 R4（要接 playback.* 与本地流代理），这里不假装能播。 */
-            info!("列表行被点击：播放链路尚未迁移（计划 R4）");
-        });
+    row.insert(PoolRow { slot, cells }).observe(
+        |activate: On<Activate>,
+         rows: Query<(&PoolRow, &ChildOf)>,
+         lists: Query<&VirtualList>,
+         library: Res<Library>,
+         player: Res<Player>| {
+            let Ok((pool, parent)) = rows.get(activate.entity) else {
+                return;
+            };
+            let Ok(list) = lists.get(parent.parent()) else {
+                return;
+            };
+            let tracks = match list.source {
+                TrackSource::Local => &library.data.local,
+                TrackSource::Recent => &library.data.recent,
+                TrackSource::Favorites => &library.data.favorites,
+            };
+            let index = list.start + pool.slot;
+            let Some(track) = tracks.get(index) else {
+                return;
+            };
+            if track.path.is_empty() {
+                /* 插件曲目要走 `playback.resolve` 才能拿到可播地址，还没接 */
+                info!("该曲目没有本地路径（插件曲目播放属于 R4 余项）");
+                return;
+            }
+            player.play(
+                std::path::PathBuf::from(&track.path),
+                track.title.clone(),
+                track.artist.clone(),
+            );
+        },
+    );
 }
 
 /// 面板滚动：与 Bevy 官方 `system_fonts` 示例同一套处理（行高按 Line/Pixel 归一）。

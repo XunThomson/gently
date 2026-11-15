@@ -24,6 +24,8 @@ pub struct TrackRow {
     pub artist: String,
     pub album: String,
     pub duration: String,
+    /// 本地曲目的绝对路径（插件曲目可能为空，播放要另走 `playback.resolve`）。
+    pub path: String,
 }
 
 /// 已安装插件（`plugin.list`）里界面要显示的字段。
@@ -425,6 +427,7 @@ fn track_row(item: &serde_json::Value) -> TrackRow {
         artist: text_at(item, "artist"),
         album: text_at(item, "album"),
         duration: text_at(item, "duration"),
+        path: text_at(item, "path"),
     }
 }
 

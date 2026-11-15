@@ -6,7 +6,7 @@
 
 use bevy::input_focus::tab_navigation::TabNavigationPlugin;
 use bevy::prelude::*;
-use gently_ui_bevy::{core_bridge, i18n, shell, theme, video};
+use gently_ui_bevy::{core_bridge, i18n, player, shell, theme, video};
 
 fn main() {
     App::new()
@@ -23,6 +23,7 @@ fn main() {
         /* 快照初始是空的、状态为「加载中」；工作线程读完再填（R1：不阻塞首帧） */
         .insert_resource(core_bridge::Library::default())
         .insert_resource(core_bridge::spawn_worker())
+        .insert_resource(player::spawn_player())
         .insert_resource(theme::Theme::load())
         .insert_resource(theme::UiTheme {
             mode: theme::Mode::Dark,
@@ -44,6 +45,7 @@ fn main() {
                 shell::rebuild_downloads,
                 shell::sync_rows,
                 shell::sync_chrome,
+                shell::sync_player,
                 shell::submit_search,
                 shell::hotkeys,
             )
