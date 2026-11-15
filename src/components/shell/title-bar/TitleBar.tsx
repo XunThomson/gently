@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useState, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import {useActions, useSelect} from '../../../store';
@@ -17,7 +17,16 @@ import styles from './title-bar.module.css';
  * `compact`（窗口进入紧凑模式）只收起品牌文字并收紧间距；
  * 搜索框与全部工具按钮都保留——它们在其他地方没有替代入口。
  */
-export function TitleBar({compact = false}: {compact?: boolean}) {
+export function TitleBar({
+    compact = false,
+    leading,
+    hideLogo = false,
+}: {
+    compact?: boolean;
+    /** 最左侧的额外操作（单外壳窄屏的抽屉按钮） */
+    leading?: ReactNode;
+    hideLogo?: boolean;
+}) {
     const {t} = useTranslation();
     const navigate = useNavigate();
     const {setSearchQuery, setThemeMode, setDesktopLyricsOpen} = useActions().ui;
@@ -122,7 +131,8 @@ export function TitleBar({compact = false}: {compact?: boolean}) {
             data-compact={compact ? 'true' : 'false'}
             data-tauri-drag-region="deep"
         >
-            <Logo compact={compact}/>
+            {leading}
+            {!hideLogo && <Logo compact={compact}/>}
 
             <div className={styles.search}>
                 <SearchBox

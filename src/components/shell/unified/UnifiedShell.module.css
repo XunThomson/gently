@@ -1,0 +1,98 @@
+/* 单外壳实验：一个 grid 撑起标题栏 / 侧栏 / 内容 / 播放条。
+   外层是 container，容器查询只改变列数和侧栏形态，不再替换整个外壳组件。 */
+
+.unified {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    container-type: inline-size;
+}
+
+.shell {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    grid-template-rows: var(--title-bar-height) minmax(0, 1fr) var(--player-bar-height);
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.shell[data-compact='true'] {
+    grid-template-columns: var(--sidebar-compact-width) minmax(0, 1fr);
+}
+
+.header {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    min-width: 0;
+}
+
+.nav {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 0;
+    overflow: hidden;
+    border-right: 1px solid var(--divider);
+}
+
+.main {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+}
+
+.player {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    min-width: 0;
+}
+
+.headerMenu {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--mobile-control-size);
+    height: var(--mobile-control-size);
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--surface-content);
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+.navOverlay {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-overlay);
+    display: flex;
+    background: var(--modal-scrim);
+}
+
+.navDrawer {
+    width: min(260px, 82%);
+    height: 100%;
+    background: var(--surface-chrome);
+    border-right: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-panel);
+}
+
+@container (max-width: 640px) {
+    .shell,
+    .shell[data-compact='true'] {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .nav {
+        display: none;
+    }
+
+    .main {
+        grid-column: 1 / -1;
+    }
+}

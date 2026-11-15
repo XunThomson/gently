@@ -87,6 +87,8 @@
     "skin_token_rejected": "Skin uses token keys that are not allowed"
   },
   "nav": {
+    "main": "Main navigation",
+    "open": "Open navigation",
     "ranking": "Rankings",
     "hot": "Discover",
     "download": "Downloads",

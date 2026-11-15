@@ -153,6 +153,8 @@ export function buildCssVars(config: ThemeConfig, scheme: ColorScheme): CssVarMa
 
         /* ---------- 组件：标题栏 ---------- */
         '--title-bar-height': px(c.titleBar.height),
+        '--sidebar-width': px(c.sidebar.width),
+        '--sidebar-compact-width': px(c.sidebar.compactWidth),
         '--title-bar-padding-x': px(c.titleBar.paddingX),
         '--logo-font-size': px(c.titleBar.logoFontSize),
         '--logo-font-weight': String(c.titleBar.logoFontWeight),

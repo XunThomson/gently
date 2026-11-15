@@ -87,6 +87,8 @@
     "skin_token_rejected": "皮肤包含未允许的令牌键名"
   },
   "nav": {
+    "main": "主导航",
+    "open": "打开导航",
     "ranking": "排行榜",
     "hot": "发现",
     "download": "下载管理",

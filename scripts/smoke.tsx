@@ -3120,8 +3120,8 @@ async function main(): Promise<void> {
             const appSrc2 = readFileSync('src/App.tsx', 'utf8');
             const clampHook = readFileSync('src/hooks/useClampedShell.ts', 'utf8');
             check(
-                '白屏真因：外壳（.app）被浏览器滚走 → 三个外壳都挂上「滚了就归零」的钳制',
-                (appSrc2.match(/ref=\{shellRef\}/g) ?? []).length === 3 &&
+                '白屏真因：外壳（.app）被浏览器滚走 → 两个外壳都挂上「滚了就归零」的钳制',
+                (appSrc2.match(/ref=\{shellRef\}/g) ?? []).length === 2 &&
                     clampHook.includes('node.scrollTop !== 0') &&
                     clampHook.includes('node.scrollLeft !== 0') &&
                     clampHook.includes("addEventListener('focusin'"),
@@ -3152,11 +3152,14 @@ async function main(): Promise<void> {
                 boundaryHtml.slice(0, 120),
             );
             const mobileShellSrc = readFileSync('src/components/shell/mobile/MobileShell.tsx', 'utf8');
-            const appSrc = readFileSync('src/App.tsx', 'utf8');
+            const unifiedShellSrc = readFileSync(
+                'src/components/shell/unified/UnifiedShell.tsx',
+                'utf8',
+            );
             check(
-                '错误边界：手机外壳与桌面外壳都把路由内容包在里面',
+                '错误边界：手机外壳与桌面单外壳都把路由内容包在里面',
                 mobileShellSrc.includes('<RouteError key={location.pathname}>') &&
-                    appSrc.includes('<RouteError key={location.pathname}>'),
+                    unifiedShellSrc.includes('<RouteError key={location.pathname}>'),
             );
 
             /* 白屏兜底（R137 第二轮）：整棵树外再加一层 + 未捕获错误/未处理拒绝的原生面板。
