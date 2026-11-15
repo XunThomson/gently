@@ -37,7 +37,7 @@ fn main() {
                 theme::apply_theme,
                 shell::sync_nav,
                 shell::sync_content,
-                shell::rebuild_lists,
+                shell::sync_pools,
                 shell::rebuild_settings,
                 shell::sync_rows,
                 shell::sync_chrome,

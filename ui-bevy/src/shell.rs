@@ -17,7 +17,7 @@ use bevy::text::{EditableText, FontCx, FontSize, FontSource, TextCursorStyle};
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, Button, TextInput};
 
-use crate::core_bridge::{Library, LoadState, TrackRow, Worker};
+use crate::core_bridge::{Library, LoadState, Worker};
 use crate::i18n::{Lang, Strings};
 use crate::theme::{RoleBg, RoleBorder, RoleFg, Theme, UiTheme, TRANSPARENT};
 
@@ -77,6 +77,65 @@ pub struct SettingsPanel;
 
 #[derive(Component)]
 pub struct ListRow;
+
+/// 列表数据来源（本地曲库 / 最近播放）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrackSource {
+    Local,
+    Recent,
+}
+
+/// 行高：虚拟列表按固定行高换算可见区间。
+pub const ROW_HEIGHT: f32 = 46.0;
+/// 行池大小：可视区能放下的行数 + 缓冲。滚动只改这几十个节点的文本与位置，
+/// **不重建节点**——1 万首曲目也不会把帧率拖死。
+pub const POOL_SLOTS: usize = 32;
+
+/// 虚拟列表：固定行池 + 手动滚动偏移。
+#[derive(Component)]
+pub struct VirtualList {
+    pub source: TrackSource,
+    pub offset: f32,
+    last: RepaintKey,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RepaintKey {
+    revision: u64,
+    start: usize,
+    len: usize,
+    state: LoadState,
+    searching: bool,
+    lang: Lang,
+}
+
+impl VirtualList {
+    fn new(source: TrackSource) -> Self {
+        Self {
+            source,
+            offset: 0.0,
+            last: RepaintKey {
+                revision: u64::MAX,
+                start: usize::MAX,
+                len: usize::MAX,
+                state: LoadState::Loading,
+                searching: false,
+                lang: Lang::Zh,
+            },
+        }
+    }
+}
+
+/// 行池里的第 `slot` 行，`cells` 是四个单元格实体（序号/标题/歌手/时长）。
+#[derive(Component)]
+pub struct PoolRow {
+    pub slot: usize,
+    pub cells: [Entity; 4],
+}
+
+/// 空状态文案节点（没有数据时显示）。
+#[derive(Component)]
+pub struct ListEmpty(pub TrackSource);
 
 /// 顶栏芯片：文案随语言/明暗变化，所以只记「这是哪个芯片」。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -516,13 +575,19 @@ pub fn setup(
                             width: percent(100),
                             flex_grow: 1.0,
                             flex_direction: FlexDirection::Column,
-                            overflow: Overflow::scroll_y(),
+                            overflow: Overflow::clip(),
                             ..default()
                         },
                         LocalPanel,
-                        ScrollPosition::default(),
+                        VirtualList::new(TrackSource::Local),
                     ))
-                    .observe(scroll_panel);
+                    .with_children(|list| {
+                        spawn_empty_state(list, TrackSource::Local, &face, view_pad_x);
+                        for slot in 0..POOL_SLOTS {
+                            spawn_pool_row(list, slot, &face);
+                        }
+                    })
+                    .observe(scroll_virtual_list);
 
                 content
                     .spawn((
@@ -530,14 +595,20 @@ pub fn setup(
                             width: percent(100),
                             flex_grow: 1.0,
                             flex_direction: FlexDirection::Column,
-                            overflow: Overflow::scroll_y(),
+                            overflow: Overflow::clip(),
                             display: Display::None,
                             ..default()
                         },
                         HistoryPanel,
-                        ScrollPosition::default(),
+                        VirtualList::new(TrackSource::Recent),
                     ))
-                    .observe(scroll_panel);
+                    .with_children(|list| {
+                        spawn_empty_state(list, TrackSource::Recent, &face, view_pad_x);
+                        for slot in 0..POOL_SLOTS {
+                            spawn_pool_row(list, slot, &face);
+                        }
+                    })
+                    .observe(scroll_virtual_list);
 
                 content
                     .spawn((
@@ -843,61 +914,125 @@ pub fn sync_content(
     }
 }
 
-/// 数据变了就重建两个列表（R1 的「刷新」与首次加载都走这里）。
+/// 虚拟列表重排：只更新行池里那几十行，滚动与数据变化都走这里。
 ///
-/// `despawn_children` 只清一层：行自己的文本会跟着行一起被回收（Bevy 的
-/// 关系组件负责级联销毁）。
-pub fn rebuild_lists(
-    mut commands: Commands,
+/// 触发条件用 [`RepaintKey`]（数据版本 + 可见起点 + 长度 + 状态 + 语言），
+/// 不变就整帧跳过——比逐帧比对整个快照便宜得多。
+pub fn sync_pools(
     library: Res<Library>,
-    nav: Res<NavState>,
-    font: Res<UiFont>,
     strings: Res<Strings>,
     lang: Res<Lang>,
-    local_panels: Query<Entity, With<LocalPanel>>,
-    history_panels: Query<Entity, With<HistoryPanel>>,
+    mut lists: Query<
+        (Entity, &mut VirtualList, &ComputedNode),
+        (Without<PoolRow>, Without<ListEmpty>),
+    >,
+    mut rows: Query<(&PoolRow, &ChildOf, &mut Node), (Without<VirtualList>, Without<ListEmpty>)>,
+    mut empties: Query<
+        (&ListEmpty, &ChildOf, &mut Node, &mut Text),
+        (Without<VirtualList>, Without<PoolRow>),
+    >,
+    mut cells: Query<&mut Text, Without<ListEmpty>>,
 ) {
-    if !library.is_changed() && !nav.is_changed() {
+    for (entity, mut list, node) in &mut lists {
+        let (data, len) = match list.source {
+            TrackSource::Local => (&library.data.local, library.data.local.len()),
+            TrackSource::Recent => (&library.data.recent, library.data.recent.len()),
+        };
+        let searching = list.source == TrackSource::Local && library.data.query.is_some();
+
+        /* 先夹住偏移：数据变少（搜索/刷新）时不能停在空白区 */
+        let max_offset = (len as f32 * ROW_HEIGHT - node.size.y).max(0.0);
+        if list.offset > max_offset {
+            list.offset = max_offset;
+        }
+        let start = if len == 0 {
+            0
+        } else {
+            ((list.offset / ROW_HEIGHT).floor() as usize).min(len - 1)
+        };
+
+        let key = RepaintKey {
+            revision: library.revision,
+            start,
+            len,
+            state: library.state,
+            searching,
+            lang: *lang,
+        };
+        if key == list.last {
+            continue;
+        }
+        list.last = key;
+
+        for (pool, parent, mut row_node) in &mut rows {
+            if parent.parent() != entity {
+                continue;
+            }
+            let index = start + pool.slot;
+            if index >= len {
+                row_node.display = Display::None;
+                continue;
+            }
+            row_node.display = Display::Flex;
+            row_node.top = px(index as f32 * ROW_HEIGHT - list.offset);
+
+            let track = &data[index];
+            if let Ok(mut text) = cells.get_mut(pool.cells[0]) {
+                **text = format!("{:02}", index + 1);
+            }
+            if let Ok(mut text) = cells.get_mut(pool.cells[1]) {
+                **text = track.title.clone();
+            }
+            if let Ok(mut text) = cells.get_mut(pool.cells[2]) {
+                **text = track.artist.clone();
+            }
+            if let Ok(mut text) = cells.get_mut(pool.cells[3]) {
+                **text = track.duration.clone();
+            }
+        }
+
+        for (_empty, parent, mut empty_node, mut text) in &mut empties {
+            if parent.parent() != entity {
+                continue;
+            }
+            let show = len == 0 && library.state != LoadState::Failed;
+            empty_node.display = if show {
+                Display::Flex
+            } else {
+                Display::None
+            };
+            if !show {
+                continue;
+            }
+            **text = match library.state {
+                LoadState::Loading => strings.t(*lang, "common.loading"),
+                _ if searching => strings.t(*lang, "page.search.empty"),
+                _ if list.source == TrackSource::Local => strings.t(*lang, "page.local.empty"),
+                _ => strings.t(*lang, "page.recent.empty"),
+            };
+        }
+    }
+}
+
+/// 滚轮：改的是行池偏移，不是原生滚动（可见区间由 [`sync_pools`] 自己换）。
+fn scroll_virtual_list(
+    on_scroll: On<PointerScroll>,
+    mut lists: Query<(&mut VirtualList, &ComputedNode)>,
+    library: Res<Library>,
+) {
+    let Ok((mut list, node)) = lists.get_mut(on_scroll.entity) else {
         return;
-    }
-
-    let face = font.0.clone();
-    let has_error = library.error.is_some();
-    let empty_key = if nav.0 == LOCAL_TAB && library.data.query.is_some() {
-        "page.search.empty"
-    } else {
-        "page.local.empty"
     };
-
-    for panel in &local_panels {
-        commands.entity(panel).despawn_children();
-        commands.entity(panel).with_children(|list| {
-            spawn_rows(
-                list,
-                &library.data.local,
-                &face,
-                empty_key,
-                &strings,
-                *lang,
-                has_error,
-            );
-        });
-    }
-
-    for panel in &history_panels {
-        commands.entity(panel).despawn_children();
-        commands.entity(panel).with_children(|list| {
-            spawn_rows(
-                list,
-                &library.data.recent,
-                &face,
-                "page.recent.empty",
-                &strings,
-                *lang,
-                has_error,
-            );
-        });
-    }
+    let len = match list.source {
+        TrackSource::Local => library.data.local.len(),
+        TrackSource::Recent => library.data.recent.len(),
+    };
+    let delta = match on_scroll.unit {
+        MouseScrollUnit::Line => on_scroll.y * ROW_HEIGHT,
+        MouseScrollUnit::Pixel => on_scroll.y,
+    };
+    let max = (len as f32 * ROW_HEIGHT - node.size.y).max(0.0);
+    list.offset = (list.offset - delta).clamp(0.0, max);
 }
 
 /// 列表行的悬浮底色。
@@ -1209,135 +1344,139 @@ fn spawn_kv_row(
         });
 }
 
-fn spawn_rows(
+/// 空状态节点：加载中 / 无数据 / 搜索无结果时显示一行说明。
+fn spawn_empty_state(
     parent: &mut ChildSpawnerCommands,
-    rows: &[TrackRow],
+    source: TrackSource,
     font: &FontSource,
-    empty_key: &'static str,
-    strings: &Strings,
-    lang: Lang,
-    has_error: bool,
+    pad: f32,
 ) {
-    if has_error {
-        /* 失败原因由横幅显示；这里不再补一句「还没有内容」，否则两句话互相矛盾 */
-        return;
-    }
+    parent.spawn((
+        ListEmpty(source),
+        Node {
+            width: percent(100),
+            display: Display::None,
+            padding: UiRect {
+                left: px(pad),
+                right: px(pad),
+                top: px(24.0),
+                bottom: px(24.0),
+            },
+            ..default()
+        },
+        Text::new(""),
+        TextFont {
+            font: font.clone(),
+            font_size: FontSize::Px(13.0),
+            ..default()
+        },
+        RoleFg("textTertiary"),
+    ));
+}
 
-    if rows.is_empty() {
-        parent
-            .spawn(Node {
-                width: percent(100),
-                padding: UiRect {
-                    left: px(28.0),
-                    right: px(28.0),
-                    top: px(24.0),
-                    bottom: px(24.0),
-                },
-                ..default()
-            })
-            .with_children(|empty| {
-                empty.spawn((
-                    Text::new(strings.t(lang, empty_key)),
-                    TextFont {
-                        font: font.clone(),
-                        font_size: FontSize::Px(13.0),
-                        ..default()
-                    },
-                    RoleFg("textTertiary"),
-                ));
-            });
-        return;
-    }
+/// 行池里的一行：绝对定位，4 个单元格留给 [`sync_pools`] 直接改文本。
+fn spawn_pool_row(parent: &mut ChildSpawnerCommands, slot: usize, font: &FontSource) {
+    let mut cells = [Entity::PLACEHOLDER; 4];
+    let mut row = parent.spawn((
+        Button,
+        Hovered::default(),
+        ListRow,
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0.0),
+            right: px(0.0),
+            top: px(slot as f32 * ROW_HEIGHT),
+            height: px(ROW_HEIGHT),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            padding: UiRect {
+                left: px(28.0),
+                right: px(28.0),
+                top: px(0.0),
+                bottom: px(0.0),
+            },
+            column_gap: px(16.0),
+            border: UiRect {
+                left: px(0.0),
+                right: px(0.0),
+                top: px(0.0),
+                bottom: px(1.0),
+            },
+            ..default()
+        },
+        BackgroundColor(TRANSPARENT),
+        RoleBorder("divider"),
+        BorderColor::all(TRANSPARENT),
+    ));
 
-    for (index, row) in rows.iter().enumerate() {
-        parent
+    row.with_children(|line| {
+        cells[0] = line
             .spawn((
-                Button,
-                Hovered::default(),
-                ListRow,
-                Node {
-                    width: percent(100),
-                    height: px(46.0),
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    padding: UiRect {
-                        left: px(28.0),
-                        right: px(28.0),
-                        top: px(0.0),
-                        bottom: px(0.0),
-                    },
-                    column_gap: px(16.0),
-                    border: UiRect {
-                        left: px(0.0),
-                        right: px(0.0),
-                        top: px(0.0),
-                        bottom: px(1.0),
-                    },
+                Text::new(""),
+                TextFont {
+                    font: font.clone(),
+                    font_size: FontSize::Px(12.0),
                     ..default()
                 },
-                BackgroundColor(TRANSPARENT),
-                RoleBorder("divider"),
-                BorderColor::all(TRANSPARENT),
+                RoleFg("textTertiary"),
+                TextLayout::no_wrap(),
             ))
-            .with_children(|line| {
-                line.spawn((
-                    Text::new(format!("{:02}", index + 1)),
-                    TextFont {
-                        font: font.clone(),
-                        font_size: FontSize::Px(12.0),
-                        ..default()
-                    },
-                    RoleFg("textTertiary"),
-                    TextLayout::no_wrap(),
-                ));
-                line.spawn((
-                    Text::new(row.title.clone()),
-                    TextFont {
-                        font: font.clone(),
-                        font_size: FontSize::Px(13.5),
-                        ..default()
-                    },
-                    RoleFg("textPrimary"),
-                    TextLayout::no_wrap(),
-                    Node {
-                        flex_grow: 1.0,
-                        ..default()
-                    },
-                ));
-                line.spawn((
-                    Text::new(row.artist.clone()),
-                    TextFont {
-                        font: font.clone(),
-                        font_size: FontSize::Px(12.5),
-                        ..default()
-                    },
-                    RoleFg("textSecondary"),
-                    TextLayout::no_wrap(),
-                    Node {
-                        width: px(180.0),
-                        ..default()
-                    },
-                ));
-                line.spawn((
-                    Text::new(row.duration.clone()),
-                    TextFont {
-                        font: font.clone(),
-                        font_size: FontSize::Px(12.0),
-                        ..default()
-                    },
-                    RoleFg("textTertiary"),
-                    TextLayout::no_wrap(),
-                    Node {
-                        width: px(52.0),
-                        ..default()
-                    },
-                ));
-            })
-            .observe(|_: On<Activate>| {
-                /* 播放动作属于 R4（要接 playback.* 与本地流代理），这里不假装能播。 */
-                info!("列表行被点击：播放链路尚未迁移（计划 R4）");
-            });
-    }
+            .id();
+        cells[1] = line
+            .spawn((
+                Text::new(""),
+                TextFont {
+                    font: font.clone(),
+                    font_size: FontSize::Px(13.5),
+                    ..default()
+                },
+                RoleFg("textPrimary"),
+                TextLayout::no_wrap(),
+                Node {
+                    flex_grow: 1.0,
+                    ..default()
+                },
+            ))
+            .id();
+        cells[2] = line
+            .spawn((
+                Text::new(""),
+                TextFont {
+                    font: font.clone(),
+                    font_size: FontSize::Px(12.5),
+                    ..default()
+                },
+                RoleFg("textSecondary"),
+                TextLayout::no_wrap(),
+                Node {
+                    width: px(180.0),
+                    ..default()
+                },
+            ))
+            .id();
+        cells[3] = line
+            .spawn((
+                Text::new(""),
+                TextFont {
+                    font: font.clone(),
+                    font_size: FontSize::Px(12.0),
+                    ..default()
+                },
+                RoleFg("textTertiary"),
+                TextLayout::no_wrap(),
+                Node {
+                    width: px(52.0),
+                    ..default()
+                },
+            ))
+            .id();
+    });
+
+    row.insert(PoolRow { slot, cells })
+        .observe(|_: On<Activate>| {
+            /* 播放动作属于 R4（要接 playback.* 与本地流代理），这里不假装能播。 */
+            info!("列表行被点击：播放链路尚未迁移（计划 R4）");
+        });
 }
 
 /// 面板滚动：与 Bevy 官方 `system_fonts` 示例同一套处理（行高按 Line/Pixel 归一）。

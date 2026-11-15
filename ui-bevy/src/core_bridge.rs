@@ -70,6 +70,8 @@ pub struct Library {
     pub state: LoadState,
     /// 失败原因（已包含命令名/路径，直接显示即可，不再二次包装）。
     pub error: Option<String>,
+    /// 每次数据变化 +1：列表用它判断「要不要重排可见行」，避免逐帧比对整个快照。
+    pub revision: u64,
 }
 
 #[derive(Debug)]
@@ -187,6 +189,7 @@ pub fn spawn_worker() -> Worker {
 
 /// 把事件并进快照。
 pub fn apply(library: &mut Library, event: LoadEvent) {
+    library.revision = library.revision.wrapping_add(1);
     match event {
         LoadEvent::Loading => library.state = LoadState::Loading,
         LoadEvent::Ready(data) => {
@@ -250,7 +253,7 @@ fn query_all(core: &CoreContext) -> Result<LibraryData, String> {
         ..Default::default()
     };
 
-    let local = fetch(core, "library.local.list", json!({ "limit": 200 }))?;
+    let local = fetch(core, "library.local.list", json!({ "limit": 500 }))?;
     data.local_total = total_of(&local);
     data.local = rows_of(&local);
 
