@@ -13,3 +13,4 @@ pub mod core_bridge;
 pub mod i18n;
 pub mod shell;
 pub mod theme;
+pub mod video;

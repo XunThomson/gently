@@ -93,6 +93,10 @@ pub struct UiTheme {
     pub mode: Mode,
 }
 
+/// 表面是否半透明（视频背景要透出来时才开）。
+#[derive(Resource)]
+pub struct Translucent(pub bool);
+
 /// 背景色角色。
 #[derive(Component)]
 pub struct RoleBg(pub &'static str);
@@ -112,6 +116,7 @@ pub const TRANSPARENT: Color = Color::NONE;
 pub fn apply_theme(
     theme: Res<Theme>,
     ui: Res<UiTheme>,
+    translucent: Option<Res<Translucent>>,
     mut backgrounds: Query<(&RoleBg, &mut BackgroundColor)>,
     mut texts: Query<(&RoleFg, &mut TextColor)>,
     mut borders: Query<(&RoleBorder, &mut BorderColor)>,
@@ -119,8 +124,21 @@ pub fn apply_theme(
     if !ui.is_changed() && !theme.is_changed() {
         return;
     }
+    /* 背景视频要透出来：只给**背景**加透明度，文字与边框保持不透明。
+       按角色分开：整窗背景最透（视频主要露在这里），内容面稍收一点保可读性。 */
+    let translucent_on = translucent.is_some_and(|flag| flag.0);
     for (role, mut color) in &mut backgrounds {
-        color.0 = theme.color(ui.mode, role.0);
+        let alpha = if translucent_on {
+            match role.0 {
+                "app" => 0.55,
+                "subtle" => 0.80,
+                "surface" => 0.90,
+                _ => 1.0,
+            }
+        } else {
+            1.0
+        };
+        color.0 = with_alpha(theme.color(ui.mode, role.0), alpha);
     }
     for (role, mut color) in &mut texts {
         color.0 = theme.color(ui.mode, role.0);
@@ -128,6 +146,14 @@ pub fn apply_theme(
     for (role, mut color) in &mut borders {
         color.set_all(theme.color(ui.mode, role.0));
     }
+}
+
+fn with_alpha(color: Color, alpha: f32) -> Color {
+    if alpha >= 1.0 {
+        return color;
+    }
+    let base = color.to_srgba();
+    Color::from(Srgba::new(base.red, base.green, base.blue, base.alpha * alpha))
 }
 
 fn collect_colors(value: &serde_json::Value, prefix: &str, out: &mut HashMap<String, Color>) {

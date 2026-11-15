@@ -92,7 +92,7 @@ let data = dispatch(&core, "library.local.list", json!({ "limit": 200 }))?;
 | **R1** | 宿主基础：数据目录裁决提取；core 事件 → Bevy（`Message`）桥；命令调用移出主线程；错误/降级 UI（DB 打不开、插件运行时不可用）；窗口图标与打包脚本 | 拔掉数据库仍能起窗并显示原因；事件能驱动界面增量刷新；`cargo run` 不再阻塞渲染帧 | 3–5 天 |
 | **R2** | 设计系统：`Button/TextInput/Dialog/Menu/Tooltip/Table/EmptyState/Toast` 的 Bevy 组件；焦点与 Tab 导航（`TabNavigationPlugin`）；**虚拟列表**（万级曲目）；i18n 通读一遍（复数/插值/长文案换行）；CJK 字体打包（OFL 子集 + 回退链） | `/ui-kit` 的等价页在 Bevy 侧可点；1 万行列表滚动保持 60fps；断网/无字体机器上中文仍可读 | 5–8 天 |
 | **R3** | 只读视图：排行 / 发现 / 下载 / 本地 / 插件 / 最近 / 收藏 / 歌单 + 搜索（含 IME 输入） | 8 个视图都能从侧栏走到并显示真实数据；搜索可用拼音输入中文并出结果 | 8–12 天 |
-| **R3.5** | **视频背景**（用户决定保留）：独立 `video-backdrop` 模块，默认 openh264 解 H.264 + 降级静态图；发现页按决定移除 | 自带 `wallpaper.mp4` 能播；解码失败退静态背景不报错；窗口缩放/主题切换不闪 | 4–6 天 |
+| **R3.5** | **视频背景**（用户决定保留）：`video` 模块，openh264 解 H.264 + 降级纯色；发现页按决定移除 | ✅ 解码/上屏已验证（§5.6）；剩余：模糊压暗、封面兜底、CPU 量化 | 4–6 天 |
 | **R4** | 播放链路：新建宿主无关的 [`playback-core`](adr/0012-media-pipeline.md)（symphonia + cpal + 状态机），再接 `playback.resolve` / `report`、本地与远程流、进度/音量/seek、队列、定时关闭、歌词解析与滚动、桌面歌词窗口 | 能完整播完一首本地曲目与一首插件曲目；歌词随进度滚动；播放心跳与事件正确 | 10–14 天 |
 | **R5** | 写操作：下载、插件导入/启用、订阅、皮肤、设置、本地扫描、导入；危险操作确认（`useConfirm` 的等价物） | 每类写操作都有界面入口且成功/失败都有反馈；危险操作二次确认 | 6–10 天 |
 | **R6** | 收口：切换入口（构建开关 / 双 exe）、CI 与 `verify` 改造、打包体积与图标、文档与迁移记录；决定 React 壳去留 | 打包产物能跑完桌面主路径；`verify` 覆盖新宿主；React 壳按决定下线或保留 | 3–5 天 |
@@ -177,6 +177,17 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
   两种模式并存是有意的，不是漏做——统一抽象会让「三种数据形状」被硬塞进同一个模板。
 - 现状：7 个侧栏入口里 **6 个是真的**；只剩「排行榜」（需要音源插件 + 网络）未迁移。
 
+### 5.6 R3.5 视频背景（解码 + 上屏，已验证）
+
+- **解码**：`openh264 0.9` + `mp4 0.14` 解仓库自带的 `src/assets/bgc.mp4`
+  （H.264 · 2160×1212 · 1800 帧）：SPS/PPS 解析、连续帧解码、YUV→RGBA 全部实测通过。
+- **上屏**：解码线程按 25fps 出帧 → 最近邻缩到 640 宽 → Bevy `Image` → 全屏 `ImageNode` 垫在最底层；
+  表面按角色加透明度（`app` 0.55 / `subtle` 0.80 / `surface` 0.90），**文字与边框不动**。
+- **实测**：连续两张截图 hash 不同 → 视频确实在播放；界面文字仍可读（截图 `bevy-r35-video.png`）。
+- **降级**：打不开/不是 H.264/解码出错 → 只记一条 warn，背景退回纯色，**不弹错、不阻塞界面**。
+- 尚未做（R3.5 余项）：模糊与压暗（产品的 `backdropBlur`/`backdropScrim`）、失败时的封面兜底、
+  播放控制、CPU 占用测量（2160p→640 的最近邻转换在 20 核机器上未见掉帧，但没做量化）。
+
 ## 6. 缺口清单（这些是真实风险，不是待办美化）
 | 缺口 | 影响 | 方案 |
 |---|---|---|
@@ -184,7 +195,7 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
 | **无障碍** | WebView 有成熟 a11y 树；Bevy 的 accesskit 支持较新，屏幕阅读器覆盖未知 | **已定（最佳长期方案）：a11y 从 R2 起是硬门槛**。`bevy_window` 已带 `bevy_a11y`（accesskit），widget 自带 `AccessibilityNode`；R2 要求「纯键盘可达 + 焦点态可见 + UIA 树可读」，验收不过不进入 R3 |
 | **虚拟列表** | Bevy 没有内建虚拟化；1 万首曲目全量建节点会卡 | ✅ 已落地（行池 + 手动滚动，§5.4）；滚动条 / 键盘翻页 / 惯性滚动留到 R2 收尾 |
 | **backdrop blur / 半透明磨砂** | 主题里有 `surfaceBlurPx` / `backdropBlur`，Bevy 无内建背景模糊 | 要么用 `bevy_ui_material` 写 shader（成本高、移动端更贵），要么降级为纯色/透明度。**需要产品决策** |
-| **视频背景（保留）** | Bevy 没有视频解码；`<video>` 不能复用 | **已定：保留**。独立 `video-backdrop` 模块，默认 openh264 解 H.264 + 自带 mp4 解复用，ffmpeg 作为可选后端；解不了就降级静态图。见 [ADR 0012](adr/0012-media-pipeline.md)，R3.5 落地 |
+| **视频背景（保留）** | Bevy 没有视频解码；`<video>` 不能复用 | ✅ 解码 + 上屏已验证（§5.6，openh264 解 H.264）；剩余：模糊/压暗、封面兜底、CPU 量化 |
 | **发现页（移除）** | Three.js demo 无法迁移 | **已定：移除**。R3 删掉侧栏入口与 `page.discoverDemo` 文案，不移植 3D 场景 |
 | **Android** | Tauri 的 Android 链路（SAF 导入、前台服务、通知栏歌词、PlaybackState）是 Kotlin 插件，Bevy 宿主无法复用 | **用户：待定**。R6 前不碰；跟随 = 重写原生桥（第二个平台项目）。`playback-core` 的设计已按「可被 Android 复用」预留 |
 | **打包与体积** | Bevy 静态链接，exe 约 40–60 MB；好处是不再依赖 WebView2 运行时 | R6 量一次真实体积再决定是否做成默认 |

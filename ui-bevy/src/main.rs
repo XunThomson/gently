@@ -6,7 +6,7 @@
 
 use bevy::input_focus::tab_navigation::TabNavigationPlugin;
 use bevy::prelude::*;
-use gently_ui_bevy::{core_bridge, i18n, shell, theme};
+use gently_ui_bevy::{core_bridge, i18n, shell, theme, video};
 
 fn main() {
     App::new()
@@ -34,6 +34,7 @@ fn main() {
             Update,
             (
                 core_bridge::poll_worker,
+                video::pump_video,
                 theme::apply_theme,
                 shell::sync_nav,
                 shell::sync_content,

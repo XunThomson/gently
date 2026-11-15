@@ -14,6 +14,7 @@ use bevy::input_focus::{
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::text::{EditableText, FontCx, FontSize, FontSource, TextCursorStyle};
+use bevy::ui::widget::ImageNode;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, Button, TextInput};
 
@@ -254,6 +255,7 @@ fn resolve_font(font_system: &mut FontCx) -> FontSource {
 pub fn setup(
     mut commands: Commands,
     mut font_system: ResMut<FontCx>,
+    mut images: ResMut<Assets<Image>>,
     theme: Res<Theme>,
     strings: Res<Strings>,
     lang: Res<Lang>,
@@ -264,6 +266,19 @@ pub fn setup(
 
     let face = resolve_font(&mut font_system);
     commands.insert_resource(UiFont(face.clone()));
+
+    /* 背景视频：能解就接上，解不了就保持纯色背景（ADR 0012 D2 的降级约定）。 */
+    let backdrop_image = wallpaper_path().and_then(|path| {
+        let (src_w, src_h) = crate::video::probe_dimensions(&path)?;
+        let target_w = 640_u32;
+        let target_h = ((f64::from(target_w) * f64::from(src_h) / f64::from(src_w)).round() as u32).max(1);
+        let image = crate::video::create_image(&mut images, target_w, target_h);
+        let frames = crate::video::spawn_decoder(path, target_w, target_h);
+        commands.insert_resource(crate::video::VideoSource::new(image.clone(), frames));
+        /* 纹理背后要看得见：把「表面」调成半透明（只影响背景色） */
+        commands.insert_resource(crate::theme::Translucent(true));
+        Some(image)
+    });
     let title_height = theme.num_or("components.titleBar.height", 60.0);
     let sidebar_width = theme.num_or("components.sidebar.width", 232.0);
     let item_height = theme.num_or("components.sidebar.itemHeight", 38.0);
@@ -304,6 +319,24 @@ pub fn setup(
             RoleBg("app"),
         ))
         .id();
+
+    /* 背景层要先于顶栏/主体加入，绘制顺序才是「视频 → 界面」 */
+    if let Some(image) = backdrop_image {
+        let backdrop = commands
+            .spawn((
+                ImageNode::new(image),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0.0),
+                    top: px(0.0),
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
+            ))
+            .id();
+        commands.entity(root).add_child(backdrop);
+    }
 
     /* ------------------------------------------------------------ 顶栏 */
     let top_bar = commands
@@ -1671,6 +1704,20 @@ fn spawn_kv_row(
                 },
             ));
         });
+}
+
+/// 背景视频路径：环境变量优先，否则用仓库自带的 `src/assets/bgc.mp4`（桌面切片）。
+fn wallpaper_path() -> Option<std::path::PathBuf> {
+    if let Ok(raw) = std::env::var("GENTLY_BEVY_WALLPAPER") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return Some(std::path::PathBuf::from(trimmed));
+        }
+    }
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../src/assets/bgc.mp4")
+        .canonicalize()
+        .ok()
 }
 
 /// 空状态节点：加载中 / 无数据 / 搜索无结果时显示一行说明。
