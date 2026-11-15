@@ -31,6 +31,7 @@ fn main() {
         .insert_resource(i18n::Lang::Zh)
         .insert_resource(i18n::Strings::load())
         .insert_resource(shell::ConfirmDialog::default())
+        .insert_resource(shell::Screen::default())
         .add_systems(Startup, shell::setup)
         /* Bevy 的系统元组上限是 20；这里拆成两组，各自链式执行。
            第二组显式排在 `sync_content` 之后（它决定每个面板/页头动作是否可见）。 */
@@ -61,6 +62,7 @@ fn main() {
                 shell::volume_on_click,
                 shell::sync_confirm,
                 shell::sync_focus,
+                shell::sync_screen,
                 shell::sync_header_action,
                 shell::submit_scan,
                 shell::submit_search,
@@ -71,4 +73,5 @@ fn main() {
         )
         .run();
 }
+
 

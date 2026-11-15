@@ -105,6 +105,10 @@ pub struct RoleBg(pub &'static str);
 #[derive(Component)]
 pub struct RoleFg(pub &'static str);
 
+/// 不透明背景角色：全屏页面用（视频背景的半透明只应作用于常规面板）。
+#[derive(Component)]
+pub struct RoleBgOpaque(pub &'static str);
+
 /// 边框色角色。
 #[derive(Component)]
 pub struct RoleBorder(pub &'static str);
@@ -117,7 +121,8 @@ pub fn apply_theme(
     theme: Res<Theme>,
     ui: Res<UiTheme>,
     translucent: Option<Res<Translucent>>,
-    mut backgrounds: Query<(&RoleBg, &mut BackgroundColor)>,
+    mut backgrounds: Query<(&RoleBg, &mut BackgroundColor), Without<RoleBgOpaque>>,
+    mut opaque_backgrounds: Query<(&RoleBgOpaque, &mut BackgroundColor)>,
     mut texts: Query<(&RoleFg, &mut TextColor)>,
     mut borders: Query<(&RoleBorder, &mut BorderColor)>,
 ) {
@@ -139,6 +144,9 @@ pub fn apply_theme(
             1.0
         };
         color.0 = with_alpha(theme.color(ui.mode, role.0), alpha);
+    }
+    for (role, mut color) in &mut opaque_backgrounds {
+        color.0 = theme.color(ui.mode, role.0);
     }
     for (role, mut color) in &mut texts {
         color.0 = theme.color(ui.mode, role.0);
@@ -257,3 +265,5 @@ fn collect_numbers(value: &serde_json::Value, prefix: &str, out: &mut HashMap<St
         _ => {}
     }
 }
+
+

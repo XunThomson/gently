@@ -21,7 +21,7 @@ use bevy::ui_widgets::{Activate, Button, TextInput};
 use crate::core_bridge::{Library, LoadState, PluginRow, Worker};
 use crate::i18n::{Lang, Strings};
 use crate::player::{PlayMode, Player, QueueItem};
-use crate::theme::{RoleBg, RoleBorder, RoleFg, Theme, UiTheme, TRANSPARENT};
+use crate::theme::{RoleBg, RoleBgOpaque, RoleBorder, RoleFg, Theme, UiTheme, TRANSPARENT};
 use bevy::color::Srgba;
 use serde_json::json;
 
@@ -235,9 +235,26 @@ pub struct VolumeFill;
 #[derive(Component)]
 pub struct VolumeHit;
 
-/// 进度条命中区（比视觉条更高，便于点击 seek）。
+/// 进度条命中区（比视觉条更高，便于点击 seek；主播放条与播放页共用）。
 #[derive(Component)]
-pub struct ProgressHit;
+pub struct SeekHit;
+
+/// 全屏播放页（歌词页）的显隐开关。
+#[derive(Resource, Default)]
+pub struct Screen {
+    pub now_playing: bool,
+}
+
+#[derive(Component)]
+pub struct NowPlayingScreen;
+
+/// 播放页的大标题 / 歌手 / 进度填充。
+#[derive(Component)]
+pub struct NowTitleBig;
+#[derive(Component)]
+pub struct NowArtistBig;
+#[derive(Component)]
+pub struct NowProgressFill;
 
 /// 确认弹窗的状态：危险操作必须先经过它（对应 React 侧的 `useConfirm`）。
 #[derive(Resource, Default)]
@@ -1002,7 +1019,10 @@ pub fn setup(
             TabGroup::new(1),
         ))
         .with_children(|bar| {
+            /* 封面：点开全屏播放页（产品里也是点封面进歌词页） */
             bar.spawn((
+                Button,
+                Hovered::default(),
                 Node {
                     width: px(48.0),
                     height: px(48.0),
@@ -1010,7 +1030,11 @@ pub fn setup(
                     ..default()
                 },
                 RoleBg("brandSoft"),
-            ));
+                Outline::new(px(0.0), px(2.0), TRANSPARENT),
+            ))
+            .observe(|_: On<Activate>, mut screen: ResMut<Screen>| {
+                screen.now_playing = true;
+            });
 
             bar.spawn(Node {
                 flex_direction: FlexDirection::Column,
@@ -1205,7 +1229,7 @@ pub fn setup(
                     ..default()
                 },
                 RelativeCursorPosition::default(),
-                ProgressHit,
+                SeekHit,
                 BackgroundColor(TRANSPARENT),
             ))
             .with_children(|hit| {
@@ -1357,9 +1381,177 @@ pub fn setup(
         })
         .id();
 
+    /* 全屏播放页（歌词页）：盖住顶栏/侧栏/内容，自带返回与传输控件 */
+    let now_page = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0.0),
+                right: px(0.0),
+                top: px(0.0),
+                bottom: px(0.0),
+                display: Display::None,
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(px(28.0)),
+                row_gap: px(16.0),
+                ..default()
+            },
+            RoleBgOpaque("app"),
+            NowPlayingScreen,
+        ))
+        .with_children(|page| {
+            page.spawn(Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Row,
+                ..default()
+            })
+            .with_children(|top| {
+                top.spawn(chip(
+                    strings.t(*lang, "common.back"),
+                    I18nText("common.back"),
+                    &face,
+                    13.0,
+                    "surfaceAlt",
+                    "textSecondary",
+                ))
+                .observe(|_: On<Activate>, mut screen: ResMut<Screen>| {
+                    screen.now_playing = false;
+                });
+            });
+
+            page.spawn((
+                Node {
+                    width: px(220.0),
+                    height: px(220.0),
+                    border_radius: BorderRadius::all(px(20.0)),
+                    ..default()
+                },
+                RoleBg("brandSoft"),
+            ));
+
+            page.spawn((
+                Text::new(strings.t(*lang, "player.notPlaying")),
+                TextFont {
+                    font: face.clone(),
+                    font_size: FontSize::Px(24.0),
+                    ..default()
+                },
+                RoleFg("textPrimary"),
+                NowTitleBig,
+                TextLayout::no_wrap(),
+            ));
+            page.spawn((
+                Text::new(""),
+                TextFont {
+                    font: face.clone(),
+                    font_size: FontSize::Px(13.0),
+                    ..default()
+                },
+                RoleFg("textSecondary"),
+                NowArtistBig,
+                TextLayout::no_wrap(),
+            ));
+
+            page.spawn((
+                Node {
+                    width: px(560.0),
+                    height: px(20.0),
+                    ..default()
+                },
+                RelativeCursorPosition::default(),
+                SeekHit,
+                BackgroundColor(TRANSPARENT),
+            ))
+            .with_children(|hit| {
+                hit.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(0.0),
+                        right: px(0.0),
+                        bottom: px(7.0),
+                        height: px(6.0),
+                        border_radius: BorderRadius::all(px(3.0)),
+                        ..default()
+                    },
+                    RoleBg("divider"),
+                ))
+                .with_children(|track| {
+                    track.spawn((
+                        Node {
+                            width: percent(0.0),
+                            height: percent(100.0),
+                            border_radius: BorderRadius::all(px(3.0)),
+                            ..default()
+                        },
+                        RoleBg("brand"),
+                        NowProgressFill,
+                    ));
+                });
+            });
+
+            page.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                column_gap: px(12.0),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn(chip(
+                    strings.t(*lang, "common.prev"),
+                    I18nText("common.prev"),
+                    &face,
+                    13.0,
+                    "surfaceAlt",
+                    "textPrimary",
+                ))
+                .observe(|_: On<Activate>, player: Res<Player>| {
+                    player.prev();
+                });
+                row.spawn(chip(
+                    strings.t(*lang, "common.play"),
+                    PlayPauseLabel,
+                    &face,
+                    13.0,
+                    "surfaceAlt",
+                    "textPrimary",
+                ))
+                .observe(|_: On<Activate>, player: Res<Player>| {
+                    player.toggle();
+                });
+                row.spawn(chip(
+                    strings.t(*lang, "common.next"),
+                    I18nText("common.next"),
+                    &face,
+                    13.0,
+                    "surfaceAlt",
+                    "textPrimary",
+                ))
+                .observe(|_: On<Activate>, player: Res<Player>| {
+                    player.next();
+                });
+            });
+
+            page.spawn((
+                Text::new(strings.t(*lang, "page.nowPlaying.noLyrics")),
+                TextFont {
+                    font: face.clone(),
+                    font_size: FontSize::Px(13.0),
+                    ..default()
+                },
+                RoleFg("textTertiary"),
+                Node {
+                    flex_grow: 1.0,
+                    ..default()
+                },
+            ));
+        })
+        .id();
+
     commands.entity(root).add_child(top_bar);
     commands.entity(root).add_child(body);
     commands.entity(root).add_child(player_bar);
+    commands.entity(root).add_child(now_page);
     commands.entity(root).add_child(modal);
     commands.insert_resource(NavState(LOCAL_TAB));
 }
@@ -1705,9 +1897,21 @@ pub fn sync_player(
         Option<&NowMeta>,
         Option<&PlayPauseLabel>,
         Option<&ModeLabel>,
+        Option<&NowTitleBig>,
+        Option<&NowArtistBig>,
     )>,
-    mut fills: Query<&mut Node, (With<ProgressFill>, Without<VolumeFill>)>,
-    mut volumes: Query<&mut Node, (With<VolumeFill>, Without<ProgressFill>)>,
+    mut fills: Query<
+        &mut Node,
+        (With<ProgressFill>, Without<VolumeFill>, Without<NowProgressFill>),
+    >,
+    mut volumes: Query<
+        &mut Node,
+        (With<VolumeFill>, Without<ProgressFill>, Without<NowProgressFill>),
+    >,
+    mut now_fills: Query<
+        &mut Node,
+        (With<NowProgressFill>, Without<ProgressFill>, Without<VolumeFill>),
+    >,
 ) {
     let has_track = player.has_track();
     let playing = player.playing();
@@ -1741,7 +1945,10 @@ pub fn sync_player(
         PlayMode::Shuffle => strings.t(*lang, "player.shuffleOn"),
     };
 
-    for (mut text, title_marker, meta_marker, label_marker, mode_marker) in &mut texts {
+    let big_artist = player.artist();
+    for (mut text, title_marker, meta_marker, label_marker, mode_marker, big_title, big_artist_marker) in
+        &mut texts
+    {
         if title_marker.is_some() {
             if **text != title {
                 **text = title.clone();
@@ -1758,6 +1965,14 @@ pub fn sync_player(
             if **text != mode_label {
                 **text = mode_label.clone();
             }
+        } else if big_title.is_some() {
+            if **text != title {
+                **text = title.clone();
+            }
+        } else if big_artist_marker.is_some() {
+            if **text != big_artist {
+                **text = big_artist.clone();
+            }
         }
     }
 
@@ -1772,6 +1987,23 @@ pub fn sync_player(
     let volume_width = (player.volume().clamp(0.0, 1.0) * 100.0) as f32;
     for mut node in &mut volumes {
         node.width = percent(volume_width);
+    }
+    for mut node in &mut now_fills {
+        node.width = percent((ratio * 100.0) as f32);
+    }
+}
+
+/// 全屏播放页显隐。
+pub fn sync_screen(screen: Res<Screen>, mut pages: Query<&mut Node, With<NowPlayingScreen>>) {
+    if !screen.is_changed() {
+        return;
+    }
+    for mut node in &mut pages {
+        node.display = if screen.now_playing {
+            Display::Flex
+        } else {
+            Display::None
+        };
     }
 }
 
@@ -1931,7 +2163,7 @@ pub fn submit_scan(
 /// 命中区是绝对定位的透明节点，指针事件的目标不一定落在它身上（实测点不中）。
 pub fn seek_on_click(
     mouse: Res<ButtonInput<MouseButton>>,
-    hits: Query<&RelativeCursorPosition, With<ProgressHit>>,
+    hits: Query<&RelativeCursorPosition, With<SeekHit>>,
     player: Res<Player>,
 ) {
     if !mouse.just_pressed(MouseButton::Left) {
@@ -3049,6 +3281,11 @@ fn scroll_panel(on_scroll: On<PointerScroll>, mut panels: Query<(&mut ScrollPosi
     let range = (node.content_size.y - node.size.y).max(0.0) * node.inverse_scale_factor;
     position.y = (position.y - delta).clamp(0.0, range);
 }
+
+
+
+
+
 
 
 
