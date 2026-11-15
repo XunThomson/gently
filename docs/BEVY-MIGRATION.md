@@ -188,6 +188,19 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
 - 尚未做（R3.5 余项）：模糊与压暗（产品的 `backdropBlur`/`backdropScrim`）、失败时的封面兜底、
   播放控制、CPU 占用测量（2160p→640 的最近邻转换在 20 核机器上未见掉帧，但没做量化）。
 
+### 5.7 R4 起步：`playback-core`（引擎已跑通，未接界面）
+
+- 新 crate `playback-core/`（独立 workspace，理由同 §2）：symphonia 解码 → 线性重采样/声道映射 →
+  cpal 输出；位置由「已呈现帧数 / 设备采样率」算，不依赖任何 UI 计时器。
+- 线程模型：解码线程填约 1 秒的有界队列，音频回调取样本、空了补静音；seek 通过共享请求位交给解码线程，
+  队列同时清空（避免 seek 后听到旧声音）。
+- 验证：**7 项无设备单测**（时长、seek 后剩余时长、坏输入报错、重采样长度/跨块连续性、声道复制）全过；
+  **真机播放 3 秒 WAV**，位置 0.31 → 3.00s 按真实时间推进，结尾状态 `Finished`。
+- 踩到的坑（写下来省下一次）：symphonia 0.5 的 `AudioBufferRef::make_equivalent` **只给容量、不拷贝样本**，
+  必须 `AudioBuffer::<f32>::new(capacity, spec)` + `buffer.convert(&mut dest)`——否则「解码成功但 0 个样本」。
+- 尚未做：接 Bevy 播放条（标题/进度/播放暂停）、队列与上一首/下一首、远程流（插件 URL）、音量、设备切换、
+  无缝衔接。也**没有**加入根 workspace——等 R4 验收再接 `pnpm verify`，避免 cpal 依赖树破坏离线关卡。
+
 ## 6. 缺口清单（这些是真实风险，不是待办美化）
 | 缺口 | 影响 | 方案 |
 |---|---|---|
