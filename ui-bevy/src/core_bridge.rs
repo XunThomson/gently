@@ -33,6 +33,8 @@ pub struct TrackRow {
 /// 已安装插件（`plugin.list`）里界面要显示的字段。
 #[derive(Clone, Debug, Default)]
 pub struct PluginRow {
+    /// 插件 id（`plugin.setEnabled` 等写操作要用）。
+    pub id: String,
     pub name: String,
     pub version: String,
     pub author: String,
@@ -429,6 +431,7 @@ fn plugins_of(value: &serde_json::Value) -> Vec<PluginRow> {
             items
                 .iter()
                 .map(|item| PluginRow {
+                    id: text_at(item, "id"),
                     name: text_at(item, "name"),
                     version: text_at(item, "version"),
                     author: text_at(item, "author"),

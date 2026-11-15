@@ -258,6 +258,13 @@ pub struct ScanBar;
 #[derive(Component)]
 pub struct ScanInput;
 
+/// 插件行里的启用/禁用开关（携带插件 id 与当前状态）。
+#[derive(Component)]
+pub struct PluginToggle {
+    pub id: String,
+    pub enabled: bool,
+}
+
 /// 顶栏搜索框。回车 → 走核心的 `library.local.list{query}`；Esc 清空。
 #[derive(Component)]
 pub struct SearchInput;
@@ -2251,15 +2258,40 @@ fn spawn_plugin_row(    parent: &mut ChildSpawnerCommands,
                 TextLayout::no_wrap(),
             ));
             row.spawn((
-                Text::new(state),
-                TextFont {
-                    font: font.clone(),
-                    font_size: FontSize::Px(12.0),
-                    ..default()
+                chip(
+                    state,
+                    I18nText(if plugin.enabled {
+                        "common.enabled"
+                    } else {
+                        "common.disabled"
+                    }),
+                    font,
+                    12.0,
+                    "surfaceAlt",
+                    if plugin.enabled {
+                        "textPrimary"
+                    } else {
+                        "textTertiary"
+                    },
+                ),
+                PluginToggle {
+                    id: plugin.id.clone(),
+                    enabled: plugin.enabled,
                 },
-                RoleFg("textTertiary"),
-                TextLayout::no_wrap(),
-            ));
+            ))
+            .observe(
+                |activate: On<Activate>,
+                 toggles: Query<&PluginToggle>,
+                 worker: Res<Worker>| {
+                    let Ok(toggle) = toggles.get(activate.entity) else {
+                        return;
+                    };
+                    worker.invoke(
+                        "plugin.setEnabled",
+                        json!({ "id": toggle.id, "enabled": !toggle.enabled }),
+                    );
+                },
+            );
         });
 }
 

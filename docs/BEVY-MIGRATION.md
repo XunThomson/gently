@@ -255,6 +255,15 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
   与确认文案里「不会删除磁盘文件」一致。
 - 曲目 id 现在从契约的 `Track.id` 解析（之前只存了标题/歌手/时长/路径）。
 
+### 5.13 R5：插件启用/禁用（已验证）
+
+- 插件列表每行的状态从纯文本改成**可点的开关**（`已启用` / `已禁用`），点击调
+  `plugin.setEnabled{id, enabled: !current}`，完成后自动重读，行状态跟着变。
+- 开关组件自带 `PluginToggle { id, enabled }`：观察者只读它，不需要在闭包里捕获数据
+  （观察者是系统，不能捕获局部变量）。
+- 实测：点第一个插件（B 站音频音源）→ 界面变「已禁用」；查 SQLite `plugin_state`
+  确认 `bili-audio.enabled = 0`（不是只改了界面）。再点一次可恢复。
+
 ## 6. 缺口清单（这些是真实风险，不是待办美化）
 | 缺口 | 影响 | 方案 |
 |---|---|---|
