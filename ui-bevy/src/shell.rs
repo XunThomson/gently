@@ -504,6 +504,7 @@ pub fn setup(
                 RoleBg("surfaceAlt"),
                 RoleBorder("borderSubtle"),
                 BorderColor::all(TRANSPARENT),
+                Outline::new(px(0.0), px(2.0), TRANSPARENT),
                 TabIndex(0),
             ));
             bar.spawn(Node {
@@ -518,6 +519,7 @@ pub fn setup(
                 "surfaceAlt",
                 "textSecondary",
             ))
+            .insert(TabIndex(1))
             .observe(
                 |_: On<Activate>, worker: Res<Worker>, mut library: ResMut<Library>| {
                     if library.state != LoadState::Loading {
@@ -534,6 +536,7 @@ pub fn setup(
                 "surfaceAlt",
                 "textSecondary",
             ))
+            .insert(TabIndex(2))
             .observe(|_: On<Activate>, mut lang: ResMut<Lang>| {
                 let next = lang.toggled();
                 *lang = next;
@@ -546,6 +549,7 @@ pub fn setup(
                 "surfaceAlt",
                 "textSecondary",
             ))
+            .insert(TabIndex(3))
             .observe(|_: On<Activate>, mut ui: ResMut<UiTheme>| {
                 ui.mode = ui.mode.toggled();
             });
@@ -580,6 +584,7 @@ pub fn setup(
                 RoleBg("subtle"),
                 RoleBorder("divider"),
                 BorderColor::all(TRANSPARENT),
+                TabGroup::new(2),
             ))
             .with_children(|side| {
                 for (index, key) in NAV_KEYS.iter().enumerate() {
@@ -604,7 +609,9 @@ pub fn setup(
                         },
                         NavItem(index),
                         BackgroundColor(TRANSPARENT),
+                        Outline::new(px(0.0), px(2.0), TRANSPARENT),
                     ));
+                    entity.insert(TabIndex(index as i32));
                     if !migrated {
                         /* 未迁移的入口：**可见但不可点**，避免「点了没反应」被误当成 bug。
                            视觉上靠 `sync_nav` 的 tertiary 文案区分。 */
@@ -747,6 +754,7 @@ pub fn setup(
                                 RoleBg("surfaceAlt"),
                                 RoleBorder("borderSubtle"),
                                 BorderColor::all(TRANSPARENT),
+                                Outline::new(px(0.0), px(2.0), TRANSPARENT),
                                 TabIndex(0),
                             ));
                             scan.spawn(chip(
@@ -795,6 +803,7 @@ pub fn setup(
                             },
                             RoleBg("surfaceAlt"),
                             HeaderAction,
+                            Outline::new(px(0.0), px(2.0), TRANSPARENT),
                             children![(
                                 Text::new(strings.t(*lang, "page.recent.clear")),
                                 TextFont {
@@ -978,6 +987,7 @@ pub fn setup(
             RoleBg("elevated"),
             RoleBorder("borderSubtle"),
             BorderColor::all(TRANSPARENT),
+            TabGroup::new(1),
         ))
         .with_children(|bar| {
             bar.spawn((
@@ -1040,6 +1050,7 @@ pub fn setup(
                     ..default()
                 },
                 RoleBg("surfaceAlt"),
+                Outline::new(px(0.0), px(2.0), TRANSPARENT),
                 children![(
                     Text::new(strings.t(*lang, "common.prev")),
                     TextFont {
@@ -1052,6 +1063,7 @@ pub fn setup(
                     TextLayout::no_wrap(),
                 )],
             ))
+            .insert(TabIndex(0))
             .observe(|_: On<Activate>, player: Res<Player>| {
                 player.prev();
             });
@@ -1070,6 +1082,7 @@ pub fn setup(
                     ..default()
                 },
                 RoleBg("surfaceAlt"),
+                Outline::new(px(0.0), px(2.0), TRANSPARENT),
                 children![(
                     Text::new(strings.t(*lang, "common.play")),
                     TextFont {
@@ -1082,6 +1095,7 @@ pub fn setup(
                     TextLayout::no_wrap(),
                 )],
             ))
+            .insert(TabIndex(1))
             .observe(|_: On<Activate>, player: Res<Player>| {
                 player.toggle();
             });
@@ -1100,6 +1114,7 @@ pub fn setup(
                     ..default()
                 },
                 RoleBg("surfaceAlt"),
+                Outline::new(px(0.0), px(2.0), TRANSPARENT),
                 children![(
                     Text::new(strings.t(*lang, "common.next")),
                     TextFont {
@@ -1112,6 +1127,7 @@ pub fn setup(
                     TextLayout::no_wrap(),
                 )],
             ))
+            .insert(TabIndex(2))
             .observe(|_: On<Activate>, player: Res<Player>| {
                 player.next();
             });
@@ -1692,6 +1708,32 @@ pub fn sync_player(
     }
 }
 
+/// 焦点环：把当前聚焦控件的 `Outline` 描成品牌色，其余清零。
+///
+/// a11y 门槛的最后一项：键盘 Tab / 点击都要能看见「焦点在哪」。
+/// 只改 `Outline`（不占布局），所以不会因为描边让控件跳动。
+pub fn sync_focus(
+    focus: Res<InputFocus>,
+    theme: Res<Theme>,
+    ui: Res<UiTheme>,
+    mut outlines: Query<(Entity, &mut Outline)>,
+) {
+    if !focus.is_changed() && !ui.is_changed() && !theme.is_changed() {
+        return;
+    }
+    let focused = focus.get();
+    let color = theme.color(ui.mode, "brand");
+    for (entity, mut outline) in &mut outlines {
+        if Some(entity) == focused {
+            outline.width = px(2.0);
+            outline.color = color;
+        } else {
+            outline.width = px(0.0);
+            outline.color = TRANSPARENT;
+        }
+    }
+}
+
 fn mmss(seconds: f64) -> String {
     let total = seconds.max(0.0).round() as u64;
     format!("{}:{:02}", total / 60, total % 60)
@@ -1945,6 +1987,7 @@ fn chip<M: Component>(
             ..default()
         },
         RoleBg(background),
+        Outline::new(px(0.0), px(2.0), TRANSPARENT),
         children![(
             Text::new(label),
             TextFont {
@@ -2917,6 +2960,10 @@ fn scroll_panel(on_scroll: On<PointerScroll>, mut panels: Query<(&mut ScrollPosi
     let range = (node.content_size.y - node.size.y).max(0.0) * node.inverse_scale_factor;
     position.y = (position.y - delta).clamp(0.0, range);
 }
+
+
+
+
 
 
 

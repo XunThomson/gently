@@ -603,7 +603,8 @@ tldr: 当前 R145：发现页合并推荐，只保留 Three.js 黑胶 demo（低
   R5 插件启用/禁用（行内开关调 `plugin.setEnabled`；实测界面翻状态且 SQLite `plugin_state` 同步为 0）、
   R5 收藏开关（行内 ♡/♥ 调 `library.favorites.set`；实测收藏页 1 → 2 首、取消回到 1 首，DB 同步）、
   R2 收尾（列表滚动条 + 键盘翻页：偏移纯函数 3 项单测；滚轮实测滑到 59–70 行、滑块跟随；
-  合成按键会被 winit 识别成小键盘键，键盘路径只能单测 + 人工验证）。
+  合成按键会被 winit 识别成小键盘键，键盘路径只能单测 + 人工验证）、
+  R2 焦点环（Outline + InputFocus；顶栏/播放条/侧边栏三组 Tab 顺序；实测 3 次 Tab 焦点落在 English 芯片并有描边）。
 - **已定决策**：视频背景保留（R3.5，[ADR 0012](adr/0012-media-pipeline.md)）、Three.js 发现页移除、
   播放引擎独立成 `playback-core`（R4）、无障碍为 R2 硬门槛、Android 待定。
 - **未开始**：R2–R6（设计系统与虚拟列表、8 个视图、播放链路、写操作、切换收口）。

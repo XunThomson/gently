@@ -290,6 +290,16 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
   **不能用脚本断言**——这不是实现问题。鼠标滚轮验证正常：滚动后列表到 59–70 行、滑块下移。
 - 未做：焦点环（键盘 Tab 到按钮时的可见描边）——a11y 门槛的最后一项。
 
+### 5.16 R2 收尾：焦点环（a11y 门槛最后一项，已验证）
+
+- 可交互控件统一带 `Outline`（默认 0 宽、透明）；[`sync_focus`] 把当前 `InputFocus` 的控件描成
+  2px 品牌色，其余清零。用 `Outline` 而不是改 `border`：不占布局，描边不会让控件跳动。
+- Tab 顺序：顶栏 `TabGroup(0)`（搜索 0 / 刷新 1 / 中英 2 / 明暗 3）、播放条 `TabGroup(1)`
+  （上一首 0 / 播放 1 / 下一首 2）、侧边栏 `TabGroup(2)`（导航项按上标顺序）。
+- 实测：连按 3 次 Tab，焦点落在「English」芯片并出现品牌色圆角描边（截图 `bevy-r2-focus-3.png`）。
+- 顺手修的一个框架约束：Update 里链式系统元组超过 **20 个**就编译不过（Bevy 的 tuple 上限），
+  已拆成两组（第二组 `.after(sync_content)`）。
+
 ## 6. 缺口清单（这些是真实风险，不是待办美化）
 | 缺口 | 影响 | 方案 |
 |---|---|---|

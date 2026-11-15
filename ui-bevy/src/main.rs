@@ -32,6 +32,8 @@ fn main() {
         .insert_resource(i18n::Strings::load())
         .insert_resource(shell::ConfirmDialog::default())
         .add_systems(Startup, shell::setup)
+        /* Bevy 的系统元组上限是 20；这里拆成两组，各自链式执行。
+           第二组显式排在 `sync_content` 之后（它决定每个面板/页头动作是否可见）。 */
         .add_systems(
             Update,
             (
@@ -46,17 +48,25 @@ fn main() {
                 shell::rebuild_settings,
                 shell::rebuild_plugins,
                 shell::rebuild_downloads,
+            )
+                .chain(),
+        )
+        .add_systems(
+            Update,
+            (
                 shell::sync_rows,
                 shell::sync_chrome,
                 shell::sync_player,
                 shell::seek_on_click,
                 shell::sync_confirm,
+                shell::sync_focus,
                 shell::sync_header_action,
                 shell::submit_scan,
                 shell::submit_search,
                 shell::hotkeys,
             )
-                .chain(),
+                .chain()
+                .after(shell::sync_content),
         )
         .run();
 }
