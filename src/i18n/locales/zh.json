@@ -304,6 +304,20 @@
     "actions": "操作"
   },
   "page": {
+    "uiKit": {
+      "title": "UI 框架实验",
+      "subtitle": "Radix 原语 + 现有主题 token；只换交互底座，不换项目视觉",
+      "controls": "控件",
+      "overlays": "浮层",
+      "switch": "开关",
+      "slider": "滑杆",
+      "menu": "打开菜单",
+      "menuOne": "菜单项一",
+      "menuTwo": "菜单项二",
+      "dialog": "打开对话框",
+      "dialogTitle": "Radix Dialog",
+      "dialogDesc": "焦点陷阱、Escape、遮罩和 aria 由 Radix 处理，样式仍走主题 token。"
+    },
     "ranking": {
       "title": "排行榜",
       "subtitle": "按音源分类浏览",

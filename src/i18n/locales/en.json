@@ -304,6 +304,20 @@
     "actions": "Actions"
   },
   "page": {
+    "uiKit": {
+      "title": "UI Framework Spike",
+      "subtitle": "Radix primitives + existing theme tokens; only the interaction base changes",
+      "controls": "Controls",
+      "overlays": "Overlays",
+      "switch": "Switch",
+      "slider": "Slider",
+      "menu": "Open menu",
+      "menuOne": "Menu item one",
+      "menuTwo": "Menu item two",
+      "dialog": "Open dialog",
+      "dialogTitle": "Radix Dialog",
+      "dialogDesc": "Focus trap, Escape, overlay and aria come from Radix; styling still uses theme tokens."
+    },
     "ranking": {
       "title": "Rankings",
       "subtitle": "Browse by source category",

@@ -112,6 +112,11 @@ export const appRoutes: AppRoute[] = [
         lazy: () => import('../views/now-playing'),
     },
     {
+        /* experiment/ui-framework：Radix 原语 + 现有主题 token 的样板页，不进菜单 */
+        path: 'ui-kit',
+        lazy: () => import('../views/ui-kit'),
+    },
+    {
         path: 'theme',
         lazy: () => import('../views/theme'),
         meta: {labelKey: 'nav.theme', icon: <IconPalette/>, hideInMenu: true},
