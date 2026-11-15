@@ -20,7 +20,7 @@ use bevy::ui_widgets::{Activate, Button, TextInput};
 
 use crate::core_bridge::{Library, LoadState, PluginRow, Worker};
 use crate::i18n::{Lang, Strings};
-use crate::player::{Player, QueueItem};
+use crate::player::{PlayMode, Player, QueueItem};
 use crate::theme::{RoleBg, RoleBorder, RoleFg, Theme, UiTheme, TRANSPARENT};
 use bevy::color::Srgba;
 use serde_json::json;
@@ -222,6 +222,18 @@ pub struct PlayPauseLabel;
 /// 播放条顶部的进度填充（宽度按比例变化）。
 #[derive(Component)]
 pub struct ProgressFill;
+
+/// 播放模式按钮的文字（顺序/列表循环/单曲循环/随机）。
+#[derive(Component)]
+pub struct ModeLabel;
+
+/// 音量条填充。
+#[derive(Component)]
+pub struct VolumeFill;
+
+/// 音量条命中区。
+#[derive(Component)]
+pub struct VolumeHit;
 
 /// 进度条命中区（比视觉条更高，便于点击 seek）。
 #[derive(Component)]
@@ -1035,6 +1047,44 @@ pub fn setup(
                 ..default()
             });
 
+            /* 播放模式：顺序 → 列表循环 → 单曲循环 → 随机 */
+            bar.spawn(chip(
+                strings.t(*lang, "player.repeatOff"),
+                ModeLabel,
+                &face,
+                12.5,
+                "surfaceAlt",
+                "textSecondary",
+            ))
+            .observe(|_: On<Activate>, player: Res<Player>| {
+                player.cycle_mode();
+            });
+
+            /* 音量：点条上任意位置设定音量 */
+            bar.spawn((
+                Node {
+                    width: px(90.0),
+                    height: px(6.0),
+                    border_radius: BorderRadius::all(px(3.0)),
+                    ..default()
+                },
+                RelativeCursorPosition::default(),
+                VolumeHit,
+                RoleBg("divider"),
+            ))
+            .with_children(|track| {
+                track.spawn((
+                    Node {
+                        width: percent(100.0),
+                        height: percent(100.0),
+                        border_radius: BorderRadius::all(px(3.0)),
+                        ..default()
+                    },
+                    RoleBg("brand"),
+                    VolumeFill,
+                ));
+            });
+
             /* 上一首/下一首走队列：点击换曲，播完自动续播 */
             bar.spawn((
                 Button,
@@ -1654,8 +1704,10 @@ pub fn sync_player(
         Option<&NowTitle>,
         Option<&NowMeta>,
         Option<&PlayPauseLabel>,
+        Option<&ModeLabel>,
     )>,
-    mut fills: Query<&mut Node, With<ProgressFill>>,
+    mut fills: Query<&mut Node, (With<ProgressFill>, Without<VolumeFill>)>,
+    mut volumes: Query<&mut Node, (With<VolumeFill>, Without<ProgressFill>)>,
 ) {
     let has_track = player.has_track();
     let playing = player.playing();
@@ -1682,7 +1734,14 @@ pub fn sync_player(
         strings.t(*lang, "common.play")
     };
 
-    for (mut text, title_marker, meta_marker, label_marker) in &mut texts {
+    let mode_label = match player.mode() {
+        PlayMode::Sequential => strings.t(*lang, "player.repeatOff"),
+        PlayMode::RepeatAll => strings.t(*lang, "player.repeatAll"),
+        PlayMode::RepeatOne => strings.t(*lang, "player.repeatOne"),
+        PlayMode::Shuffle => strings.t(*lang, "player.shuffleOn"),
+    };
+
+    for (mut text, title_marker, meta_marker, label_marker, mode_marker) in &mut texts {
         if title_marker.is_some() {
             if **text != title {
                 **text = title.clone();
@@ -1695,6 +1754,10 @@ pub fn sync_player(
             if **text != label {
                 **text = label.clone();
             }
+        } else if mode_marker.is_some() {
+            if **text != mode_label {
+                **text = mode_label.clone();
+            }
         }
     }
 
@@ -1706,6 +1769,32 @@ pub fn sync_player(
     for mut node in &mut fills {
         node.width = percent((ratio * 100.0) as f32);
     }
+    let volume_width = (player.volume().clamp(0.0, 1.0) * 100.0) as f32;
+    for mut node in &mut volumes {
+        node.width = percent(volume_width);
+    }
+}
+
+/// 点音量条设定音量（与 seek 同款：读相对光标位置换算比例）。
+pub fn volume_on_click(
+    mouse: Res<ButtonInput<MouseButton>>,
+    hits: Query<&RelativeCursorPosition, With<VolumeHit>>,
+    player: Res<Player>,
+) {
+    if !mouse.just_pressed(MouseButton::Left) {
+        return;
+    }
+    let Ok(cursor) = hits.single() else {
+        return;
+    };
+    if !cursor.cursor_over {
+        return;
+    }
+    let Some(normalized) = cursor.normalized else {
+        return;
+    };
+    let fraction = f64::from(normalized.x.clamp(-0.5, 0.5)) + 0.5;
+    player.set_volume(fraction as f32);
 }
 
 /// 焦点环：把当前聚焦控件的 `Outline` 描成品牌色，其余清零。
@@ -2960,6 +3049,9 @@ fn scroll_panel(on_scroll: On<PointerScroll>, mut panels: Query<(&mut ScrollPosi
     let range = (node.content_size.y - node.size.y).max(0.0) * node.inverse_scale_factor;
     position.y = (position.y - delta).clamp(0.0, range);
 }
+
+
+
 
 
 

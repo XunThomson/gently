@@ -46,6 +46,8 @@ struct Shared {
     stop: AtomicBool,
     presented: AtomicU64,
     seek: Mutex<Option<f64>>,
+    /// 音量（0..1 的 f32 位模式；音频回调里直接读，避免每帧加锁）
+    volume: std::sync::atomic::AtomicU32,
     out_rate: u32,
     out_channels: usize,
 }
@@ -60,6 +62,7 @@ impl Shared {
             stop: AtomicBool::new(false),
             presented: AtomicU64::new(0),
             seek: Mutex::new(None),
+            volume: std::sync::atomic::AtomicU32::new(1.0_f32.to_bits()),
             out_rate,
             out_channels,
         }
@@ -101,8 +104,9 @@ impl Shared {
         };
 
         let take = data.len().min(queue.len());
+        let gain = f32::from_bits(self.volume.load(Ordering::Relaxed));
         for slot in data.iter_mut().take(take) {
-            *slot = queue.pop_front().unwrap_or(0.0);
+            *slot = queue.pop_front().unwrap_or(0.0) * gain;
         }
         for slot in data.iter_mut().skip(take) {
             *slot = 0.0;
@@ -262,6 +266,18 @@ impl Engine {
             Ordering::Release,
         );
         self.shared.finished.store(false, Ordering::Release);
+    }
+
+    /// 音量 0..1（在音频回调里做增益，不改解码数据）。
+    pub fn set_volume(&self, volume: f32) {
+        let clamped = volume.clamp(0.0, 1.0);
+        self.shared
+            .volume
+            .store(clamped.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn volume(&self) -> f32 {
+        f32::from_bits(self.shared.volume.load(Ordering::Relaxed))
     }
 }
 

@@ -58,6 +58,7 @@ fn main() {
                 shell::sync_chrome,
                 shell::sync_player,
                 shell::seek_on_click,
+                shell::volume_on_click,
                 shell::sync_confirm,
                 shell::sync_focus,
                 shell::sync_header_action,
@@ -70,3 +71,4 @@ fn main() {
         )
         .run();
 }
+

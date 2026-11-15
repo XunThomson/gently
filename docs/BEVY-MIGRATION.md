@@ -300,6 +300,17 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
 - 顺手修的一个框架约束：Update 里链式系统元组超过 **20 个**就编译不过（Bevy 的 tuple 上限），
   已拆成两组（第二组 `.after(sync_content)`）。
 
+### 5.17 R4 余项：播放模式 + 音量（已验证）
+
+- **播放模式**：顺序 / 列表循环 / 单曲循环 / 随机，播放条一个按钮循环切换（文案用
+  `player.repeatOff/repeatAll/repeatOne/shuffleOn`）。自然播完按模式决定：
+  单曲重播 / 随机下一首 / 列表回绕 / 顺序到队尾停；手动上一首/下一首也尊重随机。
+  随机用进程内 xorshift（不引 `rand`），并避免连续重复当前曲。
+- **音量**：增益放在**音频回调**里（`playback-core` 的 `Shared.volume` 用 f32 位模式存原子，
+  不加锁）；播放条音量条点击设定 0..1，与进度条同一套 `RelativeCursorPosition` 换算。
+- 实测：连点模式按钮两次 →「列表循环」→「单曲循环」；点音量条约 40% → 填充到 40%。
+- 未做：音量持久化（还没进设置存储）、静音快捷键、插件曲目。
+
 ## 6. 缺口清单（这些是真实风险，不是待办美化）
 | 缺口 | 影响 | 方案 |
 |---|---|---|
