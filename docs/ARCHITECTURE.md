@@ -776,6 +776,21 @@ OpenAPI-over-HTTP 代码生成、Postgres/Redis/BullMQ/Docker。**新增**的必
   （`utils/importNote.ts::importedTracksOf`，拿不到目录就一条都不删），逐条调核心的
   `library.local.remove{deleteFile:true}`——删文件这件事仍然由核心做（它才有「只删音频扩展名」的守卫）。
 
+### 12.1 实验：Bevy 宿主（并行，未接入主干）
+
+`ui-bevy/` 是**独立的 Cargo workspace**（自带 `[workspace]`，不进根 workspace），用 Bevy 0.20 直接依赖
+`gently-core` 并调用 `dispatch`——与宿主命令 `core_invoke` 是**同一个函数、同一份契约**，
+不新增命令、不改信封、不改 `src-tauri`。主题仍读 `theme.config.json`，文案仍读
+`src/i18n/locales/*.json`，没有第二份来源。
+
+为什么独立 workspace：`scripts/verify.mjs` 的 cargo 关卡默认加 `--offline`，Bevy 依赖树一旦成为根
+workspace 成员，离线解析会失败，且每次 verify 都要多解析整棵依赖图（详见
+[`BEVY-MIGRATION.md`](BEVY-MIGRATION.md) §2）。
+
+现状：只迁移了「本地音乐 / 最近播放」两个真实视图（R0 切片）；播放链路、其余视图、移动端仍在 React。
+阶段计划、缺口与回滚见 [`BEVY-MIGRATION.md`](BEVY-MIGRATION.md)；决策与备选见
+[ADR 0011](adr/0011-bevy-ui-host.md)。
+
 ## 13. 遗留与归档
 
 `docs/archive/` 保存未接入产品（或已作废）的实现，**不参与构建**：

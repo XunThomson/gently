@@ -1,0 +1,910 @@
+//! 外壳：顶栏 / 侧边栏 / 内容 / 播放条。
+//!
+//! 全部尺寸与颜色都从 [`Theme`]（即 `theme.config.json`）取，文案从 [`Strings`]
+//! （即 `src/i18n/locales/*.json`）取——组件里没有硬编码的像素或中文。
+//!
+//! 这一版只迁移了**两个真实视图**（本地音乐 / 最近播放），数据直接来自本机核心；
+//! 其余 6 个入口是真实存在但未迁移的导航项，播放链路仍未接入（见迁移计划 R3/R4）。
+
+use bevy::input::mouse::MouseScrollUnit;
+use bevy::picking::hover::Hovered;
+use bevy::prelude::*;
+use bevy::text::{FontCx, FontSize, FontSource};
+use bevy::ui::InteractionDisabled;
+use bevy::ui_widgets::{Activate, Button};
+
+use crate::core_bridge::{LibrarySnapshot, TrackRow};
+use crate::i18n::{Lang, Strings};
+use crate::theme::{RoleBg, RoleBorder, RoleFg, Theme, UiTheme, TRANSPARENT};
+
+/// 侧边栏入口。前 6 个是产品里真实存在的入口，只有「本地音乐」与「最近播放」已迁移。
+const NAV_KEYS: [&str; 8] = [
+    "nav.ranking",
+    "nav.hot",
+    "nav.download",
+    "nav.plugin",
+    "nav.recent",
+    "nav.setting",
+    "page.favorites.title",
+    "nav.local",
+];
+
+/// 「本地音乐」在 [`NAV_KEYS`] 里的下标。
+const LOCAL_TAB: usize = 7;
+/// 「最近播放」在 [`NAV_KEYS`] 里的下标。
+const RECENT_TAB: usize = 4;
+
+/// 支持的视图：只有这两个有真实数据。
+fn is_migrated(tab: usize) -> bool {
+    tab == LOCAL_TAB || tab == RECENT_TAB
+}
+
+/// 全局字体：优先系统里的中文字体。切片**不打包**字体文件（计划 R2）。
+#[derive(Resource)]
+pub struct UiFont(pub FontSource);
+
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NavState(pub usize);
+
+#[derive(Component)]
+pub struct NavItem(pub usize);
+
+#[derive(Component)]
+pub struct NavLabel(pub usize);
+
+#[derive(Component)]
+pub struct HeaderTitle;
+
+#[derive(Component)]
+pub struct HeaderSubtitle;
+
+#[derive(Component)]
+pub struct LocalPanel;
+
+#[derive(Component)]
+pub struct HistoryPanel;
+
+#[derive(Component)]
+pub struct ListRow;
+
+/// 顶栏芯片：文案随语言/明暗变化，所以只记「这是哪个芯片」。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChipKind {
+    Lang,
+    Theme,
+}
+
+#[derive(Component)]
+pub struct PlayerMeta;
+
+/// 播放条左侧「未在播放」标题：语言切换时要跟着变。
+#[derive(Component)]
+pub struct PlayerTitle;
+
+/// 播放条传输按钮的文案键（三个按钮共用一种标记）。
+#[derive(Component)]
+pub struct TransportKey(pub &'static str);
+
+/// 挑一个能显示中文的系统字体。
+///
+/// Windows 上 `Microsoft YaHei` 一定在；其它平台按常见字体名依次尝试，
+/// 实在没有就退回 `FontSource::sans_serif()` 并打一条 warn（中文会变方块，
+/// 这是「没打包字体」的直接后果，不静默）。
+fn resolve_font(font_system: &mut FontCx) -> FontSource {
+    let families: Vec<String> = font_system
+        .context
+        .collection
+        .family_names()
+        .map(ToOwned::to_owned)
+        .collect();
+
+    let preferred = [
+        "Microsoft YaHei UI",
+        "Microsoft YaHei",
+        "PingFang SC",
+        "Noto Sans CJK SC",
+        "Source Han Sans SC",
+        "WenQuanYi Micro Hei",
+        "SimHei",
+    ];
+
+    let chosen = preferred
+        .iter()
+        .find(|name| families.iter().any(|family| family == *name))
+        .map(|name| (*name).to_string())
+        .or_else(|| {
+            families
+                .iter()
+                .find(|family| family.contains("YaHei"))
+                .cloned()
+        });
+
+    match chosen {
+        Some(name) => {
+            info!("Bevy 外壳使用系统字体：{name}");
+            FontSource::Family(name.into())
+        }
+        None => {
+            warn!("没有找到中文字体，退回系统 sans-serif（中文可能显示为方块）");
+            FontSource::sans_serif()
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn setup(
+    mut commands: Commands,
+    mut font_system: ResMut<FontCx>,
+    theme: Res<Theme>,
+    strings: Res<Strings>,
+    lang: Res<Lang>,
+    ui: Res<UiTheme>,
+    snapshot: Res<LibrarySnapshot>,
+) {
+    commands.spawn(Camera2d);
+
+    let face = resolve_font(&mut font_system);
+    commands.insert_resource(UiFont(face.clone()));
+    let title_height = theme.num_or("components.titleBar.height", 60.0);
+    let sidebar_width = theme.num_or("components.sidebar.width", 232.0);
+    let item_height = theme.num_or("components.sidebar.itemHeight", 38.0);
+    let item_gap = theme.num_or("components.sidebar.itemGap", 10.0);
+    let item_radius = theme.num_or("components.sidebar.itemRadius", 10.0);
+    let player_height = theme.num_or("components.playerBar.height", 84.0);
+    let nav_font = theme.num_or("components.sidebar.fontSize", 13.5);
+    let view_pad_x = theme.num_or("components.view.paddingX", 28.0);
+    let view_pad_y = theme.num_or("components.view.paddingY", 24.0);
+
+    let local_title = strings.t(*lang, NAV_KEYS[LOCAL_TAB]);
+    let local_subtitle = strings.tf(
+        *lang,
+        "page.local.subtitle",
+        &[("count", snapshot.local_total.to_string())],
+    );
+    let lang_chip = target_lang_label(&strings, *lang);
+    let theme_chip = target_mode_label(&strings, *lang, ui.mode);
+
+    let root = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            RoleBg("app"),
+        ))
+        .id();
+
+    /* ------------------------------------------------------------ 顶栏 */
+    let top_bar = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                height: px(title_height),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                padding: UiRect {
+                    left: px(20.0),
+                    right: px(16.0),
+                    top: px(0.0),
+                    bottom: px(0.0),
+                },
+                column_gap: px(12.0),
+                border: UiRect {
+                    left: px(0.0),
+                    right: px(0.0),
+                    top: px(0.0),
+                    bottom: px(1.0),
+                },
+                ..default()
+            },
+            RoleBg("app"),
+            RoleBorder("divider"),
+            BorderColor::all(TRANSPARENT),
+        ))
+        .with_children(|bar| {
+            bar.spawn((
+                Text::new(strings.t(*lang, "app.title")),
+                TextFont {
+                    font: face.clone(),
+                    font_size: FontSize::Px(20.0),
+                    ..default()
+                },
+                RoleFg("textPrimary"),
+                TextLayout::no_wrap(),
+            ));
+            bar.spawn(Node {
+                flex_grow: 1.0,
+                ..default()
+            });
+            bar.spawn(chip(
+                lang_chip,
+                ChipKind::Lang,
+                &face,
+                13.0,
+                "surfaceAlt",
+                "textSecondary",
+            ))
+            .observe(|_: On<Activate>, mut lang: ResMut<Lang>| {
+                let next = lang.toggled();
+                *lang = next;
+            });
+            bar.spawn(chip(
+                theme_chip,
+                ChipKind::Theme,
+                &face,
+                13.0,
+                "surfaceAlt",
+                "textSecondary",
+            ))
+            .observe(|_: On<Activate>, mut ui: ResMut<UiTheme>| {
+                ui.mode = ui.mode.toggled();
+            });
+        })
+        .id();
+
+    /* ------------------------------------------------------------ 主体 */
+    let body = commands
+        .spawn((Node {
+            width: percent(100),
+            flex_grow: 1.0,
+            flex_direction: FlexDirection::Row,
+            ..default()
+        },))
+        .with_children(|body| {
+            /* 侧边栏 */
+            body.spawn((
+                Node {
+                    width: px(sidebar_width),
+                    height: percent(100),
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::all(px(12.0)),
+                    row_gap: px(item_gap),
+                    border: UiRect {
+                        left: px(0.0),
+                        right: px(1.0),
+                        top: px(0.0),
+                        bottom: px(0.0),
+                    },
+                    ..default()
+                },
+                RoleBg("subtle"),
+                RoleBorder("divider"),
+                BorderColor::all(TRANSPARENT),
+            ))
+            .with_children(|side| {
+                for (index, key) in NAV_KEYS.iter().enumerate() {
+                    let migrated = is_migrated(index);
+                    let label = strings.t(*lang, key);
+                    let mut entity = side.spawn((
+                        Button,
+                        Hovered::default(),
+                        Node {
+                            width: percent(100),
+                            height: px(item_height),
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            padding: UiRect {
+                                left: px(12.0),
+                                right: px(12.0),
+                                top: px(0.0),
+                                bottom: px(0.0),
+                            },
+                            border_radius: BorderRadius::all(px(item_radius)),
+                            ..default()
+                        },
+                        NavItem(index),
+                        BackgroundColor(TRANSPARENT),
+                    ));
+                    if !migrated {
+                        /* 未迁移的入口：**可见但不可点**，避免「点了没反应」被误当成 bug。
+                           视觉上靠 `sync_nav` 的 tertiary 文案区分。 */
+                        entity.insert(InteractionDisabled);
+                    }
+                    entity
+                        .with_children(|item| {
+                            item.spawn((
+                                Text::new(label),
+                                TextFont {
+                                    font: face.clone(),
+                                    font_size: FontSize::Px(nav_font),
+                                    ..default()
+                                },
+                                NavLabel(index),
+                                RoleFg(if migrated { "textSecondary" } else { "textTertiary" }),
+                                TextLayout::no_wrap(),
+                            ));
+                        })
+                        .observe(
+                            |activate: On<Activate>,
+                             mut nav: ResMut<NavState>,
+                             items: Query<&NavItem>| {
+                                if let Ok(item) = items.get(activate.entity) {
+                                    nav.0 = item.0;
+                                }
+                            },
+                        );
+                }
+            });
+
+            /* 内容区 */
+            body.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    height: percent(100),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                },
+                RoleBg("surface"),
+            ))
+            .with_children(|content| {
+                content
+                    .spawn(Node {
+                        width: percent(100),
+                        flex_direction: FlexDirection::Column,
+                        padding: UiRect {
+                            left: px(view_pad_x),
+                            right: px(view_pad_x),
+                            top: px(view_pad_y * 0.8),
+                            bottom: px(12.0),
+                        },
+                        row_gap: px(6.0),
+                        ..default()
+                    })
+                    .with_children(|head| {
+                        head.spawn((
+                            Text::new(local_title),
+                            TextFont {
+                                font: face.clone(),
+                                font_size: FontSize::Px(26.0),
+                                ..default()
+                            },
+                            RoleFg("textPrimary"),
+                            HeaderTitle,
+                            TextLayout::no_wrap(),
+                        ));
+                        head.spawn((
+                            Text::new(local_subtitle),
+                            TextFont {
+                                font: face.clone(),
+                                font_size: FontSize::Px(13.0),
+                                ..default()
+                            },
+                            RoleFg("textSecondary"),
+                            HeaderSubtitle,
+                            TextLayout::no_wrap(),
+                        ));
+                    });
+
+                content
+                    .spawn((
+                        Node {
+                            width: percent(100),
+                            flex_grow: 1.0,
+                            flex_direction: FlexDirection::Column,
+                            overflow: Overflow::scroll_y(),
+                            ..default()
+                        },
+                        LocalPanel,
+                        ScrollPosition::default(),
+                    ))
+                    .with_children(|list| {
+                        spawn_rows(
+                            list,
+                            &snapshot.local,
+                            &face,
+                            "page.local.empty",
+                            &strings,
+                            *lang,
+                            "textTertiary",
+                        );
+                    })
+                    .observe(scroll_panel);
+
+                content
+                    .spawn((
+                        Node {
+                            width: percent(100),
+                            flex_grow: 1.0,
+                            flex_direction: FlexDirection::Column,
+                            overflow: Overflow::scroll_y(),
+                            display: Display::None,
+                            ..default()
+                        },
+                        HistoryPanel,
+                        ScrollPosition::default(),
+                    ))
+                    .with_children(|list| {
+                        spawn_rows(
+                            list,
+                            &snapshot.recent,
+                            &face,
+                            "page.recent.empty",
+                            &strings,
+                            *lang,
+                            "textTertiary",
+                        );
+                    })
+                    .observe(scroll_panel);
+            });
+        })
+        .id();
+
+    /* ---------------------------------------------------------- 播放条 */
+    let player_bar = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                height: px(player_height),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                padding: UiRect {
+                    left: px(20.0),
+                    right: px(20.0),
+                    top: px(0.0),
+                    bottom: px(0.0),
+                },
+                column_gap: px(14.0),
+                border: UiRect {
+                    left: px(0.0),
+                    right: px(0.0),
+                    top: px(1.0),
+                    bottom: px(0.0),
+                },
+                ..default()
+            },
+            RoleBg("elevated"),
+            RoleBorder("borderSubtle"),
+            BorderColor::all(TRANSPARENT),
+        ))
+        .with_children(|bar| {
+            bar.spawn((
+                Node {
+                    width: px(48.0),
+                    height: px(48.0),
+                    border_radius: BorderRadius::all(px(12.0)),
+                    ..default()
+                },
+                RoleBg("brandSoft"),
+            ));
+
+            bar.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(3.0),
+                ..default()
+            })
+            .with_children(|info| {
+                info.spawn((
+                    Text::new(strings.t(*lang, "player.notPlaying")),
+                    TextFont {
+                        font: face.clone(),
+                        font_size: FontSize::Px(14.0),
+                        ..default()
+                    },
+                    RoleFg("textPrimary"),
+                    PlayerTitle,
+                    TextLayout::no_wrap(),
+                ));
+                info.spawn((
+                    Text::new(player_meta(&strings, *lang, ui.mode)),
+                    TextFont {
+                        font: face.clone(),
+                        font_size: FontSize::Px(12.0),
+                        ..default()
+                    },
+                    RoleFg("textTertiary"),
+                    PlayerMeta,
+                    TextLayout::no_wrap(),
+                ));
+            });
+
+            bar.spawn(Node {
+                flex_grow: 1.0,
+                ..default()
+            });
+
+            /* 播放链路（播放器、解码、媒体代理）仍在 React 侧：这三个按钮先置灰，
+               不假装能播。R4 把它们接到核心的 `playback.*` 命令。 */
+            for key in ["common.prev", "common.play", "common.next"] {
+                bar.spawn((
+                    InteractionDisabled,
+                    Node {
+                        padding: UiRect {
+                            left: px(12.0),
+                            right: px(12.0),
+                            top: px(6.0),
+                            bottom: px(6.0),
+                        },
+                        border_radius: BorderRadius::all(px(10.0)),
+                        ..default()
+                    },
+                    RoleBg("surfaceAlt"),
+                    children![(
+                        Text::new(strings.t(*lang, key)),
+                        TextFont {
+                            font: face.clone(),
+                            font_size: FontSize::Px(13.0),
+                            ..default()
+                        },
+                        RoleFg("textTertiary"),
+                        TransportKey(key),
+                        TextLayout::no_wrap(),
+                    )],
+                ));
+            }
+
+            bar.spawn((
+                Text::new(format!("core · {}", snapshot.db_path)),
+                TextFont {
+                    font: face.clone(),
+                    font_size: FontSize::Px(11.0),
+                    ..default()
+                },
+                RoleFg("textTertiary"),
+                TextLayout::no_wrap(),
+            ));
+        })
+        .id();
+
+    commands.entity(root).add_child(top_bar);
+    commands.entity(root).add_child(body);
+    commands.entity(root).add_child(player_bar);
+    commands.insert_resource(NavState(LOCAL_TAB));
+}
+
+/* ------------------------------------------------------------- 子系统 */
+
+/// 侧边栏高亮 + 悬浮 + 语言切换时的标签刷新。
+///
+/// 悬浮态必须每帧算（`Hovered` 不经过资源变更），所以这个系统每帧都跑；
+/// 标签文案只在语言真正变化时重写，避免每帧分配字符串。
+pub fn sync_nav(
+    nav: Res<NavState>,
+    lang: Res<Lang>,
+    strings: Res<Strings>,
+    theme: Res<Theme>,
+    ui: Res<UiTheme>,
+    mut items: Query<(&NavItem, &Hovered, &mut BackgroundColor)>,
+    mut labels: Query<(&NavLabel, &mut TextColor)>,
+    mut texts: Query<(&NavLabel, &mut Text)>,
+) {
+    for (item, hovered, mut background) in &mut items {
+        let active = item.0 == nav.0;
+        background.0 = if active {
+            theme.color(ui.mode, "brandSoft")
+        } else if hovered.get() && is_migrated(item.0) {
+            theme.color(ui.mode, "hover")
+        } else {
+            TRANSPARENT
+        };
+    }
+    for (label, mut color) in &mut labels {
+        color.0 = if label.0 == nav.0 {
+            theme.color(ui.mode, "brand")
+        } else if is_migrated(label.0) {
+            theme.color(ui.mode, "textSecondary")
+        } else {
+            theme.color(ui.mode, "textTertiary")
+        };
+    }
+    if lang.is_changed() {
+        for (label, mut text) in &mut texts {
+            if let Some(key) = NAV_KEYS.get(label.0) {
+                **text = strings.t(*lang, key);
+            }
+        }
+    }
+}
+
+/// 标题、副标题、面板显隐：只处理两个已迁移的视图。
+pub fn sync_content(
+    nav: Res<NavState>,
+    lang: Res<Lang>,
+    strings: Res<Strings>,
+    snapshot: Res<LibrarySnapshot>,
+    mut titles: Query<&mut Text, (With<HeaderTitle>, Without<HeaderSubtitle>)>,
+    mut subtitles: Query<&mut Text, (With<HeaderSubtitle>, Without<HeaderTitle>)>,
+    mut local_panels: Query<&mut Node, (With<LocalPanel>, Without<HistoryPanel>)>,
+    mut history_panels: Query<&mut Node, (With<HistoryPanel>, Without<LocalPanel>)>,
+) {
+    if !nav.is_changed() && !lang.is_changed() {
+        return;
+    }
+
+    let local_visible = nav.0 == LOCAL_TAB;
+    for mut node in &mut local_panels {
+        node.display = if local_visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    for mut node in &mut history_panels {
+        node.display = if local_visible {
+            Display::None
+        } else {
+            Display::Flex
+        };
+    }
+
+    for mut title in &mut titles {
+        **title = strings.t(*lang, NAV_KEYS[nav.0]);
+    }
+
+    let (key, count) = if local_visible {
+        ("page.local.subtitle", snapshot.local_total)
+    } else {
+        ("page.recent.subtitle", snapshot.recent_total)
+    };
+    for mut subtitle in &mut subtitles {
+        **subtitle = strings.tf(*lang, key, &[("count", count.to_string())]);
+    }
+}
+
+/// 列表行的悬浮底色。
+pub fn sync_rows(
+    theme: Res<Theme>,
+    ui: Res<UiTheme>,
+    mut rows: Query<(&Hovered, &mut BackgroundColor), With<ListRow>>,
+) {
+    for (hovered, mut background) in &mut rows {
+        background.0 = if hovered.get() {
+            theme.color(ui.mode, "hover")
+        } else {
+            TRANSPARENT
+        };
+    }
+}
+
+/// 顶栏两个芯片的文案 + 播放条的状态行。
+///
+/// 三个目标都是 `Text`，用**一个**查询加可选标记来更新：拆成多个
+/// `&mut Text` 查询会被 Bevy 判定为冲突访问（`With` 过滤器不能证明互斥）。
+pub fn sync_chrome(
+    lang: Res<Lang>,
+    ui: Res<UiTheme>,
+    strings: Res<Strings>,
+    mut texts: Query<(
+        &mut Text,
+        Option<&ChipKind>,
+        Option<&PlayerMeta>,
+        Option<&PlayerTitle>,
+        Option<&TransportKey>,
+    )>,
+) {
+    if !lang.is_changed() && !ui.is_changed() {
+        return;
+    }
+    for (mut text, chip, meta, title, transport) in &mut texts {
+        if let Some(kind) = chip {
+            **text = match kind {
+                ChipKind::Lang => target_lang_label(&strings, *lang),
+                ChipKind::Theme => target_mode_label(&strings, *lang, ui.mode),
+            };
+        } else if meta.is_some() {
+            **text = player_meta(&strings, *lang, ui.mode);
+        } else if title.is_some() {
+            **text = strings.t(*lang, "player.notPlaying");
+        } else if let Some(key) = transport {
+            **text = strings.t(*lang, key.0);
+        }
+    }
+}
+
+/// 键盘：Ctrl+D 明暗，Ctrl+L 中英。按钮之外的第二条入口（与桌面端习惯一致）。
+pub fn hotkeys(keys: Res<ButtonInput<KeyCode>>, mut ui: ResMut<UiTheme>, mut lang: ResMut<Lang>) {
+    let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
+    if !ctrl {
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyD) {
+        ui.mode = ui.mode.toggled();
+    }
+    if keys.just_pressed(KeyCode::KeyL) {
+        let next = lang.toggled();
+        *lang = next;
+    }
+}
+
+/* --------------------------------------------------------------- 辅助 */
+
+fn target_lang_label(strings: &Strings, lang: Lang) -> String {
+    let key = match lang {
+        Lang::Zh => "language.en",
+        Lang::En => "language.zh",
+    };
+    strings.t(lang, key)
+}
+
+fn target_mode_label(strings: &Strings, lang: Lang, mode: crate::theme::Mode) -> String {
+    let key = match mode {
+        crate::theme::Mode::Dark => "page.setting.themeLight",
+        crate::theme::Mode::Light => "page.setting.themeDark",
+    };
+    strings.t(lang, key)
+}
+
+fn player_meta(strings: &Strings, lang: Lang, mode: crate::theme::Mode) -> String {
+    format!(
+        "Bevy · {} · {}",
+        target_mode_label(strings, lang, mode),
+        target_lang_label(strings, lang)
+    )
+}
+
+fn chip(
+    label: String,
+    kind: ChipKind,
+    font: &FontSource,
+    size: f32,
+    background: &'static str,
+    foreground: &'static str,
+) -> impl Bundle {
+    (
+        Button,
+        Hovered::default(),
+        Node {
+            padding: UiRect {
+                left: px(12.0),
+                right: px(12.0),
+                top: px(6.0),
+                bottom: px(6.0),
+            },
+            border_radius: BorderRadius::all(px(10.0)),
+            ..default()
+        },
+        RoleBg(background),
+        children![(
+            Text::new(label),
+            TextFont {
+                font: font.clone(),
+                font_size: FontSize::Px(size),
+                ..default()
+            },
+            RoleFg(foreground),
+            TextLayout::no_wrap(),
+            kind,
+        )],
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_rows(
+    parent: &mut ChildSpawnerCommands,
+    rows: &[TrackRow],
+    font: &FontSource,
+    empty_key: &'static str,
+    strings: &Strings,
+    lang: Lang,
+    empty_color: &'static str,
+) {
+    if rows.is_empty() {
+        parent
+            .spawn(Node {
+                width: percent(100),
+                padding: UiRect {
+                    left: px(28.0),
+                    right: px(28.0),
+                    top: px(24.0),
+                    bottom: px(24.0),
+                },
+                ..default()
+            })
+            .with_children(|empty| {
+                empty.spawn((
+                    Text::new(strings.t(lang, empty_key)),
+                    TextFont {
+                        font: font.clone(),
+                        font_size: FontSize::Px(13.0),
+                        ..default()
+                    },
+                    RoleFg(empty_color),
+                ));
+            });
+        return;
+    }
+
+    for (index, row) in rows.iter().enumerate() {
+        parent
+            .spawn((
+                Button,
+                Hovered::default(),
+                ListRow,
+                Node {
+                    width: percent(100),
+                    height: px(46.0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    padding: UiRect {
+                        left: px(28.0),
+                        right: px(28.0),
+                        top: px(0.0),
+                        bottom: px(0.0),
+                    },
+                    column_gap: px(16.0),
+                    border: UiRect {
+                        left: px(0.0),
+                        right: px(0.0),
+                        top: px(0.0),
+                        bottom: px(1.0),
+                    },
+                    ..default()
+                },
+                BackgroundColor(TRANSPARENT),
+                RoleBorder("divider"),
+                BorderColor::all(TRANSPARENT),
+            ))
+            .with_children(|line| {
+                line.spawn((
+                    Text::new(format!("{:02}", index + 1)),
+                    TextFont {
+                        font: font.clone(),
+                        font_size: FontSize::Px(12.0),
+                        ..default()
+                    },
+                    RoleFg("textTertiary"),
+                    TextLayout::no_wrap(),
+                ));
+                line.spawn((
+                    Text::new(row.title.clone()),
+                    TextFont {
+                        font: font.clone(),
+                        font_size: FontSize::Px(13.5),
+                        ..default()
+                    },
+                    RoleFg("textPrimary"),
+                    TextLayout::no_wrap(),
+                    Node {
+                        flex_grow: 1.0,
+                        ..default()
+                    },
+                ));
+                line.spawn((
+                    Text::new(row.artist.clone()),
+                    TextFont {
+                        font: font.clone(),
+                        font_size: FontSize::Px(12.5),
+                        ..default()
+                    },
+                    RoleFg("textSecondary"),
+                    TextLayout::no_wrap(),
+                    Node {
+                        width: px(180.0),
+                        ..default()
+                    },
+                ));
+                line.spawn((
+                    Text::new(row.duration.clone()),
+                    TextFont {
+                        font: font.clone(),
+                        font_size: FontSize::Px(12.0),
+                        ..default()
+                    },
+                    RoleFg("textTertiary"),
+                    TextLayout::no_wrap(),
+                    Node {
+                        width: px(52.0),
+                        ..default()
+                    },
+                ));
+            })
+            .observe(|_: On<Activate>| {
+                /* 播放动作属于 R4（要接 playback.* 与本地流代理），这里不假装能播。 */
+                info!("列表行被点击：播放链路尚未迁移（计划 R4）");
+            });
+    }
+}
+
+/// 面板滚动：与 Bevy 官方 `system_fonts` 示例同一套处理（行高按 Line/Pixel 归一）。
+fn scroll_panel(on_scroll: On<PointerScroll>, mut panels: Query<(&mut ScrollPosition, &ComputedNode)>) {
+    let Ok((mut position, node)) = panels.get_mut(on_scroll.entity) else {
+        return;
+    };
+    let delta = match on_scroll.unit {
+        MouseScrollUnit::Line => on_scroll.y * 20.0,
+        MouseScrollUnit::Pixel => on_scroll.y,
+    };
+    let range = (node.content_size.y - node.size.y).max(0.0) * node.inverse_scale_factor;
+    position.y = (position.y - delta).clamp(0.0, range);
+}

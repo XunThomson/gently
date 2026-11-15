@@ -1,0 +1,183 @@
+---
+status: experiment
+last_verified: 2026-11-15
+owner: gently
+scope: UI 框架从 React 迁到 Bevy（Rust 原生 UI）的分阶段计划、切片证据与取舍
+token_budget: 1900
+tldr: 可行，但**不能一把梭**。Bevy 0.20 已经有系统字体/CJK、IME 文本输入、widget 集、滚动与 picking，足以做桌面 UI；缺的是虚拟列表、backdrop blur、视频/WebGL 页面和 Android 宿主链。策略是「并行宿主 + 契约不变 + 桌面优先」：`ui-bevy/` 独立 workspace 直接调 `gently_core::dispatch`（与 `core_invoke` 同一条路），React 壳一行不动、`pnpm verify` 不受影响，直到桌面端对等再决定切换。本次交付 = 可运行切片（顶栏/侧边栏/本地音乐/最近播放/主题/中英/CJK）+ 本计划；R1–R6 未完成，不冒充完成。
+---
+
+# Bevy UI 迁移计划
+
+> 分支 `experiment/bevy-ui`（自 `master@f182f28` 切出）。
+> 本文是**唯一**的迁移计划；`docs/adr/0011-bevy-ui-host.md` 只记决策与备选。
+
+## 1. 结论先行
+
+| 问题 | 结论 |
+|---|---|
+| 能不能迁？ | **桌面端能**。数据层几乎零改动（契约分发是纯 Rust 函数），难点全在 UI 与播放/移动端宿主。 |
+| 这次做完没有？ | **没有**。这次是可运行切片 + 计划。全量对等还差 8 个视图、播放链路、写操作、移动端。 |
+| 现在切主干吗？ | **不切**。React 壳保留到 R6；`master` 一行不动，`ui-bevy/` 可整目录删除。 |
+| 最大的未知是什么？ | 不是渲染，是 **IME 文本输入**、**桌面无障碍**、**播放引擎归属**这三件事（§6）。 |
+
+## 2. 边界：为什么放进独立 workspace
+
+```
+gently/                     根 workspace（交付关卡：pnpm verify → cargo test -p gently-core / pet-core / gently）
+├── core/                   gently-core：契约 + 存储 + 插件宿主（不依赖 tauri）
+├── pet-core/               pet-core：宠物引擎（不依赖 tauri）
+├── src-tauri/              Tauri 宿主（薄适配：core_invoke / pet_invoke）
+├── src/                    React 前端（283 个文件 / 约 3.6 万行 TS/TSX）
+└── ui-bevy/                独立 workspace（自带 [workspace]，本文件的主角）
+    └── src/{main,shell,theme,i18n,core_bridge}.rs
+```
+
+`ui-bevy/` **不进根 workspace**，理由是可验证的：
+
+1. `scripts/verify.mjs` 的「核心单测 / 宠物单测 / 宿主单测」默认带 `--offline`。Bevy 依赖树（`cargo tree` 数百个 crate）
+   一旦成为根 workspace 成员，离线模式需要它的 registry 索引，没网/没缓存时 `pnpm verify` 直接红。
+2. 每次 verify 会多解析整棵 Bevy 依赖图，交付关卡变慢且与 UI 实验无关。
+3. 跨工作区路径依赖（`gently-core = { path = "../core" }`）是 cargo 支持的用法，核心代码不需要改一行。
+
+**代价**：`ui-bevy` 的构建不吃根 workspace 的 `[patch.crates-io]`（`rquickjs-sys` 的 Android 绑定补丁）。
+桌面端不受影响；一旦 Bevy 端要出 Android 包，这条要重新解决（§7 的 R6 前置条件）。
+
+## 3. 数据：为什么几乎没有迁移成本
+
+`src-tauri` 只做一个薄适配（`src-tauri/src/lib.rs`）：
+
+```rust
+invoke('core_invoke', { command, params })  →  gently_core::dispatch(&core, command, params)  →  信封 {ok,data|error,traceId}
+```
+
+`dispatch` 是普通 Rust 函数，参数 `serde_json::Value`，返回 `CoreResult<Value>`。所以 Bevy 宿主**不需要 IPC、不需要新命令、
+不需要改契约**——切片里的 `core_bridge.rs` 就是按 Tauri 宿主的装配顺序建 `CoreContext`，然后直接调 `dispatch`：
+
+```rust
+let (paths, _) = paths::resolve_data_paths(&default_base, None, env_override.as_deref());
+let mut core = CoreContext::new(paths)
+    .with_events(Arc::new(NullEventSink))
+    .with_credentials(gently_core::plugin::open_store());
+core = core.with_store(Store::open(&db_path)?);
+
+let data = dispatch(&core, "library.local.list", json!({ "limit": 200 }))?;
+```
+
+两个已知债（R1 收）：
+
+| 债 | 现状 | 收法 |
+|---|---|---|
+| 数据目录裁决重复 | `core_bridge::default_data_dir()` 硬编码 `%APPDATA%\com.xun.gently`（Tauri 的 `app_data_dir`） | 把「默认目录 + exe 目录 + 环境变量」的取法提成 `gently-core` 或新 `host` crate 的纯函数，两个宿主共用 |
+| 不能增量刷新 | `CoreContext` 含 `rusqlite::Connection`（`Send` 但不 `Sync`），不能直接当 Bevy Resource；切片只在启动读一次快照 | 给核心加「请求通道」（线程 + mpsc），Bevy 侧用 `MessageReader` 消费；R4 的播放链路同样需要 |
+
+## 4. 样式与文案：同一份来源
+
+| 维度 | React 侧 | Bevy 侧（本次已落地） |
+|---|---|---|
+| 颜色/尺寸 | `theme.config.json` → CSS 变量 | `theme::Theme` 运行时解析同一份 JSON（`include_str!`），组件只声明角色 `RoleBg("surface")` / `RoleFg("textPrimary")` |
+| 明暗 | `data-theme` 切变量 | `UiTheme.mode` + `apply_theme`（只在变化时重算） |
+| 文案 | `src/i18n/locales/{zh,en}.json` | `i18n::Strings` 运行时解析同一份 JSON，键名与 `{{count}}` 占位符完全一致 |
+| 状态 | `src/store/` 切片 | 未迁移（切片只有两个真实视图，无状态副本）；R4 起按需给 store 建模 |
+
+这是**有意为之的硬约束**：迁移期间只允许一份主题、一份文案。Bevy 侧不许出现颜色字面量或中文字符串。
+
+## 5. 阶段计划
+
+每个阶段都有可验收的退出条件；没到条件不算完成。
+
+| 阶段 | 内容 | 退出条件 | 预估 |
+|---|---|---|---|
+| **R0（本次）** | 独立 workspace；`CoreContext` 装配；`library.local.list` / `library.history.list` 两个真实视图；主题角色 + 明暗切换；i18n 中英切换；系统 CJK 字体；滚动面板 | `cargo run -p gently-ui-bevy` 起窗、显示本机真实曲目、Ctrl+D / Ctrl+L 生效；`pnpm typecheck && pnpm smoke` 与 `pnpm verify` 均无变化 | 已完成 |
+| **R1** | 宿主基础：数据目录裁决提取；core 事件 → Bevy（`Message`）桥；命令调用移出主线程；错误/降级 UI（DB 打不开、插件运行时不可用）；窗口图标与打包脚本 | 拔掉数据库仍能起窗并显示原因；事件能驱动界面增量刷新；`cargo run` 不再阻塞渲染帧 | 3–5 天 |
+| **R2** | 设计系统：`Button/TextInput/Dialog/Menu/Tooltip/Table/EmptyState/Toast` 的 Bevy 组件；焦点与 Tab 导航（`TabNavigationPlugin`）；**虚拟列表**（万级曲目）；i18n 通读一遍（复数/插值/长文案换行）；CJK 字体打包（OFL 子集 + 回退链） | `/ui-kit` 的等价页在 Bevy 侧可点；1 万行列表滚动保持 60fps；断网/无字体机器上中文仍可读 | 5–8 天 |
+| **R3** | 只读视图：排行 / 发现 / 下载 / 本地 / 插件 / 最近 / 收藏 / 歌单 + 搜索（含 IME 输入） | 8 个视图都能从侧栏走到并显示真实数据；搜索可用拼音输入中文并出结果 | 8–12 天 |
+| **R4** | 播放链路：`playback.resolve` / `report`、本地与远程流、进度/音量/seek、队列、定时关闭、歌词解析与滚动、桌面歌词窗口 | 能完整播完一首本地曲目与一首插件曲目；歌词随进度滚动；播放心跳与事件正确 | 8–12 天 |
+| **R5** | 写操作：下载、插件导入/启用、订阅、皮肤、设置、本地扫描、导入；危险操作确认（`useConfirm` 的等价物） | 每类写操作都有界面入口且成功/失败都有反馈；危险操作二次确认 | 6–10 天 |
+| **R6** | 收口：切换入口（构建开关 / 双 exe）、CI 与 `verify` 改造、打包体积与图标、文档与迁移记录；决定 React 壳去留 | 打包产物能跑完桌面主路径；`verify` 覆盖新宿主；React 壳按决定下线或保留 | 3–5 天 |
+
+合计：**桌面端对等约 5–8 周**（单人、含验证），不含移动端与「视频/Three.js」类页面的重写。
+
+### 5.1 R0 落地记录（本次实测）
+
+```bash
+# 首次构建：Bevy 依赖树约 900 个 crate，分钟级；之后增量 8–80 秒
+CARGO_HTTP_MULTIPLEXING=false cargo build --manifest-path ui-bevy/Cargo.toml
+
+# 运行：指向**数据目录副本**，不要直接指主目录（Store::open 会做迁移写入，主程序可能正在跑）
+GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.toml
+```
+
+- **本机踩到的坑**：cargo 在 `Updating crates.io index` 阶段会卡死（连接已建立、零进度）。
+  `CARGO_HTTP_MULTIPLEXING=false` 后恢复。这条已写进本文，避免下一个人再等二十分钟。
+- **证据**（本地 `release/screenshots/`，`release/` 不入库）：`bevy-recent-dark.png` / `bevy-recent-light.png` /
+  `bevy-recent-en.png` / `bevy-local-empty.png`。
+- **数据是真的**：截图里的「共 3 首 / 最近播放」来自核心 `library.history.list` 的真实结果
+  （库里 `local_tracks=0`、`play_history=41` 行，去重后 3 首；「本地音乐」因此显示空的真实状态）。
+- **实测发现并修掉的两个真问题**：
+  1. 不开 `complex_script_segmentation`：每段中文都打 `No segmentation model for complex script: Chinese/Japanese`，
+     且中文不按字断行。已在 `Cargo.toml` 打开该特性（代价：ICU 断行数据进二进制，体积与编译时间略增）。
+  2. 语言切换最初漏了播放条（`player.notPlaying` 与三个传输按钮没有标记）→ 已加 `PlayerTitle` / `TransportKey`，
+     与芯片一起走同一个 `sync_chrome`。**这类「漏掉一个没标记的 Text」是迁移期的典型 bug**，R2 的组件化要收掉它。
+- **截图方式**：`CopyFromScreen`（`PrintWindow` 对 wgpu 合成窗口不可靠，会拿到黑图/上一帧）；
+  临时脚本放在 `%TEMP%`，不进仓库。
+
+
+## 6. 缺口清单（这些是真实风险，不是待办美化）
+
+| 缺口 | 影响 | 方案 |
+|---|---|---|
+| **IME / 文本输入** | Bevy 0.20 有 `TextInput` + `EditableText` + IME 示例，但**候选窗跟随、拼音组合、长文本编辑**要在 Windows 上实测；这是搜索框与所有输入的前提 | R2 先做一个输入法冒烟：中文搜索、粘贴长文本、光标移动、撤销；不达标就**停在 R2 之前**，不进入 R3 |
+| **无障碍** | WebView 有成熟 a11y 树；Bevy 的 accesskit 支持较新，屏幕阅读器覆盖未知 | 产品若无 a11y 承诺可接受降级；否则需要专项评估（未排期） |
+| **虚拟列表** | Bevy 没有内建虚拟化；1 万首曲目全量建节点会卡 | R2 自研窗口化（可视区 ± 缓冲行，固定行高），先支持定高行 |
+| **backdrop blur / 半透明磨砂** | 主题里有 `surfaceBlurPx` / `backdropBlur`，Bevy 无内建背景模糊 | 要么用 `bevy_ui_material` 写 shader（成本高、移动端更贵），要么降级为纯色/透明度。**需要产品决策** |
+| **视频背景 / Three.js 发现页** | `wallpaper.mp4` 背景与发现页的 Three.js demo 在 Bevy 里等于重写（视频解码需额外 crate，WebGL 场景要移植成 Bevy 3D） | 建议：桌面端保留「纯色/图片背景」，视频与 3D demo 明确砍掉或单独立项。**需要产品决策** |
+| **Android** | Tauri 的 Android 链路（SAF 导入、前台服务、通知栏歌词、PlaybackState）是 Kotlin 插件，Bevy 宿主无法复用 | R6 前不碰；要跟随就得重写原生桥，等于第二个平台项目 |
+| **打包与体积** | Bevy 静态链接，exe 约 40–60 MB；好处是不再依赖 WebView2 运行时 | R6 量一次真实体积再决定是否做成默认 |
+| **调试体验** | 没有 DevTools / 元素检查；布局问题只能靠计数与截图 | 靠 `ui_debug` 特性 + 截图流程补；接受 |
+
+## 7. 视图映射（13 个产品视图 + 2 个特殊宿主）
+
+| 视图 | 依赖的核心命令 | Bevy 可行性 | 备注 |
+|---|---|---|---|
+| 本地音乐 | `library.local.*` | ✅ 已迁移 | 扫描入口属 R5 |
+| 最近播放 | `library.history.*` | ✅ 已迁移 | 清空属 R5（危险操作） |
+| 收藏 / 歌单集合 | `library.favorites.*` / `playlists.*` | ✅ | 表格 + 行操作，R3 |
+| 排行 / 热门 | `catalog.topLists` / `topList` / `recommend.home` | ✅ | 封面图需要 `png` 解码与缓存，R2 |
+| 搜索 | `catalog.search`（流式事件） | ⚠️ 依赖 IME + 事件桥 | R3，先做输入法冒烟 |
+| 下载 | `download.*` | ✅ | 进度条用事件驱动，R5 |
+| 插件管理 | `plugin.*` | ✅ | 导入需要原生文件对话框（新依赖 `rfd`），R5 |
+| 主题市场 | `skin.*` | ✅ | 预设缩略图，R3 |
+| 设置 | `system.*` | ✅ | 数据目录迁移、重启应用（需宿主能力），R5 |
+| 播放页 / 歌词 | `catalog.lyrics*` + 播放链路 | ⚠️ | 歌词滚动 + 桌面歌词独立窗口，R4 |
+| 发现（Three.js demo） | — | ❌ | 建议砍掉或单独立项 |
+| 宠物窗口 | `pet.*` | ✅ 但**不建议** | 宠物是独立引擎 + 透明置顶窗，Bevy 可以做，但会与桌面宠物的「点击穿透/看向光标」重新对一遍；不阻塞 UI 迁移 |
+| 移动端外壳 | — | ❌ | 不在本次范围 |
+
+## 8. 回滚
+
+| 层级 | 回滚动作 | 影响面 |
+|---|---|---|
+| 整目录 | `rm -rf ui-bevy` + 删本文与 ADR 0011 | 零：根 workspace、React、契约、打包都不引用它 |
+| 阶段 | 每阶段一个提交；R6 之前主干不合并 | 零 |
+| 若已切默认 | 构建开关回退到 Tauri 入口（R6 会保留开关） | 需保留旧入口一个版本 |
+
+**红线**：R0–R5 期间不允许删 React 侧任何视图或服务层——否则「可回滚」不成立。同一算法只允许一份实现，
+迁移时**先搬后删**（与 AGENTS §3.15 一致）。
+
+## 9. 验证
+
+- 本次切片：`cargo run --manifest-path ui-bevy/Cargo.toml` 起窗 + 截图（浅/深各一张）。
+- 交付关卡不变：`pnpm typecheck && pnpm smoke`、`pnpm verify` 必须仍全绿（React 侧零改动）。
+- 每阶段新增的守卫（建议）：
+  1. `check:bevy`：`cargo check -p gently-ui-bevy --offline` 只在有缓存时跑（不进 `verify` 默认关卡）；
+  2. 文案/主题守卫复用现有脚本：Bevy 侧不允许出现 `#rrggbb` 字面量与中文（扫 `ui-bevy/src/*.rs`）；
+  3. 截图基线：R2 起用固定种子数据 + 固定窗口尺寸出对比图。
+
+## 10. 需要决策（不替你选）
+
+1. **视频背景与 Three.js 发现页**：保留（Bevy 里重写，成本高）还是砍掉（桌面端降级为静态背景）？
+2. **Android 是否跟随**：跟随 = 重写 SAF/前台服务/通知桥（第二个平台项目）。
+3. **播放引擎归属**：现在音频由前端 `<audio>` 播；Bevy 化之后要么引入 `bevy_audio`（rodio），
+   要么新建 Rust 播放引擎 crate（Android 通知/锁屏也要跟着重写）。这是比 UI 更深的改动，必须先定。
+4. **无障碍**：是否有 a11y 承诺？没有则按降级处理。

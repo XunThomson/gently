@@ -1,0 +1,39 @@
+[package]
+name = "gently-ui-bevy"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "gently 的 Bevy UI 外壳（迁移实验切片，不属于根 workspace）"
+
+# **独立工作区**：Bevy 依赖树不进根 workspace。
+#
+# 根 workspace 的 `cargo test -p ... --offline` 是交付关卡（scripts/verify.mjs 的「核心单测」
+# 「宠物核心单测」「宿主单测」三道）。Bevy 一旦成为根 workspace 的成员，离线模式需要它的
+# registry 索引，`pnpm verify` 会在没网/没缓存时直接红，且每次 verify 都要多解析几百个 crate。
+# 因此这个 crate 自带 `[workspace]`，用跨工作区的路径依赖复用 `../core`。
+# 取舍与退出条件见 docs/BEVY-MIGRATION.md §2。
+[workspace]
+
+[dependencies]
+# 只要 UI 一条线：`ui` = default_app + default_platform + ui_api + ui_bevy_render + picking；
+# 不拉 3d/audio/gltf，编译量与体积都小很多。
+# `system_font_discovery` 提供 FontSource::Family / FontCx —— 中文走系统字体（见 shell::resolve_font）。
+# `complex_script_segmentation` 带 CJK 断行模型：不开的话 Bevy 会对每段中文打印
+# 「No segmentation model for complex script: Chinese/Japanese」，且中文只能按空格断行。
+bevy = { version = "0.20", default-features = false, features = [
+    "ui",
+    "system_font_discovery",
+    "complex_script_segmentation",
+] }
+# 直接调用本机核心的契约分发：与 Tauri 侧 `core_invoke` 是**同一个** dispatch，
+# 命令名/参数/信封完全一致，不新增、不改写任何契约。
+gently-core = { path = "../core" }
+serde_json = "1"
+
+# Bevy 在纯 debug 下 UI 帧率很低（布局每帧重算）。这是 Bevy 官方推荐的一组折中：
+# 自己的 crate 轻度优化，依赖全优化——开发时窗口能跑顺，编译时间仍可接受。
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
