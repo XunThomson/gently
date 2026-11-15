@@ -600,7 +600,8 @@ tldr: 当前 R145：发现页合并推荐，只保留 Three.js 黑胶 demo（低
   R5 起步（通用写通道 `Invoke{command,params}` + 确认弹窗；首个写操作「清空播放记录」实测 1 首 → 0 首）、
   R5 本地扫描（页头路径输入 + 开始扫描/回车，走 `library.local.scan`；实测 307 → 309、新行出现在顶部）、
   R5 移除曲目（行内 × + 参数化确认 + `library.local.remove{deleteFile:false}`；实测 309 → 308、磁盘文件仍在）、
-  R5 插件启用/禁用（行内开关调 `plugin.setEnabled`；实测界面翻状态且 SQLite `plugin_state` 同步为 0）。
+  R5 插件启用/禁用（行内开关调 `plugin.setEnabled`；实测界面翻状态且 SQLite `plugin_state` 同步为 0）、
+  R5 收藏开关（行内 ♡/♥ 调 `library.favorites.set`；实测收藏页 1 → 2 首、取消回到 1 首，DB 同步）。
 - **已定决策**：视频背景保留（R3.5，[ADR 0012](adr/0012-media-pipeline.md)）、Three.js 发现页移除、
   播放引擎独立成 `playback-core`（R4）、无障碍为 R2 硬门槛、Android 待定。
 - **未开始**：R2–R6（设计系统与虚拟列表、8 个视图、播放链路、写操作、切换收口）。

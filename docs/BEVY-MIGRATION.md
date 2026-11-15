@@ -264,6 +264,18 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
 - 实测：点第一个插件（B 站音频音源）→ 界面变「已禁用」；查 SQLite `plugin_state`
   确认 `bili-audio.enabled = 0`（不是只改了界面）。再点一次可恢复。
 
+### 5.14 R5：收藏 / 取消收藏（行内开关，已验证）
+
+- 每行多一个心形开关（同「×」一样只在本地音乐页显示）：`♡` 空心 / `♥` 实心（品牌色）。
+- 点击调 `library.favorites.set{ref:{id, source:"local"}, favorite, track:{…}}`；
+  是否已收藏**从快照推导**（`favorites` 列表按 id 匹配），组件不存状态，避免两份真相。
+- 实测：收藏「Gamma 30s」→「我的收藏」`1 → 2` 首且 Gamma 在列；再点取消 → 回到 1 首；
+  SQLite `favorites` 同步出现/移除 `local:C:/…/Gamma 30s.wav`。
+- 两个坑（都写进代码注释）：
+  1. 操作格必须 `flex_shrink: 0`：否则长标题会把 24px 的动作格压扁，点击落到整行（变成「点收藏反而开始播放」）；
+  2. 心形文字在**按钮的子实体**上：往按钮实体写 `Text` 是无效的（按钮没有 Text 组件），
+     表现是「收藏成功但图标不变」——现在 `PoolRow` 额外记住 `heart_text` 实体。
+
 ## 6. 缺口清单（这些是真实风险，不是待办美化）
 | 缺口 | 影响 | 方案 |
 |---|---|---|

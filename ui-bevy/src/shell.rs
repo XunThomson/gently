@@ -172,7 +172,10 @@ impl VirtualList {
 #[derive(Component)]
 pub struct PoolRow {
     pub slot: usize,
-    pub cells: [Entity; 5],
+    /// 0 序号 / 1 标题 / 2 歌手 / 3 时长 / 4 收藏按钮 / 5 移除按钮
+    pub cells: [Entity; 6],
+    /// 收藏按钮里的文字实体（按钮本身没有 Text，实心/空心要改它的子节点）
+    pub heart_text: Entity,
 }
 
 /// 空状态文案节点（没有数据时显示）。
@@ -263,6 +266,12 @@ pub struct ScanInput;
 pub struct PluginToggle {
     pub id: String,
     pub enabled: bool,
+}
+
+/// 行内收藏开关（携带曲目 id；当前是否已收藏从快照里查，组件不存状态）。
+#[derive(Component)]
+pub struct FavoriteToggle {
+    pub id: String,
 }
 
 /// 顶栏搜索框。回车 → 走核心的 `library.local.list{query}`；Esc 清空。
@@ -1446,7 +1455,9 @@ pub fn sync_pools(
         (&ListEmpty, &ChildOf, &mut Node, &mut Text),
         (Without<VirtualList>, Without<PoolRow>),
     >,
-    mut cells: Query<&mut Text, Without<ListEmpty>>,
+    mut cells: Query<(&mut Text, &mut TextColor), Without<ListEmpty>>,
+    theme: Res<Theme>,
+    ui: Res<UiTheme>,
 ) {
     for (entity, mut list, node) in &mut lists {
         let (data, len) = match list.source {
@@ -1494,17 +1505,28 @@ pub fn sync_pools(
             row_node.top = px(index as f32 * ROW_HEIGHT - list.offset);
 
             let track = &data[index];
-            if let Ok(mut text) = cells.get_mut(pool.cells[0]) {
+            if let Ok((mut text, _)) = cells.get_mut(pool.cells[0]) {
                 **text = format!("{:02}", index + 1);
             }
-            if let Ok(mut text) = cells.get_mut(pool.cells[1]) {
+            if let Ok((mut text, _)) = cells.get_mut(pool.cells[1]) {
                 **text = track.title.clone();
             }
-            if let Ok(mut text) = cells.get_mut(pool.cells[2]) {
+            if let Ok((mut text, _)) = cells.get_mut(pool.cells[2]) {
                 **text = track.artist.clone();
             }
-            if let Ok(mut text) = cells.get_mut(pool.cells[3]) {
+            if let Ok((mut text, _)) = cells.get_mut(pool.cells[3]) {
                 **text = track.duration.clone();
+            }
+            if list.source == TrackSource::Local {
+                let favorited = library.data.favorites.iter().any(|item| item.id == track.id);
+                if let Ok((mut text, mut color)) = cells.get_mut(pool.heart_text) {
+                    **text = if favorited { "♥" } else { "♡" }.to_string();
+                    color.0 = if favorited {
+                        theme.color(ui.mode, "brand")
+                    } else {
+                        theme.color(ui.mode, "textTertiary")
+                    };
+                }
             }
         }
 
@@ -2396,9 +2418,10 @@ fn spawn_pool_row(
     parent: &mut ChildSpawnerCommands,
     slot: usize,
     font: &FontSource,
-    show_remove: bool,
+    local_actions: bool,
 ) {
-    let mut cells = [Entity::PLACEHOLDER; 5];
+    let mut cells = [Entity::PLACEHOLDER; 6];
+    let mut heart_text = Entity::PLACEHOLDER;
     let mut row = parent.spawn((
         Button,
         Hovered::default(),
@@ -2456,6 +2479,8 @@ fn spawn_pool_row(
                 TextLayout::no_wrap(),
                 Node {
                     flex_grow: 1.0,
+                    flex_shrink: 1.0,
+                    min_width: px(0.0),
                     ..default()
                 },
             ))
@@ -2493,19 +2518,105 @@ fn spawn_pool_row(
             ))
             .id();
 
-        /* 行内移除：只有本地音乐页显示（其它列表里可能是插件曲目，删不了） */
+        /* 行内收藏：只有本地音乐页显示（其它列表里可能是插件曲目，ref 语义不同） */
         cells[4] = line
             .spawn((
                 Button,
                 Hovered::default(),
                 Node {
-                    display: if show_remove {
+                    display: if local_actions {
                         Display::Flex
                     } else {
                         Display::None
                     },
                     width: px(24.0),
                     height: px(24.0),
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::all(px(6.0)),
+                    ..default()
+                },
+            ))
+            .with_children(|heart| {
+                heart_text = heart
+                    .spawn((
+                        Text::new("♡"),
+                        TextFont {
+                            font: font.clone(),
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        RoleFg("textTertiary"),
+                        TextLayout::no_wrap(),
+                    ))
+                    .id();
+            })
+            .observe(
+                |activate: On<Activate>,
+                 parents: Query<&ChildOf>,
+                 rows: Query<&PoolRow>,
+                 lists: Query<&VirtualList>,
+                 library: Res<Library>,
+                 worker: Res<Worker>| {
+                    let Ok(cell_parent) = parents.get(activate.entity) else {
+                        return;
+                    };
+                    let row_entity = cell_parent.parent();
+                    let Ok(row) = rows.get(row_entity) else {
+                        return;
+                    };
+                    let Ok(row_parent) = parents.get(row_entity) else {
+                        return;
+                    };
+                    let Ok(list) = lists.get(row_parent.parent()) else {
+                        return;
+                    };
+                    if list.source != TrackSource::Local {
+                        return;
+                    }
+                    let index = list.start + row.slot;
+                    let Some(track) = library.data.local.get(index) else {
+                        return;
+                    };
+                    let favorited = library
+                        .data
+                        .favorites
+                        .iter()
+                        .any(|item| item.id == track.id);
+                    worker.invoke(
+                        "library.favorites.set",
+                        json!({
+                            "ref": { "id": track.id, "source": "local" },
+                            "favorite": !favorited,
+                            "track": {
+                                "id": track.id,
+                                "source": "local",
+                                "title": track.title,
+                                "artist": track.artist,
+                                "album": track.album,
+                                "duration": track.duration,
+                            },
+                        }),
+                    );
+                },
+            )
+            .id();
+
+        /* 行内移除：只有本地音乐页显示（其它列表里可能是插件曲目，删不了） */
+        cells[5] = line
+            .spawn((
+                Button,
+                Hovered::default(),
+                Node {
+                    display: if local_actions {
+                        Display::Flex
+                    } else {
+                        Display::None
+                    },
+                    width: px(24.0),
+                    height: px(24.0),
+                    flex_shrink: 0.0,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border_radius: BorderRadius::all(px(6.0)),
@@ -2559,7 +2670,11 @@ fn spawn_pool_row(
             .id();
     });
 
-    row.insert(PoolRow { slot, cells }).observe(
+    row.insert(PoolRow {
+        slot,
+        cells,
+        heart_text,
+    }).observe(
         |activate: On<Activate>,
          rows: Query<(&PoolRow, &ChildOf)>,
          lists: Query<&VirtualList>,
@@ -2618,6 +2733,9 @@ fn scroll_panel(on_scroll: On<PointerScroll>, mut panels: Query<(&mut ScrollPosi
     let range = (node.content_size.y - node.size.y).max(0.0) * node.inverse_scale_factor;
     position.y = (position.y - delta).clamp(0.0, range);
 }
+
+
+
 
 
 
