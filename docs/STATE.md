@@ -585,8 +585,11 @@ tldr: 当前 R145：发现页合并推荐，只保留 Three.js 黑胶 demo（低
 分支 `experiment/bevy-ui`（自 `master@f182f28` 切出）。目标是把 UI 宿主从 Tauri + React 换成 Bevy。
 
 - **已完成**：R0（`ui-bevy/` 独立 workspace、Bevy 直接调 `gently_core::dispatch`、两个真实视图、
-  主题角色与明暗切换、中英文案切换、系统 CJK 字体）与 R1（建库与查询移到工作线程、失败显示真实原因、
-  顶栏刷新；实测外部改库后刷新，列表 3 首 → 1 首）。
+  主题角色与明暗切换、中英文案切换、系统 CJK 字体）、R1（建库与查询移到工作线程、失败显示真实原因、
+  顶栏刷新；实测外部改库后刷新，列表 3 首 → 1 首）、R2 前半（顶栏搜索框：`TextInput` + 回车提交 +
+  Esc 清空，走核心 `library.local.list{query}`；中文粘贴查询实测出结果；
+  顺带修掉「只开 `bevy_clipboard` 时 Ctrl+V 无效」→ 补 `system_clipboard`）、
+  R2 第二个视图（设置 → 本机核心诊断，`system.status`，中英切换实测）。
 - **已定决策**：视频背景保留（R3.5，[ADR 0012](adr/0012-media-pipeline.md)）、Three.js 发现页移除、
   播放引擎独立成 `playback-core`（R4）、无障碍为 R2 硬门槛、Android 待定。
 - **未开始**：R2–R6（设计系统与虚拟列表、8 个视图、播放链路、写操作、切换收口）。

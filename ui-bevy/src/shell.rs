@@ -7,11 +7,15 @@
 //! 其余 6 个入口是真实存在但未迁移的导航项，播放链路仍未接入（见迁移计划 R3/R4）。
 
 use bevy::input::mouse::MouseScrollUnit;
+use bevy::input_focus::{
+    tab_navigation::{TabGroup, TabIndex},
+    InputFocus,
+};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::text::{FontCx, FontSize, FontSource};
+use bevy::text::{EditableText, FontCx, FontSize, FontSource, TextCursorStyle};
 use bevy::ui::InteractionDisabled;
-use bevy::ui_widgets::{Activate, Button};
+use bevy::ui_widgets::{Activate, Button, TextInput};
 
 use crate::core_bridge::{Library, LoadState, TrackRow, Worker};
 use crate::i18n::{Lang, Strings};
@@ -34,10 +38,12 @@ const NAV_KEYS: [&str; 7] = [
 const LOCAL_TAB: usize = 6;
 /// 「最近播放」在 [`NAV_KEYS`] 里的下标。
 const RECENT_TAB: usize = 3;
+/// 「设置」在 [`NAV_KEYS`] 里的下标。
+const SETTINGS_TAB: usize = 4;
 
-/// 支持的视图：只有这两个有真实数据。
+/// 支持的视图：列表两个 + 设置里的「本机核心」诊断。
 fn is_migrated(tab: usize) -> bool {
-    tab == LOCAL_TAB || tab == RECENT_TAB
+    tab == LOCAL_TAB || tab == RECENT_TAB || tab == SETTINGS_TAB
 }
 
 /// 全局字体：优先系统里的中文字体。切片**不打包**字体文件（计划 R2）。
@@ -64,6 +70,10 @@ pub struct LocalPanel;
 
 #[derive(Component)]
 pub struct HistoryPanel;
+
+/// 设置页「本机核心」诊断面板（`system.status`）。
+#[derive(Component)]
+pub struct SettingsPanel;
 
 #[derive(Component)]
 pub struct ListRow;
@@ -95,6 +105,10 @@ pub struct BannerText;
 /// 播放条右侧的数据库路径（诊断用：一眼看出读的是哪个库）。
 #[derive(Component)]
 pub struct DbPathText;
+
+/// 顶栏搜索框。回车 → 走核心的 `library.local.list{query}`；Esc 清空。
+#[derive(Component)]
+pub struct SearchInput;
 
 /// 挑一个能显示中文的系统字体。
 ///
@@ -223,6 +237,7 @@ pub fn setup(
             RoleBg("app"),
             RoleBorder("divider"),
             BorderColor::all(TRANSPARENT),
+            TabGroup::new(0),
         ))
         .with_children(|bar| {
             bar.spawn((
@@ -234,6 +249,58 @@ pub fn setup(
                 },
                 RoleFg("textPrimary"),
                 TextLayout::no_wrap(),
+            ));
+            bar.spawn(Node {
+                width: px(16.0),
+                ..default()
+            });
+            bar.spawn((
+                Text::new(strings.t(*lang, "nav.search")),
+                TextFont {
+                    font: face.clone(),
+                    font_size: FontSize::Px(12.0),
+                    ..default()
+                },
+                RoleFg("textTertiary"),
+                I18nText("nav.search"),
+                TextLayout::no_wrap(),
+            ));
+            /* 搜索框：Bevy 的 TextInput 自带 IME / 指针聚焦 / 键盘编辑，
+               回车提交、Esc 清空由 submit_search 处理。
+               分两次写入是因为 Bundle 元组有长度上限，超过就不是 Bundle。 */
+            bar.spawn((
+                TextInput,
+                SearchInput,
+                Text::new(""),
+                EditableText {
+                    allow_newlines: false,
+                    ..default()
+                },
+                TextCursorStyle::default(),
+                TextFont {
+                    font: face.clone(),
+                    font_size: FontSize::Px(13.0),
+                    ..default()
+                },
+                Node {
+                    width: px(300.0),
+                    height: px(32.0),
+                    padding: UiRect {
+                        left: px(12.0),
+                        right: px(12.0),
+                        top: px(6.0),
+                        bottom: px(6.0),
+                    },
+                    align_items: AlignItems::Center,
+                    border_radius: BorderRadius::all(px(10.0)),
+                    ..default()
+                },
+            ))
+            .insert((
+                RoleBg("surfaceAlt"),
+                RoleBorder("borderSubtle"),
+                BorderColor::all(TRANSPARENT),
+                TabIndex(0),
             ));
             bar.spawn(Node {
                 flex_grow: 1.0,
@@ -251,7 +318,7 @@ pub fn setup(
                 |_: On<Activate>, worker: Res<Worker>, mut library: ResMut<Library>| {
                     if library.state != LoadState::Loading {
                         library.state = LoadState::Loading;
-                        worker.refresh();
+                        worker.reload();
                     }
                 },
             );
@@ -471,6 +538,21 @@ pub fn setup(
                         ScrollPosition::default(),
                     ))
                     .observe(scroll_panel);
+
+                content
+                    .spawn((
+                        Node {
+                            width: percent(100),
+                            flex_grow: 1.0,
+                            flex_direction: FlexDirection::Column,
+                            overflow: Overflow::scroll_y(),
+                            display: Display::None,
+                            ..default()
+                        },
+                        SettingsPanel,
+                        ScrollPosition::default(),
+                    ))
+                    .observe(scroll_panel);
             });
         })
         .id();
@@ -659,8 +741,18 @@ pub fn sync_content(
         Option<&DbPathText>,
     )>,
     mut banners: Query<&mut Node, With<Banner>>,
-    mut local_panels: Query<&mut Node, (With<LocalPanel>, Without<HistoryPanel>, Without<Banner>)>,
-    mut history_panels: Query<&mut Node, (With<HistoryPanel>, Without<LocalPanel>, Without<Banner>)>,
+    mut local_panels: Query<
+        &mut Node,
+        (With<LocalPanel>, Without<HistoryPanel>, Without<SettingsPanel>, Without<Banner>),
+    >,
+    mut history_panels: Query<
+        &mut Node,
+        (With<HistoryPanel>, Without<LocalPanel>, Without<SettingsPanel>, Without<Banner>),
+    >,
+    mut settings_panels: Query<
+        &mut Node,
+        (With<SettingsPanel>, Without<LocalPanel>, Without<HistoryPanel>, Without<Banner>),
+    >,
 ) {
     if !nav.is_changed() && !lang.is_changed() && !library.is_changed() {
         return;
@@ -675,30 +767,60 @@ pub fn sync_content(
         };
     }
     for mut node in &mut history_panels {
-        node.display = if local_visible {
-            Display::None
-        } else {
+        node.display = if nav.0 == RECENT_TAB {
             Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    for mut node in &mut settings_panels {
+        node.display = if nav.0 == SETTINGS_TAB {
+            Display::Flex
+        } else {
+            Display::None
         };
     }
 
-    let subtitle = match library.state {
-        LoadState::Loading => strings.t(*lang, "common.loading"),
-        LoadState::Failed => "—".to_string(),
-        LoadState::Ready => {
-            let (key, count) = if local_visible {
-                ("page.local.subtitle", library.data.local_total)
-            } else {
-                ("page.recent.subtitle", library.data.recent_total)
-            };
-            strings.tf(*lang, key, &[("count", count.to_string())])
+    let searching = local_visible && library.data.query.is_some();
+    let title = if searching {
+        strings.t(*lang, "page.search.title")
+    } else if nav.0 == SETTINGS_TAB {
+        strings.t(*lang, "page.setting.title")
+    } else {
+        strings.t(*lang, NAV_KEYS[nav.0])
+    };
+    let subtitle = if nav.0 == SETTINGS_TAB {
+        strings.t(*lang, "page.setting.diagnostics")
+    } else {
+        match library.state {
+            LoadState::Loading => strings.t(*lang, "common.loading"),
+            LoadState::Failed => "—".to_string(),
+            LoadState::Ready => {
+                if searching {
+                    strings.tf(
+                        *lang,
+                        "page.search.subtitle",
+                        &[
+                            ("keyword", library.data.query.clone().unwrap_or_default()),
+                            ("count", library.data.local_total.to_string()),
+                        ],
+                    )
+                } else {
+                    let (key, count) = if local_visible {
+                        ("page.local.subtitle", library.data.local_total)
+                    } else {
+                        ("page.recent.subtitle", library.data.recent_total)
+                    };
+                    strings.tf(*lang, key, &[("count", count.to_string())])
+                }
+            }
         }
     };
     let banner = library.error.clone();
 
-    for (mut text, title, subtitle_marker, banner_marker, db_path_marker) in &mut texts {
-        if title.is_some() {
-            **text = strings.t(*lang, NAV_KEYS[nav.0]);
+    for (mut text, title_marker, subtitle_marker, banner_marker, db_path_marker) in &mut texts {
+        if title_marker.is_some() {
+            **text = title.clone();
         } else if subtitle_marker.is_some() {
             **text = subtitle.clone();
         } else if banner_marker.is_some() {
@@ -728,18 +850,24 @@ pub fn sync_content(
 pub fn rebuild_lists(
     mut commands: Commands,
     library: Res<Library>,
+    nav: Res<NavState>,
     font: Res<UiFont>,
     strings: Res<Strings>,
     lang: Res<Lang>,
     local_panels: Query<Entity, With<LocalPanel>>,
     history_panels: Query<Entity, With<HistoryPanel>>,
 ) {
-    if !library.is_changed() {
+    if !library.is_changed() && !nav.is_changed() {
         return;
     }
 
     let face = font.0.clone();
     let has_error = library.error.is_some();
+    let empty_key = if nav.0 == LOCAL_TAB && library.data.query.is_some() {
+        "page.search.empty"
+    } else {
+        "page.local.empty"
+    };
 
     for panel in &local_panels {
         commands.entity(panel).despawn_children();
@@ -748,7 +876,7 @@ pub fn rebuild_lists(
                 list,
                 &library.data.local,
                 &face,
-                "page.local.empty",
+                empty_key,
                 &strings,
                 *lang,
                 has_error,
@@ -819,9 +947,59 @@ pub fn sync_chrome(
     }
 }
 
+/// 搜索提交：回车搜索、Esc 清空。
+///
+/// 只有焦点在搜索框里才响应回车（避免在别处按回车误触）；搜索走核心已有的
+/// `library.local.list{query}`，**不新增命令**。
+pub fn submit_search(
+    keys: Res<ButtonInput<KeyCode>>,
+    focus: Res<InputFocus>,
+    mut inputs: Query<&mut EditableText, With<SearchInput>>,
+    worker: Res<Worker>,
+    mut library: ResMut<Library>,
+    mut nav: ResMut<NavState>,
+) {
+    if keys.just_pressed(KeyCode::Escape) {
+        /* 输入框里的字也要一起清：只清结果、留着一行旧关键词，下次回车又搜一遍，
+           用户会以为 Esc 没生效。 */
+        for mut input in &mut inputs {
+            input.clear();
+        }
+        if library.data.query.is_some() {
+            library.data.query = None;
+            library.state = LoadState::Loading;
+            worker.reload();
+        }
+        return;
+    }
+
+    if !keys.just_pressed(KeyCode::Enter) {
+        return;
+    }
+    let Some(focused) = focus.get() else {
+        return;
+    };
+    let Ok(editable) = inputs.get(focused) else {
+        return;
+    };
+
+    let keyword = editable.value().to_string();
+    let keyword = keyword.trim().to_string();
+    if keyword.is_empty() {
+        library.data.query = None;
+        library.state = LoadState::Loading;
+        worker.reload();
+        return;
+    }
+
+    nav.0 = LOCAL_TAB;
+    library.data.query = Some(keyword.clone());
+    library.state = LoadState::Loading;
+    worker.search(keyword);
+}
+
 /// 键盘：Ctrl+D 明暗，Ctrl+L 中英。按钮之外的第二条入口（与桌面端习惯一致）。
-pub fn hotkeys(keys: Res<ButtonInput<KeyCode>>, mut ui: ResMut<UiTheme>, mut lang: ResMut<Lang>) {
-    let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
+pub fn hotkeys(keys: Res<ButtonInput<KeyCode>>, mut ui: ResMut<UiTheme>, mut lang: ResMut<Lang>) {    let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
     if !ctrl {
         return;
     }
@@ -894,6 +1072,141 @@ fn chip<M: Component>(
             marker,
         )],
     )
+}
+
+/// 设置页「本机核心」：`system.status` 的键值行。
+///
+/// 数据与文案都来自现成来源（核心命令 + `page.setting.diag*`），没有为截图新造一份。
+pub fn rebuild_settings(
+    mut commands: Commands,
+    library: Res<Library>,
+    lang: Res<Lang>,
+    font: Res<UiFont>,
+    strings: Res<Strings>,
+    theme: Res<Theme>,
+    panels: Query<Entity, With<SettingsPanel>>,
+) {
+    if !library.is_changed() && !lang.is_changed() {
+        return;
+    }
+    let Some(status) = library.data.status.clone() else {
+        return;
+    };
+
+    let face = font.0.clone();
+    let pad = theme.num_or("components.view.paddingX", 28.0);
+
+    let db_value = if status.db_ready {
+        strings.t(*lang, "page.setting.diagDbReady")
+    } else {
+        strings.t(*lang, "page.setting.diagDbFailed")
+    };
+    let credentials = if status.credentials_os {
+        strings.t(*lang, "page.setting.diagCredentialsOs")
+    } else {
+        strings.t(*lang, "page.setting.diagCredentialsMemory")
+    };
+
+    let mut rows: Vec<(String, String)> = vec![
+        (
+            strings.t(*lang, "page.setting.diagVersion"),
+            status.version.clone(),
+        ),
+        (
+            strings.t(*lang, "page.setting.diagPlatform"),
+            status.platform.clone(),
+        ),
+        (strings.t(*lang, "page.setting.diagDb"), db_value),
+    ];
+    if let Some(reason) = &status.db_error {
+        rows.push((
+            String::new(),
+            strings.tf(
+                *lang,
+                "page.setting.diagDbErrorHint",
+                &[("reason", reason.clone())],
+            ),
+        ));
+    }
+    rows.push((
+        strings.t(*lang, "page.setting.diagCounts"),
+        strings.tf(
+            *lang,
+            "page.setting.diagCountsValue",
+            &[
+                ("plugins", status.plugins.to_string()),
+                ("favorites", status.favorites.to_string()),
+                ("tracks", status.tracks.to_string()),
+                ("downloads", status.downloads.to_string()),
+            ],
+        ),
+    ));
+    rows.push((
+        strings.t(*lang, "page.setting.diagPaths"),
+        status.data_dir.clone(),
+    ));
+    rows.push((strings.t(*lang, "page.setting.diagCredentials"), credentials));
+
+    for panel in &panels {
+        commands.entity(panel).despawn_children();
+        commands.entity(panel).with_children(|list| {
+            for (label, value) in &rows {
+                spawn_kv_row(list, label, value, &face, pad);
+            }
+        });
+    }
+}
+
+fn spawn_kv_row(
+    parent: &mut ChildSpawnerCommands,
+    label: &str,
+    value: &str,
+    font: &FontSource,
+    pad: f32,
+) {
+    parent
+        .spawn(Node {
+            width: percent(100),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::FlexStart,
+            padding: UiRect {
+                left: px(pad),
+                right: px(pad),
+                top: px(8.0),
+                bottom: px(8.0),
+            },
+            column_gap: px(16.0),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn((
+                Text::new(label.to_string()),
+                TextFont {
+                    font: font.clone(),
+                    font_size: FontSize::Px(12.5),
+                    ..default()
+                },
+                RoleFg("textSecondary"),
+                TextLayout::no_wrap(),
+                Node {
+                    width: px(150.0),
+                    ..default()
+                },
+            ));
+            row.spawn((
+                Text::new(value.to_string()),
+                TextFont {
+                    font: font.clone(),
+                    font_size: FontSize::Px(12.5),
+                    ..default()
+                },
+                RoleFg("textPrimary"),
+                Node {
+                    flex_grow: 1.0,
+                    ..default()
+                },
+            ));
+        });
 }
 
 fn spawn_rows(

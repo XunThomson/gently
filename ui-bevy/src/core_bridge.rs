@@ -26,6 +26,21 @@ pub struct TrackRow {
     pub duration: String,
 }
 
+/// `system.status` 的快照（设置页「本机核心」那一块）。
+#[derive(Clone, Debug, Default)]
+pub struct SystemStatus {
+    pub version: String,
+    pub platform: String,
+    pub data_dir: String,
+    pub db_ready: bool,
+    pub db_error: Option<String>,
+    pub credentials_os: bool,
+    pub plugins: u64,
+    pub favorites: u64,
+    pub tracks: u64,
+    pub downloads: u64,
+}
+
 /// 一次成功读取的全部内容。
 #[derive(Clone, Debug, Default)]
 pub struct LibraryData {
@@ -34,6 +49,10 @@ pub struct LibraryData {
     pub recent: Vec<TrackRow>,
     pub recent_total: usize,
     pub db_path: String,
+    /// 当前列表是不是搜索结果（`Some("关键词")` 时 `local/local_total` 是搜索命中）。
+    pub query: Option<String>,
+    /// 设置页的诊断数据（`system.status`）。
+    pub status: Option<SystemStatus>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -57,22 +76,45 @@ pub struct Library {
 pub enum LoadEvent {
     Loading,
     Ready(LibraryData),
+    /// 搜索结果：只替换「本地音乐」那一列，最近播放保持不动。
+    SearchDone {
+        query: String,
+        rows: Vec<TrackRow>,
+        total: usize,
+    },
     Failed(String),
+}
+
+/// 工作线程的请求。搜索用的是核心已有的 `library.local.list{query}`——
+/// **不新增命令**，契约不变。
+#[derive(Debug)]
+pub enum Request {
+    Reload,
+    Search(String),
 }
 
 /// 工作线程句柄。`mpsc` 的 Sender/Receiver 都是 `Send` 但不是 `Sync`，
 /// 而 Bevy 资源要求 `Send + Sync`，所以各套一层 `Mutex`。
 #[derive(Resource)]
 pub struct Worker {
-    request: Mutex<mpsc::Sender<()>>,
+    request: Mutex<mpsc::Sender<Request>>,
     results: Mutex<mpsc::Receiver<LoadEvent>>,
 }
 
 impl Worker {
-    /// 请求一次重新读取（界面「刷新」按钮）。
-    pub fn refresh(&self) {
+    /// 请求一次重新读取（界面「刷新」或清空搜索后）。
+    pub fn reload(&self) {
+        self.send(Request::Reload);
+    }
+
+    /// 用核心的本地曲库搜索（`library.local.list{query}`）。
+    pub fn search(&self, query: String) {
+        self.send(Request::Search(query));
+    }
+
+    fn send(&self, request: Request) {
         if let Ok(sender) = self.request.lock() {
-            let _ = sender.send(());
+            let _ = sender.send(request);
         }
     }
 
@@ -93,19 +135,19 @@ impl Worker {
 /// 线程在进程结束前一直活着（音源插件、下载、播放链路都要复用它）；
 /// 第一次建 `CoreContext` 失败时**保留失败原因**，下次刷新会重试建库。
 pub fn spawn_worker() -> Worker {
-    let (request_tx, request_rx) = mpsc::channel::<()>();
+    let (request_tx, request_rx) = mpsc::channel::<Request>();
     let (result_tx, result_rx) = mpsc::channel::<LoadEvent>();
 
     std::thread::Builder::new()
         .name("gently-core-worker".into())
         .spawn(move || {
             let mut core: Option<Arc<CoreContext>> = None;
-            while request_rx.recv().is_ok() {
+            while let Ok(request) = request_rx.recv() {
                 let _ = result_tx.send(LoadEvent::Loading);
 
                 let context = match core.clone() {
                     Some(context) => context,
-                    None => match build_core() {
+                    None => match open_core() {
                         Ok(context) => {
                             let context = Arc::new(context);
                             core = Some(Arc::clone(&context));
@@ -118,9 +160,14 @@ pub fn spawn_worker() -> Worker {
                     },
                 };
 
-                match query_all(&context) {
-                    Ok(data) => {
-                        let _ = result_tx.send(LoadEvent::Ready(data));
+                let outcome = match &request {
+                    Request::Reload => query_all(&context).map(LoadEvent::Ready),
+                    Request::Search(query) => query_search(&context, query),
+                };
+
+                match outcome {
+                    Ok(event) => {
+                        let _ = result_tx.send(event);
                     }
                     Err(err) => {
                         let _ = result_tx.send(LoadEvent::Failed(err));
@@ -130,7 +177,7 @@ pub fn spawn_worker() -> Worker {
         })
         .expect("无法启动核心工作线程");
 
-    let _ = request_tx.send(());
+    let _ = request_tx.send(Request::Reload);
 
     Worker {
         request: Mutex::new(request_tx),
@@ -144,6 +191,13 @@ pub fn apply(library: &mut Library, event: LoadEvent) {
         LoadEvent::Loading => library.state = LoadState::Loading,
         LoadEvent::Ready(data) => {
             library.data = data;
+            library.state = LoadState::Ready;
+            library.error = None;
+        }
+        LoadEvent::SearchDone { query, rows, total } => {
+            library.data.query = Some(query);
+            library.data.local = rows;
+            library.data.local_total = total;
             library.state = LoadState::Ready;
             library.error = None;
         }
@@ -166,7 +220,9 @@ pub fn poll_worker(worker: Res<Worker>, mut library: ResMut<Library>) {
 }
 
 /// 与 `src-tauri/src/lib.rs` 的 `setup` 相同顺序：数据目录 → 日志（这里不建）→ SQLite。
-fn build_core() -> Result<CoreContext, String> {
+///
+/// `pub` 是给开发工具用的（`examples/seed.rs` 走同一套装配，避免再造一份）。
+pub fn open_core() -> Result<CoreContext, String> {
     let default_base = default_data_dir();
     let env_override = std::env::var("GENTLY_DATA_DIR").ok();
     let (app_paths, _source) = paths::resolve_data_paths(&default_base, None, env_override.as_deref());
@@ -194,20 +250,75 @@ fn query_all(core: &CoreContext) -> Result<LibraryData, String> {
         ..Default::default()
     };
 
-    let local = fetch(core, "library.local.list")?;
+    let local = fetch(core, "library.local.list", json!({ "limit": 200 }))?;
     data.local_total = total_of(&local);
     data.local = rows_of(&local);
 
-    let recent = fetch(core, "library.history.list")?;
+    let recent = fetch(core, "library.history.list", json!({ "limit": 200 }))?;
     data.recent_total = total_of(&recent);
     data.recent = rows_of(&recent);
+
+    data.status = Some(query_status(core)?);
 
     Ok(data)
 }
 
+/// `system.status`：设置页要显示的版本/平台/数据库状态/计数/凭据落点。
+fn query_status(core: &CoreContext) -> Result<SystemStatus, String> {
+    let value = fetch(core, "system.status", json!({}))?;
+    Ok(SystemStatus {
+        version: text_at(&value, "version"),
+        platform: text_at(&value, "platform"),
+        data_dir: text_at(&value, "dataDir"),
+        db_ready: value
+            .get("dbReady")
+            .and_then(|field| field.as_bool())
+            .unwrap_or(false),
+        db_error: value
+            .get("dbError")
+            .and_then(|field| field.as_str())
+            .map(str::to_string),
+        /* 契约里是字符串端点名，不是布尔：`windows-credential-manager` / `memory` */
+        credentials_os: value
+            .get("credentialsBackend")
+            .and_then(|field| field.as_str())
+            == Some("windows-credential-manager"),
+        plugins: count_at(&value, "plugins"),
+        favorites: count_at(&value, "favorites"),
+        tracks: count_at(&value, "tracks"),
+        downloads: count_at(&value, "downloads"),
+    })
+}
+
+fn count_at(value: &serde_json::Value, key: &str) -> u64 {
+    value
+        .get("counts")
+        .and_then(|counts| counts.get(key))
+        .and_then(|field| field.as_u64())
+        .unwrap_or(0)
+}
+
+/// 本地曲库搜索：走契约里已有的 `library.local.list{query}`，不新增命令。
+fn query_search(core: &CoreContext, query: &str) -> Result<LoadEvent, String> {
+    let value = fetch(
+        core,
+        "library.local.list",
+        json!({ "query": query, "limit": 200 }),
+    )?;
+    Ok(LoadEvent::SearchDone {
+        query: query.to_string(),
+        rows: rows_of(&value),
+        total: total_of(&value),
+    })
+}
+
 /// 调一条契约命令，取出 `data`；失败时把命令名、错误码与说明拼成一句人话。
-fn fetch(core: &CoreContext, command: &str) -> Result<serde_json::Value, String> {
-    match dispatch(core, command, json!({ "limit": 200 })) {
+fn fetch(
+    core: &CoreContext,
+    command: &str,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    match dispatch(core, command, params) {
         CoreResult::Ok { data, .. } => Ok(data),
         CoreResult::Err { error, .. } => Err(format!(
             "{command} 失败：{} {}",

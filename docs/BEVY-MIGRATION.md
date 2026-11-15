@@ -137,11 +137,27 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
   不再逐个打补丁（R0 漏过一次播放条）。
 - 证据：`release/screenshots/bevy-r1-{loaded,refresh-after,error}.png`（本地，`release/` 不入库）。
 
-## 6. 缺口清单（这些是真实风险，不是待办美化）
+### 5.3 R2 落地记录（本次：搜索链路）
 
+- 顶栏加 **搜索框**（Bevy `TextInput` + `EditableText` + `TabIndex`），回车提交、Esc 清空；
+  查询走契约里已有的 `library.local.list{query}`——**不新增命令**。
+- 实测：输入 `Summer` → 「搜索结果 · 共 1 首」；粘贴 `测试` → 「共 1 首 · 测试曲目一」；
+  Esc 同时清掉输入框与结果。
+- **实测发现**：只开 `bevy_clipboard` 时 Ctrl+V 读的是进程内空剪贴板（粘贴完全无效），
+  必须同时开 `system_clipboard`（arboard）。已写进 `Cargo.toml` 注释——不写的话下一个人会以为是自己按错了。
+- 造数据用 `ui-bevy/examples/seed.rs`（走核心 `library.local.scan`）：三首 2 秒 WAV 扫进演示库，
+  **不是假数据**，列表里的标题/时长都来自核心。
+- **仍未验证：IME 组合输入**（拼音候选窗）。Bevy 的 `TextInput` 已实现
+  `Ime::Preedit` / `Ime::Commit`（见 `bevy_ui_widgets/src/text_input.rs`），组合过程无法用脚本模拟：
+  必须人工用中文输入法打一次「测试」，确认候选窗跟随光标、上屏文字进输入框。这是 R2 的退出条件。
+- 第三个真实视图：**设置 → 本机核心诊断**（`system.status`）。显示核心版本、平台、数据库就绪状态、
+  条目统计、数据目录、凭据落点；文案全部复用 `page.setting.diag*`，中英切换实测。
+  这条视图证明外壳能承载非列表形态的页面，且不需要为迁移新造文案。
+
+## 6. 缺口清单（这些是真实风险，不是待办美化）
 | 缺口 | 影响 | 方案 |
 |---|---|---|
-| **IME / 文本输入** | Bevy 0.20 有 `TextInput` + `EditableText` + IME 示例，但**候选窗跟随、拼音组合、长文本编辑**要在 Windows 上实测；这是搜索框与所有输入的前提 | R2 先做一个输入法冒烟：中文搜索、粘贴长文本、光标移动、撤销；不达标就**停在 R2 之前**，不进入 R3 |
+| **IME / 文本输入** | 文本输入、粘贴、中文查询已通（§5.3）；**拼音组合与候选窗**仍未人工验证 | 人工冒烟：中文输入法打「测试」→ 候选窗跟随光标 → 上屏进输入框 → 回车出结果。不达标就**停在 R2**，不进入 R3 |
 | **无障碍** | WebView 有成熟 a11y 树；Bevy 的 accesskit 支持较新，屏幕阅读器覆盖未知 | **已定（最佳长期方案）：a11y 从 R2 起是硬门槛**。`bevy_window` 已带 `bevy_a11y`（accesskit），widget 自带 `AccessibilityNode`；R2 要求「纯键盘可达 + 焦点态可见 + UIA 树可读」，验收不过不进入 R3 |
 | **虚拟列表** | Bevy 没有内建虚拟化；1 万首曲目全量建节点会卡 | R2 自研窗口化（可视区 ± 缓冲行，固定行高），先支持定高行 |
 | **backdrop blur / 半透明磨砂** | 主题里有 `surfaceBlurPx` / `backdropBlur`，Bevy 无内建背景模糊 | 要么用 `bevy_ui_material` 写 shader（成本高、移动端更贵），要么降级为纯色/透明度。**需要产品决策** |
@@ -159,11 +175,11 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
 | 最近播放 | `library.history.*` | ✅ 已迁移 | 清空属 R5（危险操作） |
 | 收藏 / 歌单集合 | `library.favorites.*` / `playlists.*` | ✅ | 表格 + 行操作，R3 |
 | 排行 / 热门 | `catalog.topLists` / `topList` / `recommend.home` | ✅ | 封面图需要 `png` 解码与缓存，R2 |
-| 搜索 | `catalog.search`（流式事件） | ⚠️ 依赖 IME + 事件桥 | R3，先做输入法冒烟 |
+| 搜索 | `catalog.search`（流式事件） / `library.local.list{query}` | ⚠️ 本地搜索已通（§5.3）；全音源搜索仍需事件桥 + IME 人工验证 | R3 |
 | 下载 | `download.*` | ✅ | 进度条用事件驱动，R5 |
 | 插件管理 | `plugin.*` | ✅ | 导入需要原生文件对话框（新依赖 `rfd`），R5 |
 | 主题市场 | `skin.*` | ✅ | 预设缩略图，R3 |
-| 设置 | `system.*` | ✅ | 数据目录迁移、重启应用（需宿主能力），R5 |
+| 设置 | `system.*` | ✅ 诊断视图已迁移；数据目录迁移/重启应用属 R5 | R5 |
 | 播放页 / 歌词 | `catalog.lyrics*` + 播放链路 | ⚠️ | 歌词滚动 + 桌面歌词独立窗口，R4 |
 | 发现（Three.js demo） | — | ❌ 移除 | 用户已定：不迁移；R3 删除侧栏入口与相关文案 |
 | 宠物窗口 | `pet.*` | ✅ 但**不建议** | 宠物是独立引擎 + 透明置顶窗，Bevy 可以做，但会与桌面宠物的「点击穿透/看向光标」重新对一遍；不阻塞 UI 迁移 |

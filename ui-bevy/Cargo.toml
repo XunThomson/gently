@@ -20,10 +20,13 @@ description = "gently 的 Bevy UI 外壳（迁移实验切片，不属于根 wor
 # `system_font_discovery` 提供 FontSource::Family / FontCx —— 中文走系统字体（见 shell::resolve_font）。
 # `complex_script_segmentation` 带 CJK 断行模型：不开的话 Bevy 会对每段中文打印
 # 「No segmentation model for complex script: Chinese/Japanese」，且中文只能按空格断行。
+# `system_clipboard` 走 arboard 接系统剪贴板；**只开 `bevy_clipboard` 时 Ctrl+V 读的是进程内空剪贴板**
+# （实测粘贴无效才发现），用户想粘贴目录/链接就必须有这一条。
 bevy = { version = "0.20", default-features = false, features = [
     "ui",
     "system_font_discovery",
     "complex_script_segmentation",
+    "system_clipboard",
 ] }
 # 直接调用本机核心的契约分发：与 Tauri 侧 `core_invoke` 是**同一个** dispatch，
 # 命令名/参数/信封完全一致，不新增、不改写任何契约。
