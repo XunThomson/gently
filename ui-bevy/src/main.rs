@@ -30,6 +30,7 @@ fn main() {
         })
         .insert_resource(i18n::Lang::Zh)
         .insert_resource(i18n::Strings::load())
+        .insert_resource(shell::ConfirmDialog::default())
         .add_systems(Startup, shell::setup)
         .add_systems(
             Update,
@@ -47,6 +48,8 @@ fn main() {
                 shell::sync_chrome,
                 shell::sync_player,
                 shell::seek_on_click,
+                shell::sync_confirm,
+                shell::sync_header_action,
                 shell::submit_search,
                 shell::hotkeys,
             )

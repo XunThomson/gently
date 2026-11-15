@@ -116,6 +116,11 @@ pub enum LoadEvent {
 pub enum Request {
     Reload,
     Search(String),
+    /// 任意写操作：派发一条契约命令，成功后重读快照（R5 的通用入口）。
+    Invoke {
+        command: String,
+        params: serde_json::Value,
+    },
 }
 
 /// 工作线程句柄。`mpsc` 的 Sender/Receiver 都是 `Send` 但不是 `Sync`，
@@ -135,6 +140,14 @@ impl Worker {
     /// 用核心的本地曲库搜索（`library.local.list{query}`）。
     pub fn search(&self, query: String) {
         self.send(Request::Search(query));
+    }
+
+    /// 写操作：派发契约命令，完成后自动重读（界面不用自己再刷）。
+    pub fn invoke(&self, command: impl Into<String>, params: serde_json::Value) {
+        self.send(Request::Invoke {
+            command: command.into(),
+            params,
+        });
     }
 
     fn send(&self, request: Request) {
@@ -188,6 +201,12 @@ pub fn spawn_worker() -> Worker {
                 let outcome = match &request {
                     Request::Reload => query_all(&context).map(LoadEvent::Ready),
                     Request::Search(query) => query_search(&context, query),
+                    Request::Invoke { command, params } => {
+                        match fetch(&context, command, params.clone()) {
+                            Ok(_) => query_all(&context).map(LoadEvent::Ready),
+                            Err(err) => Err(err),
+                        }
+                    }
                 };
 
                 match outcome {

@@ -22,6 +22,8 @@ use crate::core_bridge::{Library, LoadState, PluginRow, Worker};
 use crate::i18n::{Lang, Strings};
 use crate::player::{Player, QueueItem};
 use crate::theme::{RoleBg, RoleBorder, RoleFg, Theme, UiTheme, TRANSPARENT};
+use bevy::color::Srgba;
+use serde_json::json;
 
 /// 侧边栏入口。只有「本地音乐」与「最近播放」已迁移。
 ///
@@ -221,6 +223,31 @@ pub struct ProgressFill;
 /// 进度条命中区（比视觉条更高，便于点击 seek）。
 #[derive(Component)]
 pub struct ProgressHit;
+
+/// 确认弹窗的状态：危险操作必须先经过它（对应 React 侧的 `useConfirm`）。
+#[derive(Resource, Default)]
+pub struct ConfirmDialog {
+    pub open: bool,
+    pub kind: Option<ConfirmKind>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfirmKind {
+    ClearHistory,
+}
+
+#[derive(Component)]
+pub struct ConfirmOverlay;
+
+#[derive(Component)]
+pub struct ConfirmTitle;
+
+#[derive(Component)]
+pub struct ConfirmDesc;
+
+/// 页头右侧的危险操作入口（按当前视图显隐）。
+#[derive(Component)]
+pub struct HeaderAction;
 
 /// 顶栏搜索框。回车 → 走核心的 `library.local.list{query}`；Esc 清空。
 #[derive(Component)]
@@ -594,39 +621,82 @@ pub fn setup(
                 content
                     .spawn(Node {
                         width: percent(100),
-                        flex_direction: FlexDirection::Column,
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::FlexStart,
+                        column_gap: px(12.0),
                         padding: UiRect {
                             left: px(view_pad_x),
                             right: px(view_pad_x),
                             top: px(view_pad_y * 0.8),
                             bottom: px(12.0),
                         },
-                        row_gap: px(6.0),
                         ..default()
                     })
                     .with_children(|head| {
+                        head.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(6.0),
+                            flex_grow: 1.0,
+                            ..default()
+                        })
+                        .with_children(|column| {
+                            column.spawn((
+                                Text::new(local_title),
+                                TextFont {
+                                    font: face.clone(),
+                                    font_size: FontSize::Px(26.0),
+                                    ..default()
+                                },
+                                RoleFg("textPrimary"),
+                                HeaderTitle,
+                                TextLayout::no_wrap(),
+                            ));
+                            column.spawn((
+                                Text::new(local_subtitle),
+                                TextFont {
+                                    font: face.clone(),
+                                    font_size: FontSize::Px(13.0),
+                                    ..default()
+                                },
+                                RoleFg("textSecondary"),
+                                HeaderSubtitle,
+                                TextLayout::no_wrap(),
+                            ));
+                        });
+
+                        /* 危险操作的入口：只在「最近播放」页出现；点击先弹确认 */
                         head.spawn((
-                            Text::new(local_title),
-                            TextFont {
-                                font: face.clone(),
-                                font_size: FontSize::Px(26.0),
+                            Button,
+                            Hovered::default(),
+                            Node {
+                                display: Display::None,
+                                padding: UiRect {
+                                    left: px(12.0),
+                                    right: px(12.0),
+                                    top: px(6.0),
+                                    bottom: px(6.0),
+                                },
+                                border_radius: BorderRadius::all(px(10.0)),
                                 ..default()
                             },
-                            RoleFg("textPrimary"),
-                            HeaderTitle,
-                            TextLayout::no_wrap(),
-                        ));
-                        head.spawn((
-                            Text::new(local_subtitle),
-                            TextFont {
-                                font: face.clone(),
-                                font_size: FontSize::Px(13.0),
-                                ..default()
-                            },
-                            RoleFg("textSecondary"),
-                            HeaderSubtitle,
-                            TextLayout::no_wrap(),
-                        ));
+                            RoleBg("surfaceAlt"),
+                            HeaderAction,
+                            children![(
+                                Text::new(strings.t(*lang, "page.recent.clear")),
+                                TextFont {
+                                    font: face.clone(),
+                                    font_size: FontSize::Px(13.0),
+                                    ..default()
+                                },
+                                RoleFg("textSecondary"),
+                                I18nText("page.recent.clear"),
+                                TextLayout::no_wrap(),
+                            )],
+                        ))
+                        .observe(|_: On<Activate>, mut dialog: ResMut<ConfirmDialog>| {
+                            dialog.open = true;
+                            dialog.kind = Some(ConfirmKind::ClearHistory);
+                        });
                     });
 
                 /* 错误横幅：核心失败时把原因原样显示出来（不静默变空列表） */
@@ -982,9 +1052,123 @@ pub fn setup(
         })
         .id();
 
+    /* 确认弹窗：盖在最上层，默认隐藏 */
+    let modal = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0.0),
+                right: px(0.0),
+                top: px(0.0),
+                bottom: px(0.0),
+                display: Display::None,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            ConfirmOverlay,
+        ))
+        .with_children(|overlay| {
+            /* 遮罩：点空白处取消。面板在它上面，所以点面板不会穿透 */
+            overlay
+                .spawn((
+                    Button,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(0.0),
+                        right: px(0.0),
+                        top: px(0.0),
+                        bottom: px(0.0),
+                        ..default()
+                    },
+                    BackgroundColor(Color::from(Srgba::new(0.0, 0.0, 0.0, 0.45))),
+                ))
+                .observe(|_: On<Activate>, mut dialog: ResMut<ConfirmDialog>| {
+                    dialog.open = false;
+                });
+
+            overlay
+                .spawn((
+                    Node {
+                        width: px(420.0),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(12.0),
+                        padding: UiRect::all(px(20.0)),
+                        border_radius: BorderRadius::all(px(14.0)),
+                        ..default()
+                    },
+                    RoleBg("elevated"),
+                ))
+                .with_children(|panel| {
+                    panel.spawn((
+                        Text::new(""),
+                        TextFont {
+                            font: face.clone(),
+                            font_size: FontSize::Px(18.0),
+                            ..default()
+                        },
+                        RoleFg("textPrimary"),
+                        ConfirmTitle,
+                        TextLayout::no_wrap(),
+                    ));
+                    panel.spawn((
+                        Text::new(""),
+                        TextFont {
+                            font: face.clone(),
+                            font_size: FontSize::Px(13.0),
+                            ..default()
+                        },
+                        RoleFg("textSecondary"),
+                        ConfirmDesc,
+                    ));
+                    panel
+                        .spawn(Node {
+                            width: percent(100),
+                            flex_direction: FlexDirection::Row,
+                            justify_content: JustifyContent::FlexEnd,
+                            column_gap: px(8.0),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            row.spawn(chip(
+                                strings.t(*lang, "common.cancel"),
+                                I18nText("common.cancel"),
+                                &face,
+                                13.0,
+                                "surfaceAlt",
+                                "textSecondary",
+                            ))
+                            .observe(|_: On<Activate>, mut dialog: ResMut<ConfirmDialog>| {
+                                dialog.open = false;
+                            });
+
+                            row.spawn(chip(
+                                strings.t(*lang, "common.confirm"),
+                                I18nText("common.confirm"),
+                                &face,
+                                13.0,
+                                "brand",
+                                "brandContrast",
+                            ))
+                            .observe(
+                                |_: On<Activate>,
+                                 mut dialog: ResMut<ConfirmDialog>,
+                                 worker: Res<Worker>| {
+                                    if matches!(dialog.kind, Some(ConfirmKind::ClearHistory)) {
+                                        worker.invoke("library.history.clear", json!({}));
+                                    }
+                                    dialog.open = false;
+                                },
+                            );
+                        });
+                });
+        })
+        .id();
+
     commands.entity(root).add_child(top_bar);
     commands.entity(root).add_child(body);
     commands.entity(root).add_child(player_bar);
+    commands.entity(root).add_child(modal);
     commands.insert_resource(NavState(LOCAL_TAB));
 }
 
@@ -1372,6 +1556,57 @@ pub fn sync_player(
 fn mmss(seconds: f64) -> String {
     let total = seconds.max(0.0).round() as u64;
     format!("{}:{:02}", total / 60, total % 60)
+}
+
+/// 确认弹窗：显隐 + 文案（危险操作先经过它，对应 React 侧的 `useConfirm`）。
+pub fn sync_confirm(
+    dialog: Res<ConfirmDialog>,
+    lang: Res<Lang>,
+    strings: Res<Strings>,
+    mut overlays: Query<&mut Node, With<ConfirmOverlay>>,
+    mut texts: Query<(&mut Text, Option<&ConfirmTitle>, Option<&ConfirmDesc>)>,
+) {
+    if !dialog.is_changed() {
+        return;
+    }
+    for mut node in &mut overlays {
+        node.display = if dialog.open {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+
+    let (title, description) = match dialog.kind {
+        Some(ConfirmKind::ClearHistory) => (
+            strings.t(*lang, "confirm.clearRecentTitle"),
+            strings.t(*lang, "confirm.clearRecentDesc"),
+        ),
+        None => (String::new(), String::new()),
+    };
+
+    for (mut text, title_marker, desc_marker) in &mut texts {
+        if title_marker.is_some() {
+            **text = title.clone();
+        } else if desc_marker.is_some() {
+            **text = description.clone();
+        }
+    }
+}
+
+/// 页头危险操作入口：只在「最近播放」页出现。
+pub fn sync_header_action(nav: Res<NavState>, mut actions: Query<&mut Node, With<HeaderAction>>) {
+    if !nav.is_changed() {
+        return;
+    }
+    let recent = PanelKind::Recent.tab();
+    for mut node in &mut actions {
+        node.display = if nav.0 == recent {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
 }
 
 /// 点进度条跳转：读命中区的相对光标位置换算成秒数。
