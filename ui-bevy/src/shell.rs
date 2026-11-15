@@ -15,12 +15,12 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::text::{EditableText, FontCx, FontSize, FontSource, TextCursorStyle};
 use bevy::ui::widget::ImageNode;
-use bevy::ui::InteractionDisabled;
+use bevy::ui::{InteractionDisabled, RelativeCursorPosition};
 use bevy::ui_widgets::{Activate, Button, TextInput};
 
 use crate::core_bridge::{Library, LoadState, PluginRow, Worker};
 use crate::i18n::{Lang, Strings};
-use crate::player::Player;
+use crate::player::{Player, QueueItem};
 use crate::theme::{RoleBg, RoleBorder, RoleFg, Theme, UiTheme, TRANSPARENT};
 
 /// 侧边栏入口。只有「本地音乐」与「最近播放」已迁移。
@@ -217,6 +217,10 @@ pub struct PlayPauseLabel;
 /// 播放条顶部的进度填充（宽度按比例变化）。
 #[derive(Component)]
 pub struct ProgressFill;
+
+/// 进度条命中区（比视觉条更高，便于点击 seek）。
+#[derive(Component)]
+pub struct ProgressHit;
 
 /// 顶栏搜索框。回车 → 走核心的 `library.local.list{query}`；Esc 清空。
 #[derive(Component)]
@@ -834,35 +838,36 @@ pub fn setup(
                 ..default()
             });
 
-            /* 上一首/下一首需要队列（R4 余项），先保持「可见但不可点」；
-               播放/暂停已经接到 playback-core。 */
-            for key in ["common.prev"] {
-                bar.spawn((
-                    InteractionDisabled,
-                    Node {
-                        padding: UiRect {
-                            left: px(12.0),
-                            right: px(12.0),
-                            top: px(6.0),
-                            bottom: px(6.0),
-                        },
-                        border_radius: BorderRadius::all(px(10.0)),
+            /* 上一首/下一首走队列：点击换曲，播完自动续播 */
+            bar.spawn((
+                Button,
+                Hovered::default(),
+                Node {
+                    padding: UiRect {
+                        left: px(12.0),
+                        right: px(12.0),
+                        top: px(6.0),
+                        bottom: px(6.0),
+                    },
+                    border_radius: BorderRadius::all(px(10.0)),
+                    ..default()
+                },
+                RoleBg("surfaceAlt"),
+                children![(
+                    Text::new(strings.t(*lang, "common.prev")),
+                    TextFont {
+                        font: face.clone(),
+                        font_size: FontSize::Px(13.0),
                         ..default()
                     },
-                    RoleBg("surfaceAlt"),
-                    children![(
-                        Text::new(strings.t(*lang, key)),
-                        TextFont {
-                            font: face.clone(),
-                            font_size: FontSize::Px(13.0),
-                            ..default()
-                        },
-                        RoleFg("textTertiary"),
-                        I18nText(key),
-                        TextLayout::no_wrap(),
-                    )],
-                ));
-            }
+                    RoleFg("textPrimary"),
+                    I18nText("common.prev"),
+                    TextLayout::no_wrap(),
+                )],
+            ))
+            .observe(|_: On<Activate>, player: Res<Player>| {
+                player.prev();
+            });
 
             bar.spawn((
                 Button,
@@ -894,33 +899,35 @@ pub fn setup(
                 player.toggle();
             });
 
-            for key in ["common.next"] {
-                bar.spawn((
-                    InteractionDisabled,
-                    Node {
-                        padding: UiRect {
-                            left: px(12.0),
-                            right: px(12.0),
-                            top: px(6.0),
-                            bottom: px(6.0),
-                        },
-                        border_radius: BorderRadius::all(px(10.0)),
+            bar.spawn((
+                Button,
+                Hovered::default(),
+                Node {
+                    padding: UiRect {
+                        left: px(12.0),
+                        right: px(12.0),
+                        top: px(6.0),
+                        bottom: px(6.0),
+                    },
+                    border_radius: BorderRadius::all(px(10.0)),
+                    ..default()
+                },
+                RoleBg("surfaceAlt"),
+                children![(
+                    Text::new(strings.t(*lang, "common.next")),
+                    TextFont {
+                        font: face.clone(),
+                        font_size: FontSize::Px(13.0),
                         ..default()
                     },
-                    RoleBg("surfaceAlt"),
-                    children![(
-                        Text::new(strings.t(*lang, key)),
-                        TextFont {
-                            font: face.clone(),
-                            font_size: FontSize::Px(13.0),
-                            ..default()
-                        },
-                        RoleFg("textTertiary"),
-                        I18nText(key),
-                        TextLayout::no_wrap(),
-                    )],
-                ));
-            }
+                    RoleFg("textPrimary"),
+                    I18nText("common.next"),
+                    TextLayout::no_wrap(),
+                )],
+            ))
+            .observe(|_: On<Activate>, player: Res<Player>| {
+                player.next();
+            });
 
             bar.spawn((
                 Text::new(db_label.clone()),
@@ -934,28 +941,43 @@ pub fn setup(
                 TextLayout::no_wrap(),
             ));
 
-            /* 进度条：贴播放条顶边（产品里是 SeekBar），宽度按播放比例走 */
+            /* 进度条：命中区 20px（视觉条仍 3px），点哪跳哪——产品里是 SeekBar */
             bar.spawn((
                 Node {
                     position_type: PositionType::Absolute,
                     left: px(0.0),
                     right: px(0.0),
                     top: px(0.0),
-                    height: px(3.0),
+                    height: px(20.0),
                     ..default()
                 },
-                RoleBg("divider"),
+                RelativeCursorPosition::default(),
+                ProgressHit,
+                BackgroundColor(TRANSPARENT),
             ))
-            .with_children(|track| {
-                track.spawn((
+            .with_children(|hit| {
+                hit.spawn((
                     Node {
-                        width: percent(0.0),
-                        height: percent(100.0),
+                        position_type: PositionType::Absolute,
+                        left: px(0.0),
+                        right: px(0.0),
+                        bottom: px(0.0),
+                        height: px(3.0),
                         ..default()
                     },
-                    RoleBg("brand"),
-                    ProgressFill,
-                ));
+                    RoleBg("divider"),
+                ))
+                .with_children(|track| {
+                    track.spawn((
+                        Node {
+                            width: percent(0.0),
+                            height: percent(100.0),
+                            ..default()
+                        },
+                        RoleBg("brand"),
+                        ProgressFill,
+                    ));
+                });
             });
         })
         .id();
@@ -1306,7 +1328,12 @@ pub fn sync_player(
         strings.t(*lang, "player.notPlaying")
     };
     let meta = if has_track {
-        format!("{} / {}", mmss(position), mmss(duration))
+        let (current, len) = player.queue_position();
+        if len > 1 {
+            format!("{} / {} · {}/{}", mmss(position), mmss(duration), current, len)
+        } else {
+            format!("{} / {}", mmss(position), mmss(duration))
+        }
     } else {
         player_meta(&strings, *lang, ui.mode)
     };
@@ -1345,6 +1372,44 @@ pub fn sync_player(
 fn mmss(seconds: f64) -> String {
     let total = seconds.max(0.0).round() as u64;
     format!("{}:{:02}", total / 60, total % 60)
+}
+
+/// 点进度条跳转：读命中区的相对光标位置换算成秒数。
+///
+/// 用「每帧读 `RelativeCursorPosition` + 鼠标刚按下」，而不是指针观察者：
+/// 命中区是绝对定位的透明节点，指针事件的目标不一定落在它身上（实测点不中）。
+pub fn seek_on_click(
+    mouse: Res<ButtonInput<MouseButton>>,
+    hits: Query<&RelativeCursorPosition, With<ProgressHit>>,
+    player: Res<Player>,
+) {
+    if !mouse.just_pressed(MouseButton::Left) {
+        return;
+    }
+    let Ok(cursor) = hits.single() else {
+        debug!("[seek] 没有命中区节点");
+        return;
+    };
+    debug!(
+        "[seek] over={} normalized={:?}",
+        cursor.cursor_over, cursor.normalized
+    );
+    if !cursor.cursor_over {
+        return;
+    }
+    let Some(normalized) = cursor.normalized else {
+        return;
+    };
+    let (_, duration) = player.progress();
+    if duration > 0.0 {
+        /* normalized 是 -0.5..0.5（-0.5 左缘 / 0.5 右缘），换算成 0..1 再乘时长 */
+        let fraction = f64::from(normalized.x.clamp(-0.5, 0.5)) + 0.5;
+        let target = fraction * duration;
+        debug!("[seek] target={target:.2}s duration={duration:.2}s");
+        player.seek(target);
+    } else {
+        debug!("[seek] duration=0，忽略");
+    }
 }
 
 /// 搜索提交：回车搜索、Esc 清空。
@@ -2026,19 +2091,31 @@ fn spawn_pool_row(parent: &mut ChildSpawnerCommands, slot: usize, font: &FontSou
                 TrackSource::Favorites => &library.data.favorites,
             };
             let index = list.start + pool.slot;
-            let Some(track) = tracks.get(index) else {
+            let Some(clicked) = tracks.get(index) else {
                 return;
             };
-            if track.path.is_empty() {
+            if clicked.path.is_empty() {
                 /* 插件曲目要走 `playback.resolve` 才能拿到可播地址，还没接 */
                 info!("该曲目没有本地路径（插件曲目播放属于 R4 余项）");
                 return;
             }
-            player.play(
-                std::path::PathBuf::from(&track.path),
-                track.title.clone(),
-                track.artist.clone(),
-            );
+
+            /* 整张可见列表进队列：上一首/下一首与自动续播都靠它 */
+            let queue: Vec<QueueItem> = tracks
+                .iter()
+                .filter(|track| !track.path.is_empty())
+                .map(|track| QueueItem {
+                    path: std::path::PathBuf::from(&track.path),
+                    title: track.title.clone(),
+                    artist: track.artist.clone(),
+                })
+                .collect();
+            let start = tracks
+                .iter()
+                .take(index)
+                .filter(|track| !track.path.is_empty())
+                .count();
+            player.play_queue(queue, start);
         },
     );
 }
@@ -2055,3 +2132,8 @@ fn scroll_panel(on_scroll: On<PointerScroll>, mut panels: Query<(&mut ScrollPosi
     let range = (node.content_size.y - node.size.y).max(0.0) * node.inverse_scale_factor;
     position.y = (position.y - delta).clamp(0.0, range);
 }
+
+
+
+
+

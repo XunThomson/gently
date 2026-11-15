@@ -46,6 +46,7 @@ fn main() {
                 shell::sync_rows,
                 shell::sync_chrome,
                 shell::sync_player,
+                shell::seek_on_click,
                 shell::submit_search,
                 shell::hotkeys,
             )
