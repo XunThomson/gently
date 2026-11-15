@@ -584,13 +584,14 @@ tldr: 当前 R145：发现页合并推荐，只保留 Three.js 黑胶 demo（低
 
 分支 `experiment/bevy-ui`（自 `master@f182f28` 切出）。目标是把 UI 宿主从 Tauri + React 换成 Bevy。
 
-- **已完成（R0 切片）**：`ui-bevy/` 独立 workspace；Bevy 0.20 直接调 `gently_core::dispatch`
-  （与 `core_invoke` 同一条路，契约零改动）；两个真实视图（本地音乐 / 最近播放）+ 主题角色与明暗切换 +
-  中英文案切换 + 系统 CJK 字体。
-- **未开始**：R1–R6（宿主基础、设计系统与虚拟列表、8 个视图、播放链路、写操作、切换收口）。
+- **已完成**：R0（`ui-bevy/` 独立 workspace、Bevy 直接调 `gently_core::dispatch`、两个真实视图、
+  主题角色与明暗切换、中英文案切换、系统 CJK 字体）与 R1（建库与查询移到工作线程、失败显示真实原因、
+  顶栏刷新；实测外部改库后刷新，列表 3 首 → 1 首）。
+- **已定决策**：视频背景保留（R3.5，[ADR 0012](adr/0012-media-pipeline.md)）、Three.js 发现页移除、
+  播放引擎独立成 `playback-core`（R4）、无障碍为 R2 硬门槛、Android 待定。
+- **未开始**：R2–R6（设计系统与虚拟列表、8 个视图、播放链路、写操作、切换收口）。
 - **主干零影响**：`master` 未动、React 壳一行未改、`pnpm verify` 与 `ui-bevy/` 互不依赖。
 - 计划 / 缺口 / 回滚：[`BEVY-MIGRATION.md`](BEVY-MIGRATION.md)；决策：[ADR 0011](adr/0011-bevy-ui-host.md)。
-- **待用户决策**：视频背景与 Three.js 发现页是否保留、Android 是否跟随、播放引擎归属、无障碍承诺。
 
 
 

@@ -13,14 +13,15 @@ use bevy::text::{FontCx, FontSize, FontSource};
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, Button};
 
-use crate::core_bridge::{LibrarySnapshot, TrackRow};
+use crate::core_bridge::{Library, LoadState, TrackRow, Worker};
 use crate::i18n::{Lang, Strings};
 use crate::theme::{RoleBg, RoleBorder, RoleFg, Theme, UiTheme, TRANSPARENT};
 
-/// 侧边栏入口。前 6 个是产品里真实存在的入口，只有「本地音乐」与「最近播放」已迁移。
-const NAV_KEYS: [&str; 8] = [
+/// 侧边栏入口。只有「本地音乐」与「最近播放」已迁移。
+///
+/// 「发现」（Three.js demo）按已定决策**移除**，不迁移、不保留入口（见 docs/BEVY-MIGRATION.md §10）。
+const NAV_KEYS: [&str; 7] = [
     "nav.ranking",
-    "nav.hot",
     "nav.download",
     "nav.plugin",
     "nav.recent",
@@ -30,9 +31,9 @@ const NAV_KEYS: [&str; 8] = [
 ];
 
 /// 「本地音乐」在 [`NAV_KEYS`] 里的下标。
-const LOCAL_TAB: usize = 7;
+const LOCAL_TAB: usize = 6;
 /// 「最近播放」在 [`NAV_KEYS`] 里的下标。
-const RECENT_TAB: usize = 4;
+const RECENT_TAB: usize = 3;
 
 /// 支持的视图：只有这两个有真实数据。
 fn is_migrated(tab: usize) -> bool {
@@ -77,13 +78,23 @@ pub enum ChipKind {
 #[derive(Component)]
 pub struct PlayerMeta;
 
-/// 播放条左侧「未在播放」标题：语言切换时要跟着变。
+/// 「内容是一段 i18n 键」的文本：语言切换时按 key 重新取文案。
+///
+/// 刷新按钮、播放条标题、三个传输按钮都用它——这类文本最容易在语言切换时被漏掉
+/// （R0 就漏过一次，见 docs/BEVY-MIGRATION.md §5.1）。
 #[derive(Component)]
-pub struct PlayerTitle;
+pub struct I18nText(pub &'static str);
 
-/// 播放条传输按钮的文案键（三个按钮共用一种标记）。
+/// 错误横幅容器：有错误才显示，不让失败变成一张空列表。
 #[derive(Component)]
-pub struct TransportKey(pub &'static str);
+pub struct Banner;
+
+#[derive(Component)]
+pub struct BannerText;
+
+/// 播放条右侧的数据库路径（诊断用：一眼看出读的是哪个库）。
+#[derive(Component)]
+pub struct DbPathText;
 
 /// 挑一个能显示中文的系统字体。
 ///
@@ -139,7 +150,7 @@ pub fn setup(
     strings: Res<Strings>,
     lang: Res<Lang>,
     ui: Res<UiTheme>,
-    snapshot: Res<LibrarySnapshot>,
+    library: Res<Library>,
 ) {
     commands.spawn(Camera2d);
 
@@ -156,13 +167,23 @@ pub fn setup(
     let view_pad_y = theme.num_or("components.view.paddingY", 24.0);
 
     let local_title = strings.t(*lang, NAV_KEYS[LOCAL_TAB]);
-    let local_subtitle = strings.tf(
-        *lang,
-        "page.local.subtitle",
-        &[("count", snapshot.local_total.to_string())],
-    );
+    /* 真正的内容由 rebuild_lists 填（R1：数据在读线程里，窗口先出来） */
+    let local_subtitle = if library.state == LoadState::Loading {
+        strings.t(*lang, "common.loading")
+    } else {
+        strings.tf(
+            *lang,
+            "page.local.subtitle",
+            &[("count", library.data.local_total.to_string())],
+        )
+    };
     let lang_chip = target_lang_label(&strings, *lang);
     let theme_chip = target_mode_label(&strings, *lang, ui.mode);
+    let db_label = if library.data.db_path.is_empty() {
+        String::new()
+    } else {
+        format!("core · {}", library.data.db_path)
+    };
 
     let root = commands
         .spawn((
@@ -218,6 +239,22 @@ pub fn setup(
                 flex_grow: 1.0,
                 ..default()
             });
+            bar.spawn(chip(
+                strings.t(*lang, "common.refresh"),
+                I18nText("common.refresh"),
+                &face,
+                13.0,
+                "surfaceAlt",
+                "textSecondary",
+            ))
+            .observe(
+                |_: On<Activate>, worker: Res<Worker>, mut library: ResMut<Library>| {
+                    if library.state != LoadState::Loading {
+                        library.state = LoadState::Loading;
+                        worker.refresh();
+                    }
+                },
+            );
             bar.spawn(chip(
                 lang_chip,
                 ChipKind::Lang,
@@ -377,6 +414,35 @@ pub fn setup(
                         ));
                     });
 
+                /* 错误横幅：核心失败时把原因原样显示出来（不静默变空列表） */
+                content
+                    .spawn((
+                        Node {
+                            width: percent(100),
+                            display: Display::None,
+                            padding: UiRect {
+                                left: px(view_pad_x),
+                                right: px(view_pad_x),
+                                top: px(0.0),
+                                bottom: px(12.0),
+                            },
+                            ..default()
+                        },
+                        Banner,
+                    ))
+                    .with_children(|banner| {
+                        banner.spawn((
+                            Text::new(""),
+                            TextFont {
+                                font: face.clone(),
+                                font_size: FontSize::Px(12.5),
+                                ..default()
+                            },
+                            RoleFg("danger"),
+                            BannerText,
+                        ));
+                    });
+
                 content
                     .spawn((
                         Node {
@@ -389,17 +455,6 @@ pub fn setup(
                         LocalPanel,
                         ScrollPosition::default(),
                     ))
-                    .with_children(|list| {
-                        spawn_rows(
-                            list,
-                            &snapshot.local,
-                            &face,
-                            "page.local.empty",
-                            &strings,
-                            *lang,
-                            "textTertiary",
-                        );
-                    })
                     .observe(scroll_panel);
 
                 content
@@ -415,17 +470,6 @@ pub fn setup(
                         HistoryPanel,
                         ScrollPosition::default(),
                     ))
-                    .with_children(|list| {
-                        spawn_rows(
-                            list,
-                            &snapshot.recent,
-                            &face,
-                            "page.recent.empty",
-                            &strings,
-                            *lang,
-                            "textTertiary",
-                        );
-                    })
                     .observe(scroll_panel);
             });
         })
@@ -483,7 +527,7 @@ pub fn setup(
                         ..default()
                     },
                     RoleFg("textPrimary"),
-                    PlayerTitle,
+                    I18nText("player.notPlaying"),
                     TextLayout::no_wrap(),
                 ));
                 info.spawn((
@@ -528,20 +572,21 @@ pub fn setup(
                             ..default()
                         },
                         RoleFg("textTertiary"),
-                        TransportKey(key),
+                        I18nText(key),
                         TextLayout::no_wrap(),
                     )],
                 ));
             }
 
             bar.spawn((
-                Text::new(format!("core · {}", snapshot.db_path)),
+                Text::new(db_label.clone()),
                 TextFont {
                     font: face.clone(),
                     font_size: FontSize::Px(11.0),
                     ..default()
                 },
                 RoleFg("textTertiary"),
+                DbPathText,
                 TextLayout::no_wrap(),
             ));
         })
@@ -597,18 +642,27 @@ pub fn sync_nav(
     }
 }
 
-/// 标题、副标题、面板显隐：只处理两个已迁移的视图。
+/// 标题、副标题、错误横幅与面板显隐。
+///
+/// R1 起副标题跟着 [`LoadState`] 走：加载中显示「加载中」，失败显示占位符并把
+/// 真实原因放进横幅——绝不让「读失败」看起来像「没有数据」。
 pub fn sync_content(
     nav: Res<NavState>,
     lang: Res<Lang>,
     strings: Res<Strings>,
-    snapshot: Res<LibrarySnapshot>,
-    mut titles: Query<&mut Text, (With<HeaderTitle>, Without<HeaderSubtitle>)>,
-    mut subtitles: Query<&mut Text, (With<HeaderSubtitle>, Without<HeaderTitle>)>,
-    mut local_panels: Query<&mut Node, (With<LocalPanel>, Without<HistoryPanel>)>,
-    mut history_panels: Query<&mut Node, (With<HistoryPanel>, Without<LocalPanel>)>,
+    library: Res<Library>,
+    mut texts: Query<(
+        &mut Text,
+        Option<&HeaderTitle>,
+        Option<&HeaderSubtitle>,
+        Option<&BannerText>,
+        Option<&DbPathText>,
+    )>,
+    mut banners: Query<&mut Node, With<Banner>>,
+    mut local_panels: Query<&mut Node, (With<LocalPanel>, Without<HistoryPanel>, Without<Banner>)>,
+    mut history_panels: Query<&mut Node, (With<HistoryPanel>, Without<LocalPanel>, Without<Banner>)>,
 ) {
-    if !nav.is_changed() && !lang.is_changed() {
+    if !nav.is_changed() && !lang.is_changed() && !library.is_changed() {
         return;
     }
 
@@ -628,17 +682,93 @@ pub fn sync_content(
         };
     }
 
-    for mut title in &mut titles {
-        **title = strings.t(*lang, NAV_KEYS[nav.0]);
+    let subtitle = match library.state {
+        LoadState::Loading => strings.t(*lang, "common.loading"),
+        LoadState::Failed => "—".to_string(),
+        LoadState::Ready => {
+            let (key, count) = if local_visible {
+                ("page.local.subtitle", library.data.local_total)
+            } else {
+                ("page.recent.subtitle", library.data.recent_total)
+            };
+            strings.tf(*lang, key, &[("count", count.to_string())])
+        }
+    };
+    let banner = library.error.clone();
+
+    for (mut text, title, subtitle_marker, banner_marker, db_path_marker) in &mut texts {
+        if title.is_some() {
+            **text = strings.t(*lang, NAV_KEYS[nav.0]);
+        } else if subtitle_marker.is_some() {
+            **text = subtitle.clone();
+        } else if banner_marker.is_some() {
+            **text = banner.clone().unwrap_or_default();
+        } else if db_path_marker.is_some() {
+            **text = if library.data.db_path.is_empty() {
+                String::new()
+            } else {
+                format!("core · {}", library.data.db_path)
+            };
+        }
     }
 
-    let (key, count) = if local_visible {
-        ("page.local.subtitle", snapshot.local_total)
-    } else {
-        ("page.recent.subtitle", snapshot.recent_total)
-    };
-    for mut subtitle in &mut subtitles {
-        **subtitle = strings.tf(*lang, key, &[("count", count.to_string())]);
+    for mut node in &mut banners {
+        node.display = if banner.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+}
+
+/// 数据变了就重建两个列表（R1 的「刷新」与首次加载都走这里）。
+///
+/// `despawn_children` 只清一层：行自己的文本会跟着行一起被回收（Bevy 的
+/// 关系组件负责级联销毁）。
+pub fn rebuild_lists(
+    mut commands: Commands,
+    library: Res<Library>,
+    font: Res<UiFont>,
+    strings: Res<Strings>,
+    lang: Res<Lang>,
+    local_panels: Query<Entity, With<LocalPanel>>,
+    history_panels: Query<Entity, With<HistoryPanel>>,
+) {
+    if !library.is_changed() {
+        return;
+    }
+
+    let face = font.0.clone();
+    let has_error = library.error.is_some();
+
+    for panel in &local_panels {
+        commands.entity(panel).despawn_children();
+        commands.entity(panel).with_children(|list| {
+            spawn_rows(
+                list,
+                &library.data.local,
+                &face,
+                "page.local.empty",
+                &strings,
+                *lang,
+                has_error,
+            );
+        });
+    }
+
+    for panel in &history_panels {
+        commands.entity(panel).despawn_children();
+        commands.entity(panel).with_children(|list| {
+            spawn_rows(
+                list,
+                &library.data.recent,
+                &face,
+                "page.recent.empty",
+                &strings,
+                *lang,
+                has_error,
+            );
+        });
     }
 }
 
@@ -669,14 +799,13 @@ pub fn sync_chrome(
         &mut Text,
         Option<&ChipKind>,
         Option<&PlayerMeta>,
-        Option<&PlayerTitle>,
-        Option<&TransportKey>,
+        Option<&I18nText>,
     )>,
 ) {
     if !lang.is_changed() && !ui.is_changed() {
         return;
     }
-    for (mut text, chip, meta, title, transport) in &mut texts {
+    for (mut text, chip, meta, i18n) in &mut texts {
         if let Some(kind) = chip {
             **text = match kind {
                 ChipKind::Lang => target_lang_label(&strings, *lang),
@@ -684,9 +813,7 @@ pub fn sync_chrome(
             };
         } else if meta.is_some() {
             **text = player_meta(&strings, *lang, ui.mode);
-        } else if title.is_some() {
-            **text = strings.t(*lang, "player.notPlaying");
-        } else if let Some(key) = transport {
+        } else if let Some(key) = i18n {
             **text = strings.t(*lang, key.0);
         }
     }
@@ -733,9 +860,9 @@ fn player_meta(strings: &Strings, lang: Lang, mode: crate::theme::Mode) -> Strin
     )
 }
 
-fn chip(
+fn chip<M: Component>(
     label: String,
-    kind: ChipKind,
+    marker: M,
     font: &FontSource,
     size: f32,
     background: &'static str,
@@ -764,12 +891,11 @@ fn chip(
             },
             RoleFg(foreground),
             TextLayout::no_wrap(),
-            kind,
+            marker,
         )],
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn spawn_rows(
     parent: &mut ChildSpawnerCommands,
     rows: &[TrackRow],
@@ -777,8 +903,13 @@ fn spawn_rows(
     empty_key: &'static str,
     strings: &Strings,
     lang: Lang,
-    empty_color: &'static str,
+    has_error: bool,
 ) {
+    if has_error {
+        /* 失败原因由横幅显示；这里不再补一句「还没有内容」，否则两句话互相矛盾 */
+        return;
+    }
+
     if rows.is_empty() {
         parent
             .spawn(Node {
@@ -799,7 +930,7 @@ fn spawn_rows(
                         font_size: FontSize::Px(13.0),
                         ..default()
                     },
-                    RoleFg(empty_color),
+                    RoleFg("textTertiary"),
                 ));
             });
         return;

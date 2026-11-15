@@ -92,7 +92,8 @@ let data = dispatch(&core, "library.local.list", json!({ "limit": 200 }))?;
 | **R1** | 宿主基础：数据目录裁决提取；core 事件 → Bevy（`Message`）桥；命令调用移出主线程；错误/降级 UI（DB 打不开、插件运行时不可用）；窗口图标与打包脚本 | 拔掉数据库仍能起窗并显示原因；事件能驱动界面增量刷新；`cargo run` 不再阻塞渲染帧 | 3–5 天 |
 | **R2** | 设计系统：`Button/TextInput/Dialog/Menu/Tooltip/Table/EmptyState/Toast` 的 Bevy 组件；焦点与 Tab 导航（`TabNavigationPlugin`）；**虚拟列表**（万级曲目）；i18n 通读一遍（复数/插值/长文案换行）；CJK 字体打包（OFL 子集 + 回退链） | `/ui-kit` 的等价页在 Bevy 侧可点；1 万行列表滚动保持 60fps；断网/无字体机器上中文仍可读 | 5–8 天 |
 | **R3** | 只读视图：排行 / 发现 / 下载 / 本地 / 插件 / 最近 / 收藏 / 歌单 + 搜索（含 IME 输入） | 8 个视图都能从侧栏走到并显示真实数据；搜索可用拼音输入中文并出结果 | 8–12 天 |
-| **R4** | 播放链路：`playback.resolve` / `report`、本地与远程流、进度/音量/seek、队列、定时关闭、歌词解析与滚动、桌面歌词窗口 | 能完整播完一首本地曲目与一首插件曲目；歌词随进度滚动；播放心跳与事件正确 | 8–12 天 |
+| **R3.5** | **视频背景**（用户决定保留）：独立 `video-backdrop` 模块，默认 openh264 解 H.264 + 降级静态图；发现页按决定移除 | 自带 `wallpaper.mp4` 能播；解码失败退静态背景不报错；窗口缩放/主题切换不闪 | 4–6 天 |
+| **R4** | 播放链路：新建宿主无关的 [`playback-core`](adr/0012-media-pipeline.md)（symphonia + cpal + 状态机），再接 `playback.resolve` / `report`、本地与远程流、进度/音量/seek、队列、定时关闭、歌词解析与滚动、桌面歌词窗口 | 能完整播完一首本地曲目与一首插件曲目；歌词随进度滚动；播放心跳与事件正确 | 10–14 天 |
 | **R5** | 写操作：下载、插件导入/启用、订阅、皮肤、设置、本地扫描、导入；危险操作确认（`useConfirm` 的等价物） | 每类写操作都有界面入口且成功/失败都有反馈；危险操作二次确认 | 6–10 天 |
 | **R6** | 收口：切换入口（构建开关 / 双 exe）、CI 与 `verify` 改造、打包体积与图标、文档与迁移记录；决定 React 壳去留 | 打包产物能跑完桌面主路径；`verify` 覆盖新宿主；React 壳按决定下线或保留 | 3–5 天 |
 
@@ -117,22 +118,36 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
 - **实测发现并修掉的两个真问题**：
   1. 不开 `complex_script_segmentation`：每段中文都打 `No segmentation model for complex script: Chinese/Japanese`，
      且中文不按字断行。已在 `Cargo.toml` 打开该特性（代价：ICU 断行数据进二进制，体积与编译时间略增）。
-  2. 语言切换最初漏了播放条（`player.notPlaying` 与三个传输按钮没有标记）→ 已加 `PlayerTitle` / `TransportKey`，
-     与芯片一起走同一个 `sync_chrome`。**这类「漏掉一个没标记的 Text」是迁移期的典型 bug**，R2 的组件化要收掉它。
+  2. 语言切换最初漏了播放条（`player.notPlaying` 与三个传输按钮没有标记）→ 先用 `PlayerTitle` / `TransportKey` 补，
+     R1 统一成 `I18nText(key)`。**这类「漏掉一个没标记的 Text」是迁移期的典型 bug**，R2 的组件化要收掉它。
 - **截图方式**：`CopyFromScreen`（`PrintWindow` 对 wgpu 合成窗口不可靠，会拿到黑图/上一帧）；
   临时脚本放在 `%TEMP%`，不进仓库。
 
+
+### 5.2 R1 落地记录（本次）
+
+- **不阻塞首帧**：建 `CoreContext`（打开 SQLite）与两次查询都移到工作线程，界面先出来，
+  状态 `Loading → Ready | Failed`。
+- **不静默失败**：失败时副标题显示 `—`、红色横幅显示真实原因（命令名 + 错误码 + 说明），
+  列表不再用「还没有内容」掩盖读取失败。实测：把 `GENTLY_DATA_DIR` 指到一个文件下面，
+  窗口正常启动并显示「数据目录不可用：当文件已存在时，无法创建该文件。(os error 183)」。
+- **可刷新**：顶栏「刷新」请求重读。实测：从外部删掉历史记录后点刷新，标题从「共 3 首」变「共 1 首」，
+  列表同步重建（`despawn_children` + 重新 spawn）。
+- **i18n 标记统一**：所有「内容是一段文案键」的文本改用 `I18nText(key)`，语言切换时统一重取，
+  不再逐个打补丁（R0 漏过一次播放条）。
+- 证据：`release/screenshots/bevy-r1-{loaded,refresh-after,error}.png`（本地，`release/` 不入库）。
 
 ## 6. 缺口清单（这些是真实风险，不是待办美化）
 
 | 缺口 | 影响 | 方案 |
 |---|---|---|
 | **IME / 文本输入** | Bevy 0.20 有 `TextInput` + `EditableText` + IME 示例，但**候选窗跟随、拼音组合、长文本编辑**要在 Windows 上实测；这是搜索框与所有输入的前提 | R2 先做一个输入法冒烟：中文搜索、粘贴长文本、光标移动、撤销；不达标就**停在 R2 之前**，不进入 R3 |
-| **无障碍** | WebView 有成熟 a11y 树；Bevy 的 accesskit 支持较新，屏幕阅读器覆盖未知 | 产品若无 a11y 承诺可接受降级；否则需要专项评估（未排期） |
+| **无障碍** | WebView 有成熟 a11y 树；Bevy 的 accesskit 支持较新，屏幕阅读器覆盖未知 | **已定（最佳长期方案）：a11y 从 R2 起是硬门槛**。`bevy_window` 已带 `bevy_a11y`（accesskit），widget 自带 `AccessibilityNode`；R2 要求「纯键盘可达 + 焦点态可见 + UIA 树可读」，验收不过不进入 R3 |
 | **虚拟列表** | Bevy 没有内建虚拟化；1 万首曲目全量建节点会卡 | R2 自研窗口化（可视区 ± 缓冲行，固定行高），先支持定高行 |
 | **backdrop blur / 半透明磨砂** | 主题里有 `surfaceBlurPx` / `backdropBlur`，Bevy 无内建背景模糊 | 要么用 `bevy_ui_material` 写 shader（成本高、移动端更贵），要么降级为纯色/透明度。**需要产品决策** |
-| **视频背景 / Three.js 发现页** | `wallpaper.mp4` 背景与发现页的 Three.js demo 在 Bevy 里等于重写（视频解码需额外 crate，WebGL 场景要移植成 Bevy 3D） | 建议：桌面端保留「纯色/图片背景」，视频与 3D demo 明确砍掉或单独立项。**需要产品决策** |
-| **Android** | Tauri 的 Android 链路（SAF 导入、前台服务、通知栏歌词、PlaybackState）是 Kotlin 插件，Bevy 宿主无法复用 | R6 前不碰；要跟随就得重写原生桥，等于第二个平台项目 |
+| **视频背景（保留）** | Bevy 没有视频解码；`<video>` 不能复用 | **已定：保留**。独立 `video-backdrop` 模块，默认 openh264 解 H.264 + 自带 mp4 解复用，ffmpeg 作为可选后端；解不了就降级静态图。见 [ADR 0012](adr/0012-media-pipeline.md)，R3.5 落地 |
+| **发现页（移除）** | Three.js demo 无法迁移 | **已定：移除**。R3 删掉侧栏入口与 `page.discoverDemo` 文案，不移植 3D 场景 |
+| **Android** | Tauri 的 Android 链路（SAF 导入、前台服务、通知栏歌词、PlaybackState）是 Kotlin 插件，Bevy 宿主无法复用 | **用户：待定**。R6 前不碰；跟随 = 重写原生桥（第二个平台项目）。`playback-core` 的设计已按「可被 Android 复用」预留 |
 | **打包与体积** | Bevy 静态链接，exe 约 40–60 MB；好处是不再依赖 WebView2 运行时 | R6 量一次真实体积再决定是否做成默认 |
 | **调试体验** | 没有 DevTools / 元素检查；布局问题只能靠计数与截图 | 靠 `ui_debug` 特性 + 截图流程补；接受 |
 
@@ -150,7 +165,7 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
 | 主题市场 | `skin.*` | ✅ | 预设缩略图，R3 |
 | 设置 | `system.*` | ✅ | 数据目录迁移、重启应用（需宿主能力），R5 |
 | 播放页 / 歌词 | `catalog.lyrics*` + 播放链路 | ⚠️ | 歌词滚动 + 桌面歌词独立窗口，R4 |
-| 发现（Three.js demo） | — | ❌ | 建议砍掉或单独立项 |
+| 发现（Three.js demo） | — | ❌ 移除 | 用户已定：不迁移；R3 删除侧栏入口与相关文案 |
 | 宠物窗口 | `pet.*` | ✅ 但**不建议** | 宠物是独立引擎 + 透明置顶窗，Bevy 可以做，但会与桌面宠物的「点击穿透/看向光标」重新对一遍；不阻塞 UI 迁移 |
 | 移动端外壳 | — | ❌ | 不在本次范围 |
 
@@ -174,10 +189,14 @@ GENTLY_DATA_DIR=%TEMP%\gently-bevy-demo cargo run --manifest-path ui-bevy/Cargo.
   2. 文案/主题守卫复用现有脚本：Bevy 侧不允许出现 `#rrggbb` 字面量与中文（扫 `ui-bevy/src/*.rs`）；
   3. 截图基线：R2 起用固定种子数据 + 固定窗口尺寸出对比图。
 
-## 10. 需要决策（不替你选）
+## 10. 决策记录
 
-1. **视频背景与 Three.js 发现页**：保留（Bevy 里重写，成本高）还是砍掉（桌面端降级为静态背景）？
-2. **Android 是否跟随**：跟随 = 重写 SAF/前台服务/通知桥（第二个平台项目）。
-3. **播放引擎归属**：现在音频由前端 `<audio>` 播；Bevy 化之后要么引入 `bevy_audio`（rodio），
-   要么新建 Rust 播放引擎 crate（Android 通知/锁屏也要跟着重写）。这是比 UI 更深的改动，必须先定。
-4. **无障碍**：是否有 a11y 承诺？没有则按降级处理。
+| 议题 | 决定 | 落点 |
+|---|---|---|
+| 视频背景 | **保留** | [ADR 0012](adr/0012-media-pipeline.md) D2，R3.5 |
+| Three.js 发现页 | **移除** | R3 删入口与文案 |
+| 播放引擎 | **独立 `playback-core` crate**（不放进 Bevy、不留在 WebView） | [ADR 0012](adr/0012-media-pipeline.md) D1，R4 |
+| 无障碍 | **R2 起是硬门槛**：纯键盘可达 + 焦点可见 + UIA 树可读（`bevy_a11y` 随 `bevy_window` 已在） | R2 验收条件 |
+| Android | **待定**（R6 前不碰） | §6 缺口表 |
+
+已无待决项；Android 一旦要跟随，单独开一份评估（原生桥工作量≈第二个平台项目）。
