@@ -6,7 +6,7 @@ import styles from './title-bar.module.css';
  *
  * `compact` 只保留图形标：紧凑模式下标题栏的横向空间要优先让给搜索框。
  */
-export function Logo({compact = false}: {compact?: boolean}) {
+export function Logo({compact = false}: { compact?: boolean }) {
     return (
         <div className={styles.logo}>
             <img className={styles.logoMark} src="/logo.png" alt=""/>

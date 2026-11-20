@@ -34,20 +34,6 @@
       }
     },
     {
-      "id": "lime",
-      "name": "青柠",
-      "description": "清爽绿色，适合白天使用",
-      "author": "Gently",
-      "tags": ["配色"],
-      "swatches": ["#16a34a", "#0d1a12", "#eef7f1"],
-      "palette": {
-        "brand": "#16a34a",
-        "brandHover": "#15803d",
-        "brandSoft": "rgba(22, 163, 74, 0.12)",
-        "brandContrast": "#ffffff"
-      }
-    },
-    {
       "id": "sakura",
       "name": "樱花",
       "description": "柔和粉色，轻快的视觉氛围",
@@ -63,20 +49,6 @@
       "scheme": {
         "light": { "app": "#fdf2f8" },
         "dark": { "app": "#1f1420", "surface": "#2a1d2a", "surfaceAlt": "#352435" }
-      }
-    },
-    {
-      "id": "sunset",
-      "name": "暖阳",
-      "description": "温暖橙色，傍晚场景更舒适",
-      "author": "Gently",
-      "tags": ["配色"],
-      "swatches": ["#f97316", "#1c1410", "#fff7ed"],
-      "palette": {
-        "brand": "#f97316",
-        "brandHover": "#ea580c",
-        "brandSoft": "rgba(249, 115, 22, 0.12)",
-        "brandContrast": "#ffffff"
       }
     },
     {

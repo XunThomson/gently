@@ -13,7 +13,11 @@
  * `mobile` 优先于尺寸：手机竖屏（约 412×915）本来会落进 `mini`，
  * 那是「把窗口缩小」的桌面语义，而不是「在手机上用」的意思。
  */
-export type ShellMode = 'regular' | 'compact' | 'mini' | 'mobile';
+// export type ShellMode = 'regular' | 'compact' | 'mini' | 'mobile';
+export type ShellMode = 'regular' | 'mini' | 'mobile' | 'immersion';
+
+
+/// todo! 移除 compact 补充优先级补偿机制，优先级越高的优先展示，优先级低的给优先级高的让空间先隐藏，隐藏的item通过补偿的抽屉点击 ，mini 改为最小播放器 + 歌词 (歌词在height不足时隐藏起来)
 
 /** 形态判定需要的平台（与 `utils/platform.ts` 的 `AppPlatform` 同构） */
 export type ShellPlatform = 'desktop' | 'mobile';
@@ -37,6 +41,20 @@ export function resolveShellMode(
         return 'regular';
     }
     if (width < breakpoints.miniWidth || height < breakpoints.miniHeight) return 'mini';
-    if (width < breakpoints.compactWidth) return 'compact';
+    // if (width < breakpoints.compactWidth) return 'compact';
+    return 'regular';
+}
+
+
+/**
+ * 仅仅桌面端可切换到 沉浸 mode
+ *
+ * @param platform
+ */
+export function switchImmersionMode(
+    platform: ShellPlatform = 'desktop',
+): ShellMode {
+    if (platform === 'mobile') return 'mobile'
+    if (platform === 'desktop') return 'immersion'
     return 'regular';
 }

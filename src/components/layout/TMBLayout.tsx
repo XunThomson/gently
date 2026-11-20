@@ -1,9 +1,9 @@
-import SplitLayout, { type SplitRegion } from "./SplitLayout";
-import { VERTICAL_AXIS } from "./axis";
-import type { TMBLayoutProps } from "./types";
-import { HIDDEN_REGION } from "./utils";
+import SplitLayout, {type SplitRegion} from "./SplitLayout";
+import {VERTICAL_AXIS} from "./axis";
+import type {TMBLayoutProps} from "./types";
+import {HIDDEN_REGION} from "./utils";
 
-export type { TMBLayoutProps, TMBLayoutConfig } from "./types";
+export type {TMBLayoutProps, TMBLayoutConfig} from "./types";
 
 export default function TMBLayout({
                                       config,
@@ -15,9 +15,9 @@ export default function TMBLayout({
                                       onHeightChange,
                                   }: TMBLayoutProps) {
     const regions: [SplitRegion, SplitRegion, SplitRegion] = [
-        { key: "top", config: config.top ?? HIDDEN_REGION, content: top },
-        { key: "main", config: config.main, content: main },
-        { key: "bottom", config: config.bottom ?? HIDDEN_REGION, content: bottom },
+        {key: "top", config: config.top ?? HIDDEN_REGION, content: top},
+        {key: "main", config: config.main, content: main},
+        {key: "bottom", config: config.bottom ?? HIDDEN_REGION, content: bottom},
     ];
 
     const onSizeChange = onHeightChange

@@ -186,6 +186,18 @@ export default function App() {
         );
     }
 
+    if (mode == "immersion") {
+        return (
+            <div className="app" data-shell="immersion" ref={shellRef}>
+                <div className="app__content">
+
+                </div>
+                <ConfirmHost/>
+                <div className="app__screen-dim" style={{opacity: screenDim / 100}} aria-hidden="true"/>
+            </div>
+        )
+    }
+
     if (mode === "mini" && !forceRegular) {
         return (
             <div className="app" data-shell="mini" ref={shellRef}>
@@ -199,7 +211,11 @@ export default function App() {
         );
     }
 
-    const compact = mode === "compact";
+    // const compact = mode === "compact";
+    const compact = false; // 由于移除compact mode，但目前仍然需要保留相关部分内容，经过考量部分相关内容可沿用，无需全部修改，故暂时写为false，待后续适配
+
+
+    /// todo! 经过考量，发现页的demo不适合放在发现页，并没有想到什么好的适配方案，主题的存在使得该demo的背景适配存在困难，故考虑在歌词页添加一个主题切换btn，点击后进入沉浸模式
 
     return (
         <div className="app" data-shell={mode} ref={shellRef}>
