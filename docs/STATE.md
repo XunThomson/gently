@@ -22,7 +22,7 @@ tldr: 当前 R146：路径选择改为「应用内目录浏览器优先 + 手输
 - 发现页只保留 Three.js 黑胶舞台（抽成 `components/vinyl`，与沉浸页共用）；两端歌词页半透明，用户自定义背景可透出。
 - 歌词自动搜索默认关闭；开启后按候选源 id + 聚合搜索取第一份真正带词的结果，手动选词仍可覆盖。
 - 文档：入口是 [`docs/README.md`](README.md)（事实优先级 + 按任务路由）；gotchas 已拆 7 个领域分册 + 生成索引（`pnpm docs:index`）；`pnpm docs:check` 已进 `pnpm verify`。
-- 验证口径：`pnpm typecheck` / `pnpm smoke`（**643** 项）/ `pnpm check:contract` / `pnpm check:reachability` / `cargo test -p gently-core --lib` 本轮通过；`pnpm verify` 待本轮收尾统一跑。
+- 验证口径：`pnpm verify` 本轮**全绿**（文档 / 类型 / 冒烟 **643** / 契约 79 条 / 可达性 / 核心单测 / 宿主单测 / 宠物独立性）。
 - 未完成：后台唤醒重载仍未定位（Tauri #8304，只用 Web Lock + 路由/播放快照 + 隐藏启动屏降低影响，见 G90）。
 - 未完成：lx（洛雪）兼容仍是 0（MusicFree 兼容已成型但有垫片缺口，见 `R146` 调研）；带 JS / 多文件网页壁纸仍是 P2（仅桌面）；宠物 M4 暂缓（ADR 0010）。
 
