@@ -117,8 +117,8 @@ export default function ThemeView() {
             outcome.rejectedKeys && outcome.rejectedKeys.length > 0
                 ? t('skin.importRejected', {keys: outcome.rejectedKeys.join(', ')})
                 : outcome.code
-                  ? errorText(t, {code: outcome.code, message: outcome.reason ?? ''})
-                  : t('skin.importFailed', {reason: outcome.reason ?? ''}),
+                    ? errorText(t, {code: outcome.code, message: outcome.reason ?? ''})
+                    : t('skin.importFailed', {reason: outcome.reason ?? ''}),
         );
     };
 
@@ -141,10 +141,28 @@ export default function ThemeView() {
         }
     };
 
+    /**
+     * 有文件？ ──否──▶ return
+     *    │是
+     * 找到 JSON？ ──否──▶ 报错 return
+     *    │是
+     * 校验 JSON ──▶ applyOutcome（成功/失败都反映到 UI）
+     *    │
+     * 有背景且类型对且校验通过？ ──否──▶ return（JSON 部分已完成，合法结束）
+     *    │是
+     * 存背景 ──失败──▶ return
+     *    │成功
+     * 再应用一次皮肤 ──▶ 提示成功
+     * */
     const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
         const input = event.currentTarget;
         const files = Array.from(input.files ?? []);
-        /* 先清空 value，保证同一个文件可以被再次导入 */
+        /**
+         * 先清空 value，保证同一个文件可以被再次导入
+         * 为什么要清空？ 浏览器有个坑：如果你两次选了同一个文件，第二次不会触发 change 事件，感觉"没反应"。把 value 清空后，下次选任何文件都算"新选择"。
+         *
+         * 而且 files 已经转成数组快照了，清空 value 不影响后面用。
+         * */
         input.value = '';
         if (files.length === 0) return;
 
@@ -191,6 +209,19 @@ export default function ThemeView() {
      *    在资源管理器里选中它；
      * 2. 内置预设（核心不认识它们）或落盘失败 → 复制 JSON 到剪贴板，并如实提示；
      * 3. 连剪贴板都失败 → 把 JSON 摊进导入面板的文本框，用户自己复制（不假装成功）。
+     *
+     * exportSkin() 拿到 JSON
+     *         │
+     *    ┌────┴─────────────────────────────┐
+     *    浏览器预览                          桌面端
+     *         │                              │
+     *    ① 锚点下载                       ② builtin===false 且存盘成功？
+     *    （成功 → return）                 ├─ 是 → 存盘 + reveal 弹出文件夹 → return
+     *                                      │
+     *                                   ③ 复制到剪贴板成功？
+     *                                      ├─ 是 → 提示已复制 → return
+     *                                      │
+     *                                   ④ 全摊开：开面板 + 塞文本 + 提示"复制失败"
      */
     const handleExport = async () => {
         const json = await exportSkin();
