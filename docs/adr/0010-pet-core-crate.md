@@ -1,9 +1,9 @@
 ---
 status: accepted
+kind: decision
 last_verified: 2026-10-31
 owner: gently
 scope: pet-core：宠物系统的独立核心引擎（第五部分设计稿 + M0 地基）
-token_budget: 1400
 tldr: 宠物抽成**独立 crate `pet-core`**：自己的 SQLite 库、不依赖 `gently-core`、不依赖 tauri。两个引擎（音乐 / 宠物）各自被宿主消费，UI 只是当前的宿主（Tauri + React），可替换；将来宠物可独立成仓库/应用。音乐软件里**同时只展示一只**宠物，但存储与 API 按「多只」设计（为独立化预留）。喂食/好感度这类**跨会话状态**现在只建地基（字段 + 衰减 + 冷却 + 持久化 + 测试），玩法数值与交互 UI 留后续。M0 已落地（crate + 10 项单测 + 独立性守卫）。
 ---
 

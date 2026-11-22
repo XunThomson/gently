@@ -1,9 +1,9 @@
 ---
-status: active
+status: reference
+kind: reference
 last_verified: 2026-10-31
 owner: gently
 scope: 现有概念/设计中**可沿用**的东西（第三部分·可整理点）
-token_budget: 900
 tldr: 不是新方案，是把仓库里已经验证过、值得沿用到安卓端 / pet-core 的概念、契约形态与工程约定列成一份清单，标明「在哪、为什么可复用、复用时要改什么」。新增条目请附代码位置。
 ---
 
@@ -76,8 +76,7 @@ tldr: 不是新方案，是把仓库里已经验证过、值得沿用到安卓�
 
 - **守卫脚本**：`check:contract`（文档↔Rust↔前端三处命令/事件/错误码）、`check:reachability`
   （命令必须有界面入口）。新增平台/新命令时这两道守卫最值钱，建议在安卓子项目里复刻同类脚本。
-- **陷阱清单**：`docs/GOTCHAS.md` 是「不读就会再踩」的集合；安卓特有的坑（后台限制、SAF 权限、
-  WebView 的媒体策略）应该新建同格式的一节，而不是散在聊天记录里。
+- **陷阱清单**：`docs/gotchas/README.md` 是「不读就会再踩」的入口（按领域分册，先路由再读条目）；安卓特有的坑（后台限制、SAF 权限、WebView 的媒体策略）应该写进 `docs/gotchas/android.md` 的同格式条目，而不是散在聊天记录里。
 - **每轮证据**：`docs/STATE.md` 保留「本轮目标 / 做了什么 / 验证 / 未做」，实图放 `release/screenshots/`。
   这套格式在跨会话协作里救过多次「以为做了」。
 - **契约有三处硬编码断言**（`contract.rs` / `dispatch.rs` / `plugin_preview.rs` 的命令数）：

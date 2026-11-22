@@ -1,0 +1,10 @@
+{
+  "areas": ["tauri", "windows", "android", "playback", "pet", "ui", "build"],
+  "hotAgents": ["G02", "G30", "G74", "G01", "G04", "G56", "G57", "G71", "G75", "G81"],
+  "hotReadme": ["G02", "G30", "G74"],
+  "budgets": {
+    "readme": 300,
+    "agentsHot": 800,
+    "volumeToc": 1500
+  }
+}

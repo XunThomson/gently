@@ -1,9 +1,9 @@
 ---
 status: superseded
+kind: decision
 last_verified: 2026-02-14
 owner: gently
 scope: 后端技术选型与目录结构决策（已作废）
-token_budget: 1200
 tldr: 【已作废】若后端是云服务，则 Node 22 + Fastify 5 + Zod + Postgres/Drizzle + Redis/BullMQ 是合理选择。但产品定位为「桌面端、不提供服务器」后，该形态整体取消：语言部分见 ADR-0002（改 Rust），形态部分见 ADR-0003（改本机核心 + Tauri IPC）。
 ---
 

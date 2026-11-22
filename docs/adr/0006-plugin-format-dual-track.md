@@ -1,9 +1,9 @@
 ---
 status: accepted
+kind: decision
 last_verified: 2026-10-10
 owner: gently
 scope: 插件格式双轨制与兼容模式的权限边界
-token_budget: 1100
 tldr: 自有单文件 ABI 为主；另设**默认关闭**的兼容模式，用于 MusicFree / LX 生态的 CommonJS 插件（require + module.exports）。兼容模式下允许访问任意公网 HTTPS 域名（本机/内网在任何模式下都拒绝），实际访问的域名记入观测台账，用户确认后固化为 `hosts` 白名单并关闭兼容模式（TOFU 收敛）；界面必须明示「权限弱于自有 ABI」并要求显式同意。
 ---
 

@@ -1,9 +1,9 @@
 ---
 status: active
+kind: contract
 last_verified: 2026-11-01
 owner: gently
 scope: 宠物核心（pet-core）的对外契约：命令命名空间、错误码、信封形状
-token_budget: 600
 tldr: pet-core **Beta 1.0.0**：独立引擎（ADR 0010），因此有独立的命令命名空间 `pet.*` 与独立错误码 `pet.*`；信封形状与音乐核心一致（`{ok, data|error, traceId}`）。本文件与音乐核心契约并列，**不是**它的章节。
 ---
 

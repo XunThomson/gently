@@ -1,9 +1,9 @@
 ---
 status: active
+kind: reference
 last_verified: 2026-11-15
 owner: gently
 scope: 安卓存储：数据落在哪、为什么 `Android/data` 里看不到、用户的导出出口、`content://` 直接引用的代价、导入副本的删除保护（登记表）与落地顺序
-token_budget: 2100
 tldr: 应用数据在 **`/data/user/0/com.xun.gently`**（私有目录，非 root 永远看不到），导入副本另在 **`<filesDir>/music`**；`Android/data` 下没有它，是因为我们从未写过外部私有目录，且 Android 11+ 不允许第三方浏览别人的 `Android/data`。**当前没有任何面向用户的导出出口**（`revealInDir` 在手机被显式禁用，FileProvider 也没覆盖 `files/`）。`content://` 只存进库会在 `library.local.scan` 第一步（`is_dir()`）就断，播放代理与封面命名同样不认它。推荐 **C（混合）**：拷贝仍是默认，「只引用」作为选项；删除保护用 SQLite 登记表，按「已登记 + 校验通过 + 曲库不引用」三条铁律删。
 ---
 
@@ -177,4 +177,4 @@ $adb = "$env:ANDROID_HOME\platform-tools\adb.exe"
 
 ## 6. 证据与相关文档
 
-- 依据与现状：[`ANDROID-INFRA-ASSESSMENT.md`](ANDROID-INFRA-ASSESSMENT.md) §3.5；[`ANDROID-PLAN.md`](ANDROID-PLAN.md) §7.3（R114/R118/R119/R130/R136）、§8（「音乐目录导出仍挂着」）；[`GOTCHAS.md`](GOTCHAS.md) §52；[`contracts/local-core-api.md`](contracts/local-core-api.md)。关键实现：`core/src/local_library.rs`、`media.rs`、`covers.rs`、`paths.rs`；`src-tauri/src/importer.rs`；`ImportPlugin.kt`；`src/utils/importNote.ts`、`src/store/slices/library.slice.ts`。
+- 依据与现状：[`ANDROID-INFRA-ASSESSMENT.md`](ANDROID-INFRA-ASSESSMENT.md) §3.5；[`ANDROID-PLAN.md`](ANDROID-PLAN.md) §7.3（R114/R118/R119/R130/R136）、§8（「音乐目录导出仍挂着」）；[`gotchas/android.md`](gotchas/android.md#g52)；[`contracts/local-core-api.md`](contracts/local-core-api.md)。关键实现：`core/src/local_library.rs`、`media.rs`、`covers.rs`、`paths.rs`；`src-tauri/src/importer.rs`；`ImportPlugin.kt`；`src/utils/importNote.ts`、`src/store/slices/library.slice.ts`。

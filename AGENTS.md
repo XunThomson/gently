@@ -1,7 +1,35 @@
 # AGENTS.md — gently
 
 > Agent 唯一入口。目标、阅读顺序、完成标准、红线。
-> 详细规范见 `docs/`，本文件保持 <100 行。
+> 详细规范见 `docs/`；遇到报错/改不熟悉的模块，先按 §0 分层检索，不要全量读。
+
+## 0. 文档检索协议（先读索引，不先读全文）
+
+> 不是排错、而是接手任务 / 改结构：先读 [`docs/README.md`](docs/README.md) 的地图，再按「先读」表选 1–2 份。
+>
+> 遇到报错、或改不熟悉的模块，按三层加载，不要一次读全部分册：
+
+1. 先读 [`docs/gotchas/README.md`](docs/gotchas/README.md) 选领域（最多 2 个分册）。
+2. 进分册先看顶部目录（或 `rg -n "^## G" docs/gotchas/<area>.md` 列出条目）；只读命中条目，不要整册顺读。
+3. 用日志/错误关键词检索：`rg -n -i "关键词1|关键词2" docs/gotchas`（无 `rg` 时用 `Select-String -Path docs/gotchas/*.md -Pattern "关键词1|关键词2"`）；命中后只读该条 `GNN`。
+4. 需要证据（当时为什么这么做、实测读数）才读 `docs/archive/rounds/`，默认不读。
+5. 引用写 `GNN`（不是轮次号）；轮次只作为条目的 `source` 证据索引。
+6. 新增坑：写对应分册并带 `triggers/source/last_verified`；复核过的条目把 `last_verified` 改成今天；跑 `pnpm docs:index && pnpm docs:check`。
+
+高频 10 条（完整路由见 L1；不要手改本段）：
+
+<!-- docs:hot:start -->
+- [G02](docs/gotchas/tauri.md#g02) Tauri 事件名带点号会整条丢失
+- [G30](docs/gotchas/tauri.md#g30) 新增 Tauri 窗口必须写进 capabilities/default.json
+- [G74](docs/gotchas/android.md#g74) 安卓 `tauri android build --debug` 默认仍是 dev 包：reload 后白屏
+- [G01](docs/gotchas/tauri.md#g01) 无边框窗口四周 8px「没人画」的空洞
+- [G04](docs/gotchas/playback.md#g04) 播放失败不能只置 `playable:false`
+- [G56](docs/gotchas/playback.md#g56) 「播不出声」先看代理回了什么：上游常用 HTTP 200 + HTML 错误页冒充媒体
+- [G57](docs/gotchas/playback.md#g57) 安卓上 `play()` 可能既不成功也不报错：谁 await 它谁永久卡住
+- [G71](docs/gotchas/ui.md#g71) 「白屏」不等于「报错」：没有异常的白要主动检测
+- [G75](docs/gotchas/windows.md#g75) 桌面 tauri dev 没有任何窗口：先怀疑 WebView2 会话
+- [G81](docs/gotchas/windows.md#g81) 最小化几分钟后「软件自己刷新了」：WebView 会冻结/丢弃后台页面
+<!-- docs:hot:end -->
 
 ## 1. 产品目标
 
@@ -30,8 +58,10 @@
 | 7 | `src/views/` | 页面（含各自私有组件） |
 | 8 | `docs/contracts/local-core-api.md` | **本机核心契约**：命令/事件清单、错误码、插件与皮肤模型（宠物契约并列在 `docs/contracts/pet-core-api.md`） |
 | 9 | `src/api/index.ts` | 上述契约的前端类型（只有类型，无实现） |
-| 10 | `docs/ARCHITECTURE.md`、`docs/ROADMAP.md`、`docs/GOTCHAS.md` | 架构与数据流；开发计划（M0–M5）；非显然的坑与规避 |
+| 10 | `docs/ARCHITECTURE.md`、`docs/ROADMAP.md`、`docs/gotchas/README.md` | 架构与数据流；开发计划（M0–M5）；非显然的坑与规避（按 §0 分层加载） |
 | 11 | `docs/DESIGN-REUSE.md`、`docs/ANDROID-INFRA-ASSESSMENT.md`、`docs/ANDROID-PLAN.md`、`docs/ANDROID-STORAGE.md`、`docs/adr/` | 可沿用的概念（做新平台/新模块前读）；安卓适配评估；**安卓执行计划（P0 逐步命令 + 验收）**；安卓存储（数据在哪 / 能否不拷贝 / 删除保护）；架构决策记录（宠物见 ADR 0010） |
+
+> 上表是**代码结构**顺序，不是文档全量阅读顺序。文档入口是 [`docs/README.md`](docs/README.md)：先看地图选 1–2 份；`archive/` 默认不读。
 
 ## 3. 硬约束（改代码前必读）
 
@@ -75,7 +105,9 @@ pnpm smoke       # 冒烟测试：状态层断言 + 全部组件可渲染 + i18n
 pnpm check:contract  # 契约守卫：文档 ↔ Rust 命令/事件清单 ↔ 前端服务层与事件常量（含事件名字符集，双向）
 pnpm check:reachability  # 界面可达性守卫：每条契约能力是否真能从界面走到（有封装却没人调用 → 失败）
 pnpm check:pet    # 宠物域：独立性（无 gently-core / 无 tauri / 无仓内相对依赖）+ 契约表 ↔ 清单
-pnpm verify      # 一次跑完：typecheck + smoke + 契约 + 可达性 + cargo test（两个 core + 宿主）+ check:pet
+pnpm docs:index  # 从条目元数据生成三层索引（README 路由、分册目录、AGENTS 高频段）
+pnpm docs:check  # 文档守卫：元数据/地图/条目/链接/锚点/预算/漂移/真实日志检索
+pnpm verify      # 一次跑完：docs:check + typecheck + smoke + 契约 + 可达性 + cargo test（两个 core + 宿主）+ check:pet
 pnpm dev / pnpm build  # 开发 / 构建（tsc && vite build）
 pnpm tauri dev   # 桌面端
 pnpm package:portable          # 离线打包便携版 zip（release/，含 SHA256）；只出 exe 用 pnpm tauri build --no-bundle

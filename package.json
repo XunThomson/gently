@@ -12,6 +12,8 @@
     "check:contract": "node scripts/check-commands.mjs",
     "check:reachability": "node scripts/check-reachability.mjs",
     "check:pet": "node scripts/check-pet-independence.mjs",
+    "docs:index": "node scripts/docs-index.mjs",
+    "docs:check": "node scripts/check-docs.mjs",
     "test:pet": "cargo test -p pet-core",
     "ui:capture": "pwsh -NoProfile -File scripts/capture-window.ps1",
     "verify": "node scripts/verify.mjs",

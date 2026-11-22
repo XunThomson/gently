@@ -1,9 +1,9 @@
 ---
 status: active
+kind: architecture
 last_verified: 2026-10-25
 owner: gently
 scope: 架构骨架、数据流、扩展点
-token_budget: 2400
 tldr: 四层结构（theme / store / services+plugins / components+views）；样式元数据集中在 theme.config.json；数据源以 plugin 接入；状态集中在单一 store。
 ---
 

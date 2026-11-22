@@ -47,7 +47,9 @@ pnpm tauri dev     # 桌面端：真实核心 + SQLite + 插件沙箱
 | `pnpm check:contract` | 契约守卫：文档 ↔ Rust 命令/事件清单 ↔ 前端服务层与事件常量（双向） |
 | `pnpm check:reachability` | 界面可达性：每条契约能力是否真能从界面走到 |
 | `pnpm check:pet` | 宠物域：`pet-core` 独立性 + 契约表 ↔ 清单 |
-| `pnpm verify` | 一次跑完：typecheck + smoke + 契约 + 可达性 + cargo test（两个 core + 宿主）+ check:pet |
+| `pnpm docs:index` | 从条目元数据生成三层文档索引（README 路由 / 分册目录 / AGENTS 高频） |
+| `pnpm docs:check` | 文档守卫：条目格式、链接、锚点、token 预算、生成物漂移、真实日志检索 |
+| `pnpm verify` | 一次跑完：docs:check + typecheck + smoke + 契约 + 可达性 + cargo test（两个 core + 宿主）+ check:pet |
 | `pnpm build` | `tsc && vite build`（只构建前端） |
 | `pnpm ui:capture -- -Launch -AssertRendered -Output release/screenshots/boot.png -Kill` | （仅 Windows）截屏 / 驱动打包版做视觉走查 |
 | `node scripts/android-cdp.mjs ping\|eval\|tap\|shot\|net` | 真机 WebView 的 CDP 驱动（debug 包） |
@@ -63,13 +65,14 @@ pnpm tauri dev     # 桌面端：真实核心 + SQLite + 插件沙箱
 
 | 文档 | 内容 |
 |---|---|
+| [docs/README.md](docs/README.md) | 项目文档地图：事实优先级、按任务路由、状态与维护规则 |
 | [AGENTS.md](AGENTS.md) | 协作入口：硬约束、完成标准、红线（改代码前先读） |
 | [docs/contracts/local-core-api.md](docs/contracts/local-core-api.md) | 本机核心契约：命令 / 事件 / 错误码 / 插件与皮肤模型 |
 | [docs/contracts/pet-core-api.md](docs/contracts/pet-core-api.md) | 宠物核心契约（独立命名空间 `pet.*`） |
 | [docs/pet.md](docs/pet.md) / [docs/pet-package.md](docs/pet-package.md) | 宠物使用说明 / 宠物包规范 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层、数据流、播放链路、i18n、契约边界 |
 | [docs/STATE.md](docs/STATE.md) | 当前迭代状态、验证结果、下一步 |
-| [docs/GOTCHAS.md](docs/GOTCHAS.md) | 已经踩过、从代码看不出来的坑 |
+| [docs/gotchas/README.md](docs/gotchas/README.md) | 已经踩过、从代码看不出来的坑（按领域分层，先看路由） |
 | [docs/ROADMAP.md](docs/ROADMAP.md) / [docs/ANDROID-PLAN.md](docs/ANDROID-PLAN.md) | 里程碑 / 安卓执行计划 |
 | [docs/adr/](docs/adr/) / [docs/archive/rounds/](docs/archive/rounds/) | 架构决策 / 历史轮次（默认不读） |
 

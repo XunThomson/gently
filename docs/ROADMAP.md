@@ -1,13 +1,15 @@
 ---
-status: active
+status: historical
+kind: plan
 last_verified: 2026-10-10
 owner: gently
 scope: 本机核心开发计划（M0–M5）
-token_budget: 1700
 tldr: **已按契约 v0.2 修订**：按 M0 骨架与契约 → M1 插件宿主（QuickJS 沙箱 + 单文件 JS/订阅分发）→ M2 播放链路（流式搜索 + 本地流代理）→ M3 本机库与持久化 → M4 推荐与皮肤 → M5 收口交付 推进。职责边界已定：**前端只做 UI 与渲染，数据处理与算法（含推荐打分）归 core**；存储用 rusqlite（bundled）+ 单写线程 + WAL + FTS5（见 ADR-0004）；前端始终保留浏览器 mock 兜底（预置数据，不含第二套算法）。
 ---
 
 # ROADMAP：本机核心开发计划
+
+> 状态：M0–M5 已完成（2026-11）；本文件保留计划口径与验收定义，当前进度见 [STATE.md](STATE.md)。
 
 ## 0. 起点与终点
 

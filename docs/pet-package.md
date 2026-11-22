@@ -1,9 +1,9 @@
 ---
 status: active
+kind: manual
 last_verified: 2026-10-31
 owner: gently
 scope: 宠物包（pet.json + 图集）的制作规范与校验规则
-token_budget: 900
 tldr: 宠物包是**数据包**：一个 `pet.json` 加一张可选的图集（png/webp）。图集两种排法——**网格 sprite sheet**（`atlasLayout`，一行一个动画，推荐）或单行帧条（老格式）。没有脚本、没有网络、没有文件系统访问。行为由 `behaviors` 表声明（条件 → 动作），顺序即优先级；没有匹配就保持当前动画。仓库里就有一个真包：`pets/gently-mascot/`（内置宠物）。导入入口：设置 → 宠物（Beta）→ 导入宠物包。
 ---
 

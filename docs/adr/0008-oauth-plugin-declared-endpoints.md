@@ -1,9 +1,9 @@
 ---
 status: accepted
+kind: decision
 last_verified: 2026-10-18
 owner: gently
 scope: 第三方登录（第三方授权）的实现位置与信任边界
-token_budget: 700
 tldr: 第三方登录做成**通用 OAuth 2.0（授权码 + PKCE）**：授权/令牌端点、client id、scope 全部由**插件清单**声明，核心只实现与厂商无关的流程（`core/src/oauth.rs`）；令牌只进系统凭据库、只经沙箱 `oauth.getAccessToken()` 交给声明它的那个插件，命令层没有任何读令牌的出口。应用不内置、不推荐任何第三方授权地址（ADR-0005）。
 ---
 

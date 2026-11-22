@@ -1,9 +1,9 @@
 ---
 status: accepted
+kind: decision
 last_verified: 2026-10-07
 owner: gently
 scope: 本机持久化：SQLite 访问层与并发模型
-token_budget: 900
 tldr: 单一 SQLite 文件 + rusqlite（bundled sqlite3，无系统依赖）+ 单写线程串行化写入 + WAL + 读连接池 + FTS5 全文检索 + user_version 前向迁移。选它是为「本地轻量、性能、简约」：没有服务进程、没有 async 语法糖层，热路径就是一次 C 调用；写入串行化后不存在 SQLITE_BUSY。
 ---
 

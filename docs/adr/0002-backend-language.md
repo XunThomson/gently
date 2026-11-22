@@ -1,9 +1,9 @@
 ---
 status: proposed
+kind: decision
 last_verified: 2026-10-07
 owner: gently
 scope: 后端实现语言（本地 sidecar 形态）
-token_budget: 1100
 tldr: 后端定位为桌面端本机 sidecar、不对外服务，ADR-0001 的「云服务」前提不成立，因此改用 Rust（axum + serde/utoipa + sqlx + wasmtime）：单二进制无运行时依赖、可与 src-tauri 同进程、内存与分发成本低一个量级、音频与本地文件处理是强项。HTTP 契约、41 条接口清单与前端替换点不变。
 ---
 

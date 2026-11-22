@@ -1,9 +1,9 @@
 ---
 status: proposed
+kind: decision
 last_verified: 2026-10-25
 owner: gently
 scope: 插件播放失败语义、跨源回退与用户可见诊断（R86 设计稿）
-token_budget: 900
 tldr: 保持 `getMediaSource` 兼容，增加可选的 `unavailable` 原因；核心记录有界的播放尝试并通过新命令 `playback.explain` 暴露，不改变 `playback.resolve` 的 null 契约。跨源换源默认由用户触发，自动回退需显式设置。平台适配留在插件里，核心不写“每源适配表”。
 ---
 

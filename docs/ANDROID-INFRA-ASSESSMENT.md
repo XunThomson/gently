@@ -1,9 +1,9 @@
 ---
-status: active
+status: reference
+kind: reference
 last_verified: 2026-11-01
 owner: gently
 scope: 安卓端 UI 适配的**基础设施评估**（能不能做、缺什么、按什么顺序做）
-token_budget: 1400
 tldr: **评估结论：可行**——分层已经适合（core 不依赖 tauri、`crate-type` 已含 cdylib），成本在外壳形态、触摸语义、后台播放、文件与凭据四块，不在 Rust。评估当时机器上什么都缺（NDK / rust target / gradle / `android init`），且外壳会把手机竖屏（412×915）判成 `mini`——这是移动端必须先做第 4 种形态的直接理由。**该评估之后 P0 已跑通**（NDK r28c + `gen/android` + arm64 debug APK），当前进度与执行口径见 [`ANDROID-PLAN.md`](ANDROID-PLAN.md)。
 ---
 

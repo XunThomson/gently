@@ -1,11 +1,12 @@
 /**
- * 交付前的一次性验证：**前端 + 契约 + 界面可达性 + 核心**五道关卡一条命令跑完。
+ * 交付前的一次性验证：**文档 + 前端 + 契约 + 界面可达性 + 核心**一条命令跑完。
  *
- *   1. `tsc --noEmit`               —— 前端类型
- *   2. `node scripts/run-smoke.mjs` —— 冒烟（状态层 / 组件渲染 / i18n / CSS token 守卫）
- *   3. `node scripts/check-commands.mjs` —— 契约守卫（文档 ↔ Rust ↔ 前端服务层）
- *   4. `node scripts/check-reachability.mjs` —— 界面可达性守卫（契约能力能不能从界面走到）
- *   5. `cargo test -p gently-core`  —— 核心单测
+ *   1. `node scripts/check-docs.mjs`  —— 文档索引/链接/预算/检索验收
+ *   2. `tsc --noEmit`               —— 前端类型
+ *   3. `node scripts/run-smoke.mjs` —— 冒烟（状态层 / 组件渲染 / i18n / CSS token 守卫）
+ *   4. `node scripts/check-commands.mjs` —— 契约守卫（文档 ↔ Rust ↔ 前端服务层）
+ *   5. `node scripts/check-reachability.mjs` —— 界面可达性守卫（契约能力能不能从界面走到）
+ *   6. `cargo test -p gently-core`  —— 核心单测
  *
  * 用法：`pnpm verify`。
  *
@@ -37,6 +38,7 @@ if (!online && !process.env.CARGO_HOME) {
 }
 
 const steps = [
+    {name: '文档索引守卫', command: 'pnpm', args: ['run', 'docs:check']},
     {name: '前端类型检查', command: 'pnpm', args: ['run', 'typecheck']},
     {name: '冒烟测试', command: 'pnpm', args: ['run', 'smoke']},
     {name: '契约守卫', command: 'pnpm', args: ['run', 'check:contract']},
@@ -69,5 +71,5 @@ if (failed.length > 0) {
     process.stderr.write(`\n验证失败：${failed.join('、')}\n`);
     process.exit(1);
 }
-process.stdout.write('\n全部验证通过 ✓（类型 / 冒烟 / 契约 / 可达性 / 核心单测 / 宠物独立性 / 宠物核心单测 / 宿主单测）\n');
+process.stdout.write('\n全部验证通过 ✓（文档 / 类型 / 冒烟 / 契约 / 可达性 / 核心单测 / 宠物独立性 / 宠物核心单测 / 宿主单测）\n');
 

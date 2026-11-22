@@ -1,9 +1,9 @@
 ---
 status: proposed
+kind: decision
 last_verified: 2026-10-18
 owner: gently
 scope: 1.x 功能收口与 2.x 桌面宠物接口预留
-token_budget: 900
 tldr: 0.x 是开发线，**版本号不提前提号**（已拍板：等功能项全部验收后再发 1.0.0）；1.x 只做完善与兼容修复，2.0 才引入桌面宠物。宠物是**纯本地、只读**的 UI 扩展：`src/pet/` 定义 `PetDefinition`（mount/dispose）与 `PetContext`（播放快照 + 订阅），`PetHost` 挂在外壳里、无宠物时渲染 null；不联网、不上报、不读写用户文件，不提供宠物商店或服务器。**主题控制面板已明确不做**（用户拍板，见 §1.1）。
 ---
 

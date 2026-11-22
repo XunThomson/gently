@@ -1,9 +1,9 @@
 ---
 status: active
+kind: manual
 last_verified: 2026-11-01
 owner: gently
 scope: 宠物（Beta 1.x）的使用说明、调试面板与已知边界
-token_budget: 900
 tldr: 宠物是**独立置顶小窗**（不在音乐界面里，主窗口最小化它也在），走独立引擎 `pet-core` 与独立库 `pet.db`。开启：设置 → 宠物（Beta）。左键摸摸、本体拖动、悬停看状态、右键打开操作菜单；支持小/标准/大三档。能导入我们自己的包或社区 Codex Pet 包（v1/v2）。Windows-only：看鼠标与自动穿透。
 ---
 

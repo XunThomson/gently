@@ -1,9 +1,9 @@
 ---
 status: active
+kind: plan
 last_verified: 2026-11-15
 owner: gently
 scope: 安卓端**执行计划**：P0 的逐步命令、期望输出、失败分支与验收证据；P1–P4 的拆分、验收口径与落地记录
-token_budget: 1900
 tldr: 安卓**同一仓库 + `src-tauri/gen/android` + 真机 USB**，P0（工具链）当天跑通，此后 P1 外壳、P2-1 前台服务、P2-3 续播、P3-1 SAF 导入陆续落地。每一步都留了一条「怎么验」的口径（熄屏 4 分钟 +253 秒、冷启动续播、SAF 选文件入库），**下一步是 P2-2（MediaSession + 通知栏传输控制）与 P4**。日常构建用 `pnpm build:android`（一键 debug APK + SHA256，`-Check` 只检查环境；见 P0-6a）。P0 期间查出三件必须记住的事：① `rquickjs-sys 0.7` 缺 android 绑定（vendored patch 解决）；② 多窗口配置下移动端加载的是 `?window=pet` 那一份 → 白屏，需 `tauri.android.conf.json` 只留 main 窗；③ `--apk` 默认四 ABI，armv7 仍缺绑定，只出 arm64 要加 `-t aarch64`。
 ---
 
@@ -487,5 +487,5 @@ Android 11+ 或车机/蓝牙（§7.3 R117）；P3 只剩**音乐目录导出**�
 - 现状与缺口（本文件的依据）：[`ANDROID-INFRA-ASSESSMENT.md`](ANDROID-INFRA-ASSESSMENT.md)
 - 可沿用的概念与「桌面专属不能搬」清单：[`DESIGN-REUSE.md`](DESIGN-REUSE.md)
 - 契约（命令/事件/错误码，跨平台唯一权威）：[`contracts/local-core-api.md`](contracts/local-core-api.md)
-- 非显然的坑（移动端新坑请按同格式补一节）：[`GOTCHAS.md`](GOTCHAS.md)
+- 非显然的坑（移动端新坑请按同格式补一节）：[`gotchas/README.md`](gotchas/README.md)（安卓条目在 [`gotchas/android.md`](gotchas/android.md)）
 - 本轮状态与历史：[`STATE.md`](STATE.md)

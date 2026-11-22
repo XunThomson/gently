@@ -1,9 +1,9 @@
 ---
 status: accepted
+kind: decision
 last_verified: 2026-10-07
 owner: gently
 scope: 产品形态：不提供服务器
-token_budget: 900
 tldr: 产品是纯桌面软件——不提供账号、市场后端与遥测；社区资源（插件/皮肤）由用户自行 git clone、下载或分享文件后通用导入。因此取消 HTTP 服务形态，改为 Rust 本机核心 + Tauri IPC（命令/事件）。ADR-0001 整体被取代；ADR-0002 的语言选择保留，但传输层由 HTTP 改为命令/事件。
 ---
 
