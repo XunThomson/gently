@@ -54,6 +54,9 @@ function railIcon(kind: VinylRailKey) {
 
 type DrawerKind = Exclude<VinylRailKey, 'exit'>;
 
+/** 一页最多几条（3D 面板放不下时用「更多 / 返回」分页） */
+const PAGE_SIZE = 8;
+
 export default function ImmersionView() {
     const {t} = useTranslation();
     const navigate = useNavigate();
@@ -75,6 +78,7 @@ export default function ImmersionView() {
     const [drawer, setDrawer] = useState<DrawerKind | null>(null);
     const [stageState, setStageState] = useState<'pending' | 'ready' | 'unavailable'>('pending');
     const [query, setQuery] = useState('');
+    const [pageIndex, setPageIndex] = useState(0);
     const [results, setResults] = useState<Track[]>([]);
     const searchRef = useRef<HTMLInputElement | null>(null);
     const abortRef = useRef<AbortController | null>(null);
@@ -83,6 +87,11 @@ export default function ImmersionView() {
     useEffect(() => {
         ensureLyrics();
     }, [ensureLyrics]);
+
+    /* 换面板 / 换搜索词时回到第一页 */
+    useEffect(() => {
+        setPageIndex(0);
+    }, [drawer, query]);
 
     /* 面板数据按需加载（store 里可能还没加载过） */
     useEffect(() => {
@@ -163,25 +172,29 @@ export default function ImmersionView() {
             active: track.id === currentId,
         });
         const title = t(`page.immersion.${drawer}`);
-        if (drawer === 'playlists') {
-            return {
-                title,
-                items: collection.playlists.map((playlist) => ({
-                    key: `playlist:${playlist.id}`,
-                    title: playlist.name,
-                    subtitle: t('page.immersion.trackCount', {count: playlist.tracks.length}),
-                })),
-                empty: t('page.immersion.emptyPlaylists'),
-            };
-        }
-        const tracks = tracksFor();
+        const allItems =
+            drawer === 'playlists'
+                ? collection.playlists.map((playlist) => ({
+                      key: `playlist:${playlist.id}`,
+                      title: playlist.name,
+                      subtitle: t('page.immersion.trackCount', {count: playlist.tracks.length}),
+                  }))
+                : tracksFor().map(toItem);
+        /* 放不下就分页（多级 card）：第一级是列表页，页脚「更多 ▸ / ◂ 返回」 */
         return {
             title,
-            items: tracks.map(toItem),
-            empty: drawer === 'search' ? t('page.immersion.emptySearch') : t('page.immersion.emptyList'),
+            items: allItems.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE),
+            empty:
+                drawer === 'playlists'
+                    ? t('page.immersion.emptyPlaylists')
+                    : drawer === 'search'
+                      ? t('page.immersion.emptySearch')
+                      : t('page.immersion.emptyList'),
             hint: drawer === 'search' ? (query ? `「${query}」` : t('page.immersion.searchPlaceholder')) : undefined,
+            more: (pageIndex + 1) * PAGE_SIZE < allItems.length,
+            back: pageIndex > 0,
         };
-    }, [drawer, collection.favorites, collection.playlists, library.recent, library.local, results, currentId, query, t]);
+    }, [drawer, pageIndex, collection.favorites, collection.playlists, library.recent, library.local, results, currentId, query, t]);
 
     const overlay: VinylOverlayData = useMemo(
         () => ({
@@ -200,10 +213,18 @@ export default function ImmersionView() {
         [lyrics, elapsed, lyricsOffset, panel, drawer, t],
     );
 
-    /** 3D 覆盖层命中：功能栏 / 面板行 */
+    /** 3D 覆盖层命中：功能栏 / 面板行 / 分页 */
     const onOverlayAction = (action: {kind: 'panel' | 'rail'; key: string}) => {
         if (action.kind === 'rail') {
             onRailKey(action.key as VinylRailKey);
+            return;
+        }
+        if (action.key === '__more__') {
+            setPageIndex((prev) => prev + 1);
+            return;
+        }
+        if (action.key === '__back__') {
+            setPageIndex((prev) => Math.max(0, prev - 1));
             return;
         }
         if (action.key.startsWith('playlist:')) {

@@ -29,6 +29,9 @@ export interface VinylOverlayData {
         items: VinylOverlayItem[];
         empty?: string;
         hint?: string;
+        /** 条目放不下：分页（多级 card 的第一级入口） */
+        more?: boolean;
+        back?: boolean;
     } | null;
     rail: {key: VinylRailKey; label: string; active: boolean}[];
 }
@@ -251,18 +254,60 @@ export function createOverlay(): VinylOverlay {
         if (!data?.panel) return;
         const pad = 44;
         drawGlass(ctx, 12, 12, PANEL.width - 24, PANEL.height - 24, 40);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = COLORS.muted;
-        ctx.font = `600 34px ${FONT}`;
-        ctx.fillText(data.panel.title.toUpperCase(), PANEL.width / 2, 92);
 
-        const top = 170;
-        const bottom = PANEL.height - 60;
+        /* 科技感：细网格 + 四角品牌括号 + 左侧标题 + 品牌短横线 */
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+        ctx.lineWidth = 1;
+        for (let x = 64; x < PANEL.width; x += 64) {
+            ctx.beginPath();
+            ctx.moveTo(x, 30);
+            ctx.lineTo(x, PANEL.height - 30);
+            ctx.stroke();
+        }
+        for (let y = 64; y < PANEL.height; y += 64) {
+            ctx.beginPath();
+            ctx.moveTo(30, y);
+            ctx.lineTo(PANEL.width - 30, y);
+            ctx.stroke();
+        }
+        ctx.strokeStyle = COLORS.brand;
+        ctx.lineWidth = 4;
+        const bracket = 34;
+        const margin = 34;
+        const corners: [number, number, number, number][] = [
+            [margin, margin, 1, 1],
+            [PANEL.width - margin, margin, -1, 1],
+            [margin, PANEL.height - margin, 1, -1],
+            [PANEL.width - margin, PANEL.height - margin, -1, -1],
+        ];
+        for (const [x, y, dx, dy] of corners) {
+            ctx.beginPath();
+            ctx.moveTo(x, y + dy * bracket);
+            ctx.lineTo(x, y);
+            ctx.lineTo(x + dx * bracket, y);
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = COLORS.faint;
+        ctx.font = `600 22px ${FONT}`;
+        ctx.fillText('IMMERSION / PANEL', pad + 16, 76);
+        ctx.fillStyle = COLORS.text;
+        ctx.font = `600 40px ${FONT}`;
+        ctx.fillText(fitText(ctx, data.panel.title, PANEL.width - pad * 2 - 40), pad + 16, 126);
+        ctx.fillStyle = COLORS.brand;
+        ctx.fillRect(pad + 16, 158, 120, 3);
+
+        const top = 200;
+        const bottom = PANEL.height - 120;
         const items = data.panel.items;
-        const rowHeight = 96;
+        const rowHeight = 88;
         const maxRows = Math.floor((bottom - top) / rowHeight);
         panelRows = [];
+        ctx.textAlign = 'center';
         if (items.length === 0) {
             ctx.fillStyle = COLORS.faint;
             ctx.font = `400 34px ${FONT}`;
@@ -271,29 +316,51 @@ export function createOverlay(): VinylOverlay {
                 ctx.font = `400 26px ${FONT}`;
                 ctx.fillText(data.panel.hint, PANEL.width / 2, top + 130);
             }
-            return;
+        } else {
+            items.slice(0, maxRows).forEach((item, index) => {
+                const rowTop = top + index * rowHeight;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(pad + 18, rowTop + rowHeight);
+                ctx.lineTo(PANEL.width - pad - 18, rowTop + rowHeight);
+                ctx.stroke();
+                if (item.active) {
+                    ctx.fillStyle = COLORS.brand;
+                    ctx.fillRect(pad + 10, rowTop + 20, 4, rowHeight - 40);
+                }
+                ctx.fillStyle = item.active ? COLORS.brand : COLORS.text;
+                ctx.font = `500 38px ${FONT}`;
+                ctx.fillText(fitText(ctx, item.title, PANEL.width - pad * 2 - 60), PANEL.width / 2, rowTop + 36);
+                if (item.subtitle) {
+                    ctx.fillStyle = item.active ? 'rgba(124, 98, 255, 0.78)' : COLORS.muted;
+                    ctx.font = `400 24px ${FONT}`;
+                    ctx.fillText(fitText(ctx, item.subtitle, PANEL.width - pad * 2 - 60), PANEL.width / 2, rowTop + 68);
+                }
+                panelRows.push({top: rowTop, bottom: rowTop + rowHeight, key: item.key});
+            });
         }
-        items.slice(0, maxRows).forEach((item, index) => {
-            const rowTop = top + index * rowHeight;
-            if (item.active) {
-                roundRect(ctx, pad, rowTop + 6, PANEL.width - pad * 2, rowHeight - 12, 18);
-                ctx.fillStyle = 'rgba(124, 98, 255, 0.16)';
-                ctx.fill();
-            }
-            ctx.fillStyle = item.active ? COLORS.brand : COLORS.text;
-            ctx.font = `500 38px ${FONT}`;
-            ctx.fillText(fitText(ctx, item.title, PANEL.width - pad * 2 - 40), PANEL.width / 2, rowTop + 40);
-            if (item.subtitle) {
-                ctx.fillStyle = COLORS.muted;
-                ctx.font = `400 24px ${FONT}`;
-                ctx.fillText(fitText(ctx, item.subtitle, PANEL.width - pad * 2 - 40), PANEL.width / 2, rowTop + 74);
-            }
-            panelRows.push({top: rowTop, bottom: rowTop + rowHeight, key: item.key});
-        });
-        if (items.length > maxRows) {
+
+        /* 多级 card：上一页 / 下一页 */
+        const footerY = PANEL.height - 62;
+        ctx.font = `500 30px ${FONT}`;
+        if (data.panel.back) {
+            ctx.fillStyle = COLORS.muted;
+            ctx.textAlign = 'left';
+            ctx.fillText('◂ 返回', pad + 30, footerY);
+            panelRows.push({top: footerY - 30, bottom: footerY + 30, key: '__back__'});
+        }
+        if (data.panel.more) {
+            ctx.fillStyle = COLORS.brand;
+            ctx.textAlign = 'right';
+            ctx.fillText('更多 ▸', PANEL.width - pad - 30, footerY);
+            panelRows.push({top: footerY - 30, bottom: footerY + 30, key: '__more__'});
+        }
+        if (data.panel.hint) {
             ctx.fillStyle = COLORS.faint;
-            ctx.font = `400 26px ${FONT}`;
-            ctx.fillText('…', PANEL.width / 2, bottom - 20);
+            ctx.textAlign = 'center';
+            ctx.font = `400 24px ${FONT}`;
+            ctx.fillText(fitText(ctx, data.panel.hint, PANEL.width - pad * 2), PANEL.width / 2, PANEL.height - 26);
         }
     };
 

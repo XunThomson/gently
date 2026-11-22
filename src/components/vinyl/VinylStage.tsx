@@ -739,7 +739,7 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
     });
     const label = new THREE.Mesh(new THREE.CircleGeometry(0.5, 64), labelMaterial);
     label.rotation.x = -Math.PI / 2;
-    label.position.y = 0.021;
+    label.position.y = 0.026;
     record.add(label);
 
     /* 标签上的偏心贴纸：黑胶的同心纹旋转几乎看不出来，这颗亮点是「在转」的视觉锚 */
@@ -753,7 +753,7 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
         }),
     );
     sticker.rotation.x = -Math.PI / 2;
-    sticker.position.set(0.33, 0.026, 0.12);
+    sticker.position.set(0.33, 0.031, 0.12);
     record.add(sticker);
 
     /* 外圈再放一颗更亮的标记：盘面与标签都偏暗时，边缘的移动更容易被眼睛捕捉 */
@@ -948,6 +948,14 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
         knobs.push(knob);
         group.add(knob);
         knobIndex += 1;
+    }
+
+    /* 顶板四角的固定螺丝：小东西，但能把「一整块塑料」拆成有装配关系的机器 */
+    for (const [x, z] of [[-1.93, -1.46], [1.93, -1.46], [-1.93, 1.46], [1.93, 1.46]] as const) {
+        const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.018, 6), darkSilver);
+        screw.position.set(x, baseTop + 0.006, z);
+        screw.receiveShadow = true;
+        group.add(screw);
     }
 
     return {
