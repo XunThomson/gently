@@ -24,7 +24,7 @@ tldr: 当前 R146：路径选择改为「应用内目录浏览器优先 + 手输
 - 文档：入口是 [`docs/README.md`](README.md)（事实优先级 + 按任务路由）；gotchas 已拆 7 个领域分册 + 生成索引（`pnpm docs:index`）；`pnpm docs:check` 已进 `pnpm verify`。
 - 验证口径：`pnpm verify` 本轮**全绿**（文档 / 类型 / 冒烟 **643** / 契约 79 条 / 可达性 / 核心单测 / 宿主单测 / 宠物独立性）。
 - 未完成：后台唤醒重载仍未定位（Tauri #8304，只用 Web Lock + 路由/播放快照 + 隐藏启动屏降低影响，见 G90）。
-- 未完成：lx（洛雪）兼容仍是 0（MusicFree 兼容已成型但有垫片缺口，见 `R146` 调研）；带 JS / 多文件网页壁纸仍是 P2（仅桌面）；宠物 M4 暂缓（ADR 0010）。
+- 未完成：**LX（洛雪）源**官方 API 没有 search（只有 `musicUrl`/`lyric`/`pic`），当前在导入时**明确拒绝并说明原因**（G94），解析接入需要「外部提供平台曲目 id」的产品路径；MusicFree 侧本轮补齐 `qs` / `big-integer` 垫片（AES/SHA1/Hmac 需联网加 crate，未做）。带 JS / 多文件网页壁纸仍是 P2（仅桌面）；宠物 M4 暂缓（ADR 0010）。
 
 ## 2. 最近三轮
 
@@ -53,8 +53,8 @@ tldr: 当前 R146：路径选择改为「应用内目录浏览器优先 + 手输
 
 ## 5. 下一步
 
-1. **lx（洛雪）兼容 P0**：`lx` 事件式沙箱（`on/send/request/env/utils.crypto`）、`inited` 多源声明 → 拆清单、`musicUrl/lyric/pic` → 能力映射、音质映射；同时补 MusicFree 垫片缺口（cheerio / qs / big-integer / AES / SHA1 / Hmac）。验收：自造样本 preview → import → search → getMediaSource → getLyric，`check:contract` + smoke + cargo test。
+1. **LX 解析接入（可选）**：等「外部提供平台曲目 id」的产品路径（导入带平台 id 的歌单 / 分享码）明确后再做；在那之前保持「识别 + 拒绝 + 说明」，不宣称支持。MusicFree 侧可继续补 AES / SHA1 / Hmac（需要联网加 Rust crate）。
 2. 系统原生目录对话框（`tauri-plugin-dialog`）作为增强：联网拉依赖后接到 `PathField`/`DirectoryPicker` 的同一入口，失败仍退回应用内浏览器。
 3. 沉浸页真机/打包版视觉复核（浅色主题、窄窗口、无封面、长歌词、抽屉五类内容）与播放中切歌的封面替换实测。
 4. 安卓余项：[`ANDROID-PLAN.md`](ANDROID-PLAN.md) §8 的 `ACTION_SEEK_TO` / `POST_NOTIFICATIONS` / 音乐目录导出。
-5. 工程债：gotchas 已 93 条（入口 [`gotchas/README.md`](gotchas/README.md)）；截图证据改 seeded 基线；注入式输入验证不了的交互补人工验收清单。
+5. 工程债：gotchas 已 94 条（入口 [`gotchas/README.md`](gotchas/README.md)）；截图证据改 seeded 基线；注入式输入验证不了的交互补人工验收清单。

@@ -5,10 +5,12 @@
 // （说明缺哪个模块、清单里有什么、该怎么移植），而不是让插件在深处因为 undefined 莫名其妙地失败。
 //
 // 当前清单（全部是子集，语义以本文件为唯一口径）：
-//   he        —— HTML 实体解码/编码（最常用）
-//   axios     —— 请求转成宿主 fetch（白名单 / 兼容模式域名策略仍然生效）
-//   dayjs     —— 日期解析、格式化、加减、startOf/endOf、diff
-//   crypto-js —— MD5 / SHA256 + Hex/Base64/Utf8/Latin1 编码 + WordArray 基础（B 站 WBI 够用）
+//   he          —— HTML 实体解码/编码（最常用）
+//   axios       —— 请求转成宿主 fetch（白名单 / 兼容模式域名策略仍然生效）
+//   dayjs       —— 日期解析、格式化、加减、startOf/endOf、diff
+//   crypto-js   —— MD5 / SHA256 + Hex/Base64/Utf8/Latin1 编码 + WordArray 基础（B 站 WBI 够用）
+//   qs          —— querystring 的 stringify / parse（默认 indices 数组格式）
+//   big-integer —— 大整数：modPow / toString(radix) / 四则（基于引擎原生 BigInt）
 //
 // 这个文件在 bootstrap.js **之后**执行：它用到 bootstrap 装好的 fetch / console。
 (function () {
@@ -725,12 +727,147 @@
         },
     };
 
+    // ================================================================ qs 子集
+    // 只做查询串（不处理 qs 的 depth / allowDots 等高级选项）：社区插件主要用它把
+    // 参数对象拼成 `a=1&b=2`，以及解析少量响应。默认数组格式与 qs 一致（indices）。
+    const qs = (function () {
+        function encode(value) {
+            return encodeURIComponent(String(value))
+                .replace(/[!'()*]/g, (char) => '%' + char.charCodeAt(0).toString(16).toUpperCase());
+        }
+
+        function stringify(obj, options) {
+            if (!obj || typeof obj !== 'object') return '';
+            const format = (options && options.arrayFormat) || 'indices';
+            const parts = [];
+            const add = (key, value) => {
+                if (value === undefined) return;
+                if (value === null) value = '';
+                if (Array.isArray(value)) {
+                    if (format === 'repeat') {
+                        value.forEach((item) => add(key, item));
+                        return;
+                    }
+                    value.forEach((item, index) => {
+                        add(format === 'brackets' ? key + '[]' : key + '[' + index + ']', item);
+                    });
+                    return;
+                }
+                if (typeof value === 'object') {
+                    Object.keys(value).forEach((child) => add(key + '[' + child + ']', value[child]));
+                    return;
+                }
+                parts.push(encode(key) + '=' + encode(value));
+            };
+            Object.keys(obj).forEach((key) => add(key, obj[key]));
+            return parts.join('&');
+        }
+
+        function decode(text) {
+            return decodeURIComponent(String(text).replace(/\+/g, ' '));
+        }
+
+        function parse(text) {
+            const out = {};
+            const query = String(text === undefined ? '' : text).replace(/^\?/, '');
+            if (!query) return out;
+            query.split('&').forEach((pair) => {
+                if (!pair) return;
+                const index = pair.indexOf('=');
+                const rawKey = index >= 0 ? pair.slice(0, index) : pair;
+                const rawValue = index >= 0 ? pair.slice(index + 1) : '';
+                const key = decode(rawKey);
+                const value = decode(rawValue);
+                const arrayMatch = /^(.*)\[(\d*)\]$/.exec(key);
+                if (arrayMatch) {
+                    const name = arrayMatch[1];
+                    const list = out[name] instanceof Array ? out[name] : (out[name] = []);
+                    if (arrayMatch[2] === '') list.push(value);
+                    else list[Number(arrayMatch[2])] = value;
+                    return;
+                }
+                out[key] = value;
+            });
+            return out;
+        }
+
+        return {stringify: stringify, parse: parse, encode: encode, decode: decode};
+    })();
+
+    // ================================================================ big-integer 子集
+    // 基于引擎原生 BigInt 的薄包装：只覆盖插件里实际出现的写法
+    // （`bigInt(hex, 16).modPow(exp, mod).toString(16)`、四则、比较、位运算）。
+    // 不提供 big-integer 的 `toArray` / `toJSON` 等冷门 API——不伪装完整实现。
+    const bigInteger = (function () {
+        const toBigInt = (value, radix) => {
+            if (typeof value === 'bigint') return value;
+            if (typeof value === 'number') return BigInt(Math.trunc(value));
+            const text = String(value).trim();
+            const base = radix === undefined || radix === null ? 10 : Number(radix);
+            if (base === 10) return BigInt(text);
+            if (base === 16) return BigInt('0x' + text.replace(/^0x/i, ''));
+            if (base === 2) return BigInt('0b' + text.replace(/^0b/i, ''));
+            if (base === 8) return BigInt('0o' + text.replace(/^0o/i, ''));
+            throw new Error('big-integer 子集只支持 2 / 8 / 10 / 16 进制');
+        };
+
+        const modPow = (base, exponent, modulus) => {
+            let result = BigInt(1) % modulus;
+            let factor = base % modulus;
+            let power = exponent;
+            while (power > BigInt(0)) {
+                if (power & BigInt(1)) result = (result * factor) % modulus;
+                factor = (factor * factor) % modulus;
+                power >>= BigInt(1);
+            }
+            return result;
+        };
+
+        function wrap(big) {
+            return {
+                valueOf: () => big,
+                toString: (radix) => big.toString(radix === undefined ? 10 : Number(radix)),
+                toRadixString: (radix) => big.toString(Number(radix)),
+                toJSNumber: () => Number(big),
+                add: (other) => wrap(big + toBigInt(other)),
+                plus: (other) => wrap(big + toBigInt(other)),
+                subtract: (other) => wrap(big - toBigInt(other)),
+                minus: (other) => wrap(big - toBigInt(other)),
+                multiply: (other) => wrap(big * toBigInt(other)),
+                times: (other) => wrap(big * toBigInt(other)),
+                divide: (other) => wrap(big / toBigInt(other)),
+                mod: (other) => wrap(big % toBigInt(other)),
+                pow: (exponent) => wrap(big ** toBigInt(exponent)),
+                modPow: (exponent, modulus) =>
+                    wrap(modPow(big, toBigInt(exponent), toBigInt(modulus))),
+                compare: (other) => {
+                    const target = toBigInt(other);
+                    return big === target ? 0 : big > target ? 1 : -1;
+                },
+                equals: (other) => big === toBigInt(other),
+                isZero: () => big === BigInt(0),
+                isNegative: () => big < BigInt(0),
+                and: (other) => wrap(big & toBigInt(other)),
+                or: (other) => wrap(big | toBigInt(other)),
+                shiftLeft: (bits) => wrap(big << toBigInt(bits)),
+                shiftRight: (bits) => wrap(big >> toBigInt(bits)),
+            };
+        }
+
+        const bigInt = (value, radix) => wrap(toBigInt(value, radix));
+        bigInt.zero = wrap(BigInt(0));
+        bigInt.one = wrap(BigInt(1));
+        return bigInt;
+    })();
+
     // ================================================================ require
     const modules = {
         'he': () => he,
         'axios': () => axios,
         'dayjs': () => dayjs,
         'crypto-js': () => cryptoJs,
+        'qs': () => qs,
+        'big-integer': () => bigInteger,
     };
     const moduleNames = Object.keys(modules);
     const cache = {};

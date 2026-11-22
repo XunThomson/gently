@@ -93,9 +93,61 @@ module.exports = {
     assert_eq!(result.metadata.get("day").map(String::as_str), Some("2024-03-05"));
 }
 
+/// `qs` 与 `big-integer` 是 R146 补进固定清单的两个纯 JS 垫片：
+/// 网易云一类插件用它们拼查询串、做 RSA 的 `modPow`，缺了会在 require 处直接失败。
 #[test]
-fn default_export_interop_matches_musicfree() {
-    // 转译后的插件普遍写 `require('axios').default.get(...)`（TS 的 esModuleInterop 产物）。
+fn builtin_qs_and_big_integer_work_inside_the_sandbox() {
+    let source = r#"
+const qs = require("qs");
+const bigInt = require("big-integer");
+module.exports = {
+    platform: "shims2", version: "1.0.0", name: "qs+bigint",
+    query: qs.stringify({a: 1, b: "x y", tags: ["p", "q"]}),
+    parsed: JSON.stringify(qs.parse("a=1&b=x%20y&tags%5B0%5D=p")),
+    pow: bigInt("ff", 16).modPow(bigInt(3), bigInt("fffffff", 16)).toString(16),
+    sum: bigInt(255).add(1).toString(16),
+    compare: String(bigInt("ffffffff", 16).compare(bigInt(1))),
+    async search() { return []; },
+    async getMediaSource() { return null; },
+};
+"#;
+    let result = probe_source(source).expect("qs / big-integer 应能在探测期使用");
+    assert_eq!(
+        result.metadata.get("query").map(String::as_str),
+        Some("a=1&b=x%20y&tags%5B0%5D=p&tags%5B1%5D=q")
+    );
+    assert_eq!(
+        result.metadata.get("parsed").map(String::as_str),
+        Some(r#"{"a":"1","b":"x y","tags":["p"]}"#)
+    );
+    assert_eq!(result.metadata.get("pow").map(String::as_str), Some("fd02ff"));
+    assert_eq!(result.metadata.get("sum").map(String::as_str), Some("100"));
+    assert_eq!(result.metadata.get("compare").map(String::as_str), Some("1"));
+}
+
+/// LX（洛雪）自定义源：官方 API 只有 musicUrl / lyric / pic，没有 search。
+///
+/// 直接把它送进沙箱只会得到 `lx is not defined`——这里必须先识别、并给出可执行的说明
+/// （否则用户会以为是插件坏了）。
+#[test]
+fn lx_sources_are_rejected_with_an_actionable_reason() {
+    let source = r#"
+const { EVENT_NAMES, on, send } = globalThis.lx;
+on(EVENT_NAMES.request, () => Promise.resolve('https://example.com/a.mp3'));
+send(EVENT_NAMES.inited, {
+    sources: {local: {name: '示例', type: 'music', actions: ['musicUrl'], qualitys: []}},
+});
+"#;
+    let error = gently_core::plugin::parse_source_compat(source, true)
+        .expect_err("LX 源应被明确拒绝，而不是在沙箱里报 lx is not defined");
+    assert_eq!(error.code, ErrorCode::InvalidArgument);
+    assert!(error.message.contains("LX"), "{}", error.message);
+    assert!(error.message.contains("没有搜索"), "{}", error.message);
+    assert!(error.message.contains("MusicFree"), "{}", error.message);
+}
+
+#[test]
+fn default_export_interop_matches_musicfree() {    // 转译后的插件普遍写 `require('axios').default.get(...)`（TS 的 esModuleInterop 产物）。
     // MusicFree 把包自身挂在 `.default` 上，这里必须一致——否则报错会是
     // 「cannot read property 'get' of undefined」，与真实原因（少个 self-reference）看不出关系。
     let source = r#"
@@ -177,7 +229,7 @@ module.exports = {platform: "needs-lodash", version: "1.0.0", name: "需要 loda
     assert_eq!(error.code, ErrorCode::PluginRuntimeError, "{error:?}");
     assert!(error.message.contains("lodash"), "错误里要点出缺哪个模块：{}", error.message);
     assert!(
-        error.message.contains("he, axios, dayjs, crypto-js"),
+        error.message.contains("he, axios, dayjs, crypto-js, qs, big-integer"),
         "错误里要列出可用清单：{}",
         error.message
     );

@@ -518,7 +518,16 @@ async function pollLoginQr(key) {}                 // 可选 → 登录状态 {s
   | `he` | `decode` / `encode` | HTML 实体 |
   | `axios` | `params` / `headers` / `data` / `validateStatus` / 请求与响应拦截器 | 全部转宿主 `fetch`，返回 `{data, status, statusText, headers, config}` |
   | `dayjs` | 解析 / `format` / `add`·`subtract` / `startOf`·`endOf` / `diff` / 比较 | 默认英文本地化；`extend` 与 `dayjs/plugin/*` 显式报错 |
-  | `crypto-js` | `MD5` / `SHA256` + `WordArray` + `Hex`·`Base64`·`Utf8`·`Latin1` | 摘要由宿主（sha2 / md-5）计算；AES / SHA1 / Hmac* 等显式报错 |
+  | `crypto-js` | `MD5` / `SHA256` + `WordArray` + `Hex`·`Base64`·`Utf8`·`Latin1` | 摘要由宿主（sha2 / md-5）计算；AES / SHA1 / Hmac* 等显式报错（离线未引入对应 crate） |
+  | `qs` | `stringify` / `parse` / `encode` / `decode` | 默认 `indices` 数组格式（与 qs 默认一致）；深度 / `allowDots` 等高级选项不提供 |
+  | `big-integer` | `modPow` / `toString(radix)` / 四则 / 比较 / 位运算 | 基于引擎原生 BigInt 的薄包装；`toArray` 等冷门 API 不提供 |
+
+> **LX（洛雪）自定义源不属于可搜索音源**：LX 官方 API 只有 `musicUrl` / `lyric` / `pic`，
+> **没有 search**（[官方文档](https://lxmusic.toside.cn/desktop/custom-source)）。没有搜索就拿不到曲目 id，
+> 源无法独立产生条目；同类实现（SPlayer-Next）也只接了「解析」。因此当前实现是：
+> 导入时**先识别 LX 并明确拒绝**（错误信息说明原因与替代方案），而不是送进沙箱后报
+> `lx is not defined`。解析接入（需要外部提供平台曲目 id）在路线图上，接入前不宣称支持。
+
 
 - **沙箱全局**（兼容插件依赖的另外几样，形状照抄 MusicFree）：
 

@@ -186,7 +186,7 @@ M1/M2 相对早期估算的增长来自订阅分发（索引 + 一键安装 + �
 > 另设**默认关闭**的兼容模式支持 MusicFree / LX 生态的 CommonJS 插件。兼容模式允许访问任意公网
 > HTTPS 域名（**本机/内网在任何模式下都拒绝**），实际域名记入观测台账以便固化为白名单。
 > 已完成：CommonJS 环境、`module.exports` 探测、`@compat` 与域名策略、缺依赖的可执行报错、
-> **`require` 垫片**（固定清单 `he` / `axios` / `dayjs` / `crypto-js`；axios 转宿主 `fetch`、
+> **`require` 垫片**（固定清单 `he` / `axios` / `dayjs` / `crypto-js` / `qs` / `big-integer`；axios 转宿主 `fetch`、
 > crypto-js 的 MD5/SHA256 由宿主 sha2/md-5 计算，垫片不新增能力）、
 > **返回形状适配**（`[...]` / `{items}` / `{isEnd, data}` / `{isEnd, musicList}`，含 MusicFree 的 `duration` 数字秒）、
 > **流程接线**（`plugin.preview` / `plugin.import` 的 `compat` 开关；无头部元数据时用 `probe` 合成清单，

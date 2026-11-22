@@ -20,7 +20,7 @@
 //! - `storage`：插件私有 kv（`plugins/.kv/<id>.json`，卸载时清理）；
 //! - `credentials.get`：只读、只对该插件、需要 `credentials` 权限；
 //! - `module` / `exports` / `require`：CommonJS 最小环境 + **固定、可审计的模块清单**
-//!   （`he` / `axios` / `dayjs` / `crypto-js` 子集，见 `sandbox/compat.js`）；
+//!   （`he` / `axios` / `dayjs` / `crypto-js` / `qs` / `big-integer` 子集，见 `sandbox/compat.js`）；
 //!   `fetch` 之外的一切仍受同一套权限与白名单约束，垫片只是「形状翻译」，不新增能力；
 //! - bootstrap 结束后**删除所有 `__host*` 原始入口**，插件无法绕过封装。
 //!

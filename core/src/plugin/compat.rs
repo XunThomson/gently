@@ -39,6 +39,33 @@ use super::transport::{HttpRequest, HttpResponse, HttpTransport};
 const COMPAT_HINT: &str =
     "（若这是 MusicFree / LX 生态的 CommonJS 插件，请在导入时显式开启兼容模式）";
 
+/**
+ * LX（洛雪）自定义源的识别。
+ *
+ * 为什么在探测**之前**就拦下：LX 脚本第一行就是 `const {EVENT_NAMES, request, on, send} = globalThis.lx`，
+ * 而我们的沙箱没有 `lx` 全局对象，探测只会得到 `lx is not defined`——用户完全看不出是格式问题。
+ *
+ * 为什么现在还不能「兼容」：LX 官方自定义源 API **只有 `musicUrl` / `lyric` / `pic`，
+ * 没有 search**（见 https://lxmusic.toside.cn/desktop/custom-source）。没有搜索就拿不到曲目 id，
+ * 源也就无法独立产生可播放条目；同类实现（SPlayer-Next）也明确只接了「解析」。
+ * 因此这里先如实拒绝并指路，等解析接入（需要外部提供平台曲目 id）后再放行。
+ */
+fn lx_source_hint(source: &str) -> Option<&'static str> {
+    let looks_like_lx = source.contains("globalThis.lx")
+        || source.contains("EVENT_NAMES.inited")
+        || source.contains("lx.on(")
+        || source.contains("lx.send(");
+    if !looks_like_lx {
+        return None;
+    }
+    Some(
+        "这是一个 LX（洛雪）自定义源：LX 官方 API 只提供 musicUrl / lyric / pic，**没有搜索能力**，\
+         因此它不能像 MusicFree 插件那样作为可搜索音源使用（直接加载也只会报 lx is not defined）。\
+         LX 的解析接入在路线图中；需要「搜索 + 播放」请使用 MusicFree 格式的插件，\
+         并确认你对该内容有访问权限。",
+    )
+}
+
 /// 解析单文件插件源码；`compat` 表示用户显式开启了兼容模式。
 ///
 /// - 头部完整：走静态路径；`compat` 为真时把兼容模式写进清单（作者可能没写 `@compat`）；
@@ -60,6 +87,17 @@ pub fn parse_source_compat(source: &str, compat: bool) -> Fallible<ParsedPlugin>
             message: format!("{}{COMPAT_HINT}", err.message),
             ..err
         });
+    }
+
+    /* 兼容模式也救不了 LX：官方 API 没有 search（理由见 `lx_source_hint`）。 */
+    if let Some(hint) = lx_source_hint(source) {
+        return Err(CoreError::new(ErrorCode::InvalidArgument, hint).with_details(
+            serde_json::json!({
+                "format": "lx",
+                "supportedActions": ["musicUrl", "lyric", "pic"],
+                "searchable": false,
+            }),
+        ));
     }
 
     synthesize(source, Arc::new(NoEgress))

@@ -44,8 +44,16 @@ require("axios"); require("crypto-js"); require("dayjs"); require("he");
 4. **界面必须说清代价**：兼容模式插件在预览与安装时要明确提示「可访问任意公网域名，
    权限弱于自有 ABI」，并沿用既有的显式同意闸门（`consent: true`）。
 5. **不做任意模块解析**：`require` 只内置一份**固定、可审计**的模块清单
-   （当前：`he` / `axios`（→ 我们的 `fetch`）/ `dayjs` / `crypto-js`（MD5 + SHA256），后三者都是子集）。
+   （当前：`he` / `axios`（→ 我们的 `fetch`）/ `dayjs` / `crypto-js`（MD5 + SHA256）/
+   `qs` / `big-integer`，后四个都是子集）。
    清单之外的 `require` 立即抛出可执行错误，说明缺哪个模块、清单里有什么、该怎么移植。
+
+> **LX 生态的边界（R146 核实）**：LX（洛雪）自定义源**不是可搜索音源**——官方 API 只有
+> `musicUrl` / `lyric` / `pic`，没有 `search`；没有搜索就拿不到曲目 id，源无法独立产生条目。
+> 因此本 ADR 里的「兼容 MusicFree / LX」在**格式解析**层面成立，但**能力边界不同**：
+> MusicFree 插件可搜索、可播放；LX 源只能做解析，且需要外部提供平台曲目 id。
+> 当前实现对 LX 源在导入时**明确拒绝并说明原因**（避免 `lx is not defined` 这种看不出原因的失败），
+> 解析接入另行排期。不得在 UI / 文档里把 LX 源呈现为「可搜索音源」。
 
 ## 已完成（截至本 ADR）
 
@@ -67,7 +75,13 @@ require("axios"); require("crypto-js"); require("dayjs"); require("he");
   - `crypto-js` 子集：`MD5` / `SHA256` + `WordArray` 基础 + `Hex`/`Base64`/`Utf8`/`Latin1` 编码；
     **摘要由宿主算**（`sha2` / `md-5`，新增了一个与 sha2 同族的依赖），JS 只做编码与形状——
     密码学实现只有一份；子集外的算法（AES / SHA1 / Hmac* …）抛可执行错误；
+  - `qs` 子集（R146）：`stringify` / `parse` / `encode` / `decode`，默认 `indices` 数组格式；
+  - `big-integer` 子集（R146）：基于引擎原生 BigInt 的 `modPow` / `toString(radix)` / 四则 / 比较 / 位运算
+    （网易云一类插件的 RSA 链路靠它，缺了会在 `require` 处直接失败）；
   - `he` 子集：`decode` / `encode`。
+- **LX 源的识别与边界**（R146）：导入前按 `globalThis.lx` / `EVENT_NAMES.inited` / `lx.on(` / `lx.send(`
+  识别 LX 源并明确拒绝，错误里说明「LX 官方 API 没有 search」与替代方案；不把 LX 送进沙箱去撞
+  `lx is not defined`。解析接入（需要外部平台曲目 id）另行排期。
 - **返回形状适配**（`plugin::shape::list_items`）：兼容插件按社区协议返回包裹形状，
   统一在这里拆开——裸数组 / `{items}`（自有 ABI）、`{isEnd?, data}`（搜索、歌手作品、推荐歌单、评论）、
   `{isEnd?, musicList}`（专辑、歌单、排行榜详情）。**不猜**未在协议里出现的键名（`list`、`result` 等）；
@@ -118,9 +132,12 @@ require("axios"); require("crypto-js"); require("dayjs"); require("he");
 
 ## 待完成
 
-（无。ADR-0006 的待完成清单已清空：`require` 垫片、返回形状适配、流程接线、TOFU 收敛、
-`env.getUserVariables()` 均已落地；剩余的 OS keyring 与原生文件选择器属于**依赖缓存**问题，
-不是本 ADR 的设计缺口。）
+- **LX 解析接入**（可选）：LX 官方 API 没有 search，只能做 `musicUrl` / `lyric` / `pic` 解析。
+  接入前需要先有「外部提供平台曲目 id」的产品路径（例如用户导入带平台 id 的歌单）；
+  在此之前**不宣称支持 LX**，导入时明确拒绝并说明原因（见上文边界）。
+- AES / SHA1 / Hmac* 垫片：需要新增 Rust crate（本机离线依赖缓存里没有），联网后可按与
+  `crypto-js` 子集相同的方式接入（哈希/HMAC 在宿主算，JS 只做形状）。
+- OS keyring 与原生文件选择器属于**依赖缓存**问题，不是本 ADR 的设计缺口。
 
 ## 后果
 

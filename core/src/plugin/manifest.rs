@@ -826,7 +826,7 @@ fn is_loopback_http(url: &str) -> bool {
 }
 
 /// 兼容模式内置的 `require` 清单（**唯一实现**在 `sandbox/compat.js`，这里只用于预览提示）。
-pub const BUILTIN_REQUIRE_MODULES: [&str; 4] = ["he", "axios", "dayjs", "crypto-js"];
+pub const BUILTIN_REQUIRE_MODULES: [&str; 6] = ["he", "axios", "dayjs", "crypto-js", "qs", "big-integer"];
 
 /// 静态扫出 `require("...")` 里的模块名（只用于预览提示，不作安全判断）。
 ///

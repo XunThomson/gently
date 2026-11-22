@@ -1023,7 +1023,7 @@ fn unknown_modules_fail_with_an_actionable_message() {
     assert_eq!(err.code, ErrorCode::PluginRuntimeError, "{err:?}");
     assert!(err.message.contains("lodash"), "要说清缺哪个模块：{}", err.message);
     assert!(
-        err.message.contains("he, axios, dayjs, crypto-js"),
+        err.message.contains("he, axios, dayjs, crypto-js, qs, big-integer"),
         "要列出可用清单：{}",
         err.message
     );

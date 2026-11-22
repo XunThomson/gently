@@ -28,6 +28,7 @@ last_verified: 2026-11-14
 | [G60](#g60) | 前台服务的 active 不等于 playing：一暂停就把通知和 MediaSession 一起关了 | 耳机键, 通知消失, stopService, MediaSession |
 | [G61](#g61) | 通知栏歌词：只在页面算一行，别把时间轴搬进原生 | 通知栏歌词, DISPLAY_SUBTITLE, metadata size=3, dumpsys |
 | [G62](#g62) | 给通知/锁屏喂进度：时长是异步到的、位置跳变要算跳变 | position=-1, METADATA_KEY_DURATION, 进度条, seekSeq |
+| [G94](#g94) | 「LX 源」没有 search：别把它当可搜索音源 | LX, 洛雪, 自定义源, 兼容模式 |
 <!-- toc:end -->
 
 <!-- entries:start -->
@@ -270,5 +271,21 @@ last_verified: 2026-11-14
 - 根因：`duration` 是异步到手的事实——曲目铺上界面时常是 0（列表显示 `0:00`），要等媒体元素 `loadedmetadata` 才回写；位置还会自己跳（恢复上次曲目时先报一次 `0`、再跳到续播点 `seek(231)`），只认「用户 seek」就会一直停在 0。
 - 规避：同步通知的 effect 必须把 `duration` 放进依赖（只依赖换歌 / 播放暂停 / 换歌词行，原生侧会停在「时长未知 → 不画进度条」）；`setProgress` 里也要判**大跨度跳变**（> 2 秒算，正常 250ms～1s 的小步不算），`seekSeq` 因此是「位置跳变计数」；三处必须一致——`position` 用页面快照、`speed` 播放时 1f **暂停时必须 0f**、时长未知时 `position` 给 `PLAYBACK_POSITION_UNKNOWN(-1)`；别为「看得见」去声明 `ACTION_SEEK_TO`（某些 ROM 会画出能拖但拖不动的进度条）。
 - 验证：本机 ROM（EMUI 10 / Android 10）的通知、控制中心媒体卡、锁屏媒体卡都不画进度条，判据只能读 `dumpsys media_session` 的 `state=PlaybackState {… position=…}`；暂停后 `speed` 应为 `0f`，时长未知时 `position=-1`。
+
+<a id="g94"></a>
+## G94 「LX 源」没有 search：别把它当可搜索音源
+
+<!-- gotcha
+area: playback
+triggers: LX, 洛雪, 自定义源, 兼容模式, search, musicUrl, lx is not defined, MusicFree
+platform: desktop
+source: R146
+last_verified: 2026-11-22
+-->
+
+- 现象：把 LX（洛雪）自定义源当 MusicFree 插件导入，预览/安装只得到 `lx is not defined`（顶层第一行就解构 `globalThis.lx`），或者装上了但搜任何关键词都是 0 条。
+- 根因：LX 官方自定义源 API **只有 `musicUrl` / `lyric` / `pic`，没有 search**（[官方文档](https://lxmusic.toside.cn/desktop/custom-source)）。LX 的搜索由应用自己实现，源只负责「给定平台曲目 id → 解析播放地址/歌词/封面」。我们的应用没有平台内置搜索，所以 LX 源无法独立产生曲目。
+- 规避：导入前先识别 LX（`globalThis.lx` / `EVENT_NAMES.inited` / `lx.on(` / `lx.send(`）并**明确拒绝**、给出原因与替代（MusicFree 插件可搜索）；不要在 UI 里把 LX 源标成「可搜索音源」。将来接解析时，必须由外部提供平台曲目 id，并如实标注「解析增强，不是音源」。
+- 验证：`cargo test -p gently-core --test commonjs lx_sources_are_rejected_with_an_actionable_reason`；契约 §5.4 的 LX 说明与 ADR-0006 的能力边界。
 
 <!-- entries:end -->
