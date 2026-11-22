@@ -428,7 +428,7 @@
       "paddingX": 24,
       "railGap": 10,
       "railButtonSize": 40,
-      "drawerWidth": 340,
+      "drawerWidth": 300,
       "lyricsPaddingX": 36,
       "columnsRatio": "1fr 1.05fr",
       "stageMinWidth": 360,

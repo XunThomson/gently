@@ -1,12 +1,11 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
-import {Cover} from '../../../components/ui/cover';
 import {Button} from '../../../components/ui/button';
 import {IconClose, IconSearch} from '../../../components/ui/icon';
 import {usePlayRow} from '../../../hooks/useTrackActions';
 import {catalogService} from '../../../services';
-import {useActions, useCollectionState, useLibraryState} from '../../../store';
+import {useActions, useCollectionState, useLibraryState, useSelect} from '../../../store';
 import type {Track} from '../../../types';
 import styles from './immersion-drawer.module.css';
 
@@ -43,6 +42,7 @@ export function ImmersionDrawer({kind, onClose}: ImmersionDrawerProps) {
     const playRow = usePlayRow();
     const collection = useCollectionState();
     const library = useLibraryState();
+    const currentId = useSelect((s) => s.player.current?.id ?? null);
     const {load: loadCollection} = useActions().collection;
     const {load: loadLibrary} = useActions().library;
 
@@ -168,23 +168,16 @@ export function ImmersionDrawer({kind, onClose}: ImmersionDrawerProps) {
                                 <button
                                     type="button"
                                     className={styles.row}
+                                    data-active={track.id === currentId}
                                     title={track.title}
                                     onClick={() => playRow(track, tracks)}
                                 >
-                                    <Cover
-                                        className={styles.cover}
-                                        artwork={track.artwork}
-                                        gradient={track.gradient}
-                                        title={track.title}
-                                        artist={track.artist}
-                                    />
                                     <span className={styles.rowText}>
                                         <span className={styles.rowTitle}>{track.title}</span>
                                         <span className={styles.rowMeta}>
-                                            {[track.artist, track.album].filter(Boolean).join(' · ')}
+                                            {[track.artist, track.duration].filter(Boolean).join(' · ')}
                                         </span>
                                     </span>
-                                    <span className={styles.rowTime}>{track.duration}</span>
                                 </button>
                             </li>
                         ))}

@@ -917,7 +917,8 @@
       "emptyList": "这里还没有内容",
       "emptyPlaylists": "还没有创建歌单",
       "trackCount": "{{count}} 首",
-      "enter": "进入沉浸页"
+      "enter": "进入沉浸页",
+      "transportLabel": "播放控制"
     }
   },
   "desktopLyrics": {

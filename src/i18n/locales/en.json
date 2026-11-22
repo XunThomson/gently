@@ -917,7 +917,8 @@
       "emptyList": "Nothing here yet",
       "emptyPlaylists": "No playlists yet",
       "trackCount": "{{count}} tracks",
-      "enter": "Enter immersive view"
+      "enter": "Enter immersive view",
+      "transportLabel": "Playback controls"
     }
   },
   "desktopLyrics": {
