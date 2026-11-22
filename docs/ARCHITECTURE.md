@@ -252,8 +252,10 @@ plugins/index.ts        顶层判定 Tauri 宿主：没有宿主才动态注册�
 ```
 components/
   layout/   SplitLayout（泛型分割）+ TMBLayout / LMRLayout + axis 描述符
-  ui/       page / data-table(+cells) / search-box / radio-group / button
+  ui/       page / data-table(+cells+layout) / overflow-menu / path-field
+            / directory-picker / search-box / radio-group / button
             / empty-state / section-header / lyrics / icon
+  vinyl/    VinylStage：Three.js 黑胶舞台（发现页卡片 + 沉浸页整页共用）
   shell/    background（动态背景）/
             title-bar（Logo + SearchBox + Toolbar）/
             sidebar /
@@ -261,11 +263,15 @@ components/
 views/
   <page>/index.tsx            页面
   <page>/components/*         该页面私有组件（如 ranking 的 TopListNav 分类树 / ChartList 列表）
+  immersion/                  沉浸页（整页舞台 + 叠层 + 右侧竖向图标栏 + 抽屉）
   download/{downloading,downloaded}/index.tsx   子路由页面
 ```
 
 - 通用组件不含业务数据，数据与文案由调用方注入。
 - 列表列定义集中在 `src/config/table.config.tsx`，视图只做组合。
+- **空间不足的兜底是组件级能力**（R146）：`DataTable` 用容器实测宽度（`useElementWidth`）+ 纯函数
+  `resolveTableLayout` 决定可见列与内联操作数；`OverflowMenu` 是通用「行尾竖向 ⋯」浮层；
+  路径输入用 `PathField`（交互式主按钮 + 折叠手输）与 `DirectoryPicker`（应用内目录浏览器）。
 - 视图统一用 `<Page>` 提供标题 / 副标题 / 工具条，保证间距规格一致。
 - **一个页面可以覆盖形状相同的多个对象**：`views/collection` 用 `/collection/:kind/:source/:id`
   同时承载源侧专辑与精选歌单（`catalog.album` / `catalog.playlist`）——它们都是
@@ -288,23 +294,27 @@ views/
 | `/playlist/:id` | 歌单详情 | 侧边栏歌单项 |
 | `/search?q=` | 搜索结果 | 顶栏搜索提交（URL 即状态，可分享 / 刷新） |
 | `/now-playing` | 歌词页（桌面：居中歌词 + 右上角图标栏；手机：全屏歌词 + 底部操作/进度/传输） | 播放条封面 / 曲名 / 手机播放条主体 |
+| `/immersion` | 沉浸页（整页 Three.js 舞台 + 左侧歌词浮层 + 右侧竖向图标栏 + 抽屉） | 歌词页右上角黑胶图标 |
 | `/theme` | 主题市场 | 工具栏调色板按钮、设置页 |
 | `/setting` | 设置 | **仅**工具栏齿轮（侧边栏不再重复提供） |
 
 `hideInMenu: true` 的路由不会进入主菜单；冒烟测试对此有断言守护。
 
-### 响应式外壳（窗口尺寸 → 三种形态）
+### 响应式外壳（窗口尺寸 → 形态；沉浸页按路由）
 
 窗口尺寸由 `hooks/useShellMode.ts` 订阅（`useSyncExternalStore`，首帧按 1180×760 兜底），
 阈值是**行为配置**，放在 `appConfig.window.breakpoints`，不写进 CSS：
 
 | 形态 | 条件 | 外壳 |
 |---|---|---|
-| `regular` | 宽 ≥ 960 且高 ≥ 640 | 侧栏 232 + 标题栏 + 播放条，即下方「播放条结构」 |
-| `compact` | 宽 < 960（且未到迷你） | 侧栏收成 64px 图标栏（悬浮提示用原生 `title`）；标题栏只留品牌图形标；播放条收掉重复的收藏按钮（功能抽屉里还有一份），并把右栏宽度权重提到 1.2，保证音源 / 音质 / 循环 / 队列 / 功能一个都不藏 |
+| `regular` | 宽 ≥ 720 且高 ≥ 480 | 侧栏 232 + 标题栏 + 播放条，即下方「播放条结构」 |
 | `mini` | 宽 < 720 或高 < 480 | 整个外壳替换为 `MiniPlayer`：封面 / 标题 / 上一首·播放·下一首 / 进度 / 歌词，右上角「展开 / 最小化 / 关闭」；展开调用 `windowService.restoreFromMini()`（恢复 1180×760、取消置顶、窗口居中） |
+| `mobile` | 平台 = 手机（不看尺寸） | 手机外壳（左侧导航抽屉 + 单栏内容 + 常驻播放条） |
+| `immersion` | **路由** `/immersion` | 独立外壳：无侧栏 / 标题栏 / 播放条，整页交给沉浸页自己 |
 
-- `tauri.conf.json` 主窗口最小尺寸随之降到 **360×260**，用户可以直接把窗口拖进迷你模式；
+- `compact`（侧栏收成图标栏）已移除：中等宽度下由各组件自己的「空间不足兜底」消化
+  （表格收列、工具条收纳、省略号），不再切换一整套外壳（R146）。
+- `tauri.conf.json` 主窗口最小尺寸 **360×260**，用户可以直接把窗口拖进迷你模式；
 - 浏览器预览没有原生窗口可 resize，迷你模式的「展开」退回一个本地 `forceRegular` 开关，
   窗口尺寸一旦再变化就重新按断点判定；
 - 迷你播放器复用播放条的 `SeekBar`（皮肤跟随主题）与歌词的紧凑模式（`<Lyrics compact/>`），
@@ -357,6 +367,38 @@ views/
 
 迷你播放器不复用这份滚动列表：它只显示「上一 / 当前 / 下一」三行（`MiniLyrics` +
 `miniLyricSlots`），当前行固定中间，首尾用空槽占位；长歌词也不会创建整份 DOM。
+
+### 沉浸页（R146）
+
+`/immersion` 是**按路由**切换的独立外壳（`App` 里 `location.pathname.startsWith('/immersion')`），
+不是窗口尺寸形态：它没有侧栏 / 标题栏 / 播放条，页面自己提供传输控件。
+
+```
+┌──────────────────────────────────────────────────────────────┬──┐
+│ 沉浸播放 / 标题 / 歌手                                        │ ✕│
+│                                                              │ ♡│
+│          歌词（左侧浮层：透视 6° + 上下渐隐 + 文字投影）      │ ◷│
+│                                        ╭─────────╮           │ ☰│
+│                                        │ 唱片盒  │  唱盘     │ ⌕│
+│                                        ╰─────────╯           │ ▤│
+│  ⏮ ⏯ ⏭  0:12 / 3:42                                          │  │
+└──────────────────────────────────────────────────────────────┴──┘
+   整页 = 一块 Three.js 舞台（canvas 铺满 inset:0），其余都是叠层
+```
+
+- **整页一块舞台**：`VinylStage`（与发现页共用）以 `chrome=false`、`backdrop=false` 铺满视口，
+  `composition="right"` 用相机的 `setViewOffset` 把唱盘 + 唱片盒推到画面右侧（左侧留给歌词），
+  不移动模型 → 灯光 / 反射 / 阴影关系不变；墙面与地面放大到能覆盖整屏取景。
+- **立体歌词**：左侧浮层不是一块面板，而是 `perspective` + `rotateY(6°)` 的平面 + 上下渐隐 +
+  文字投影（`immersion.lyricsTilt / lyricsPerspective / lyricsShadowColor`）；窄屏放平保证可读。
+- **右侧竖向图标栏**：退出在最上，其后是收藏 / 最近 / 歌单 / 搜索 / 本地（类 IDE 活动栏）。
+  抽屉从图标栏**左侧**滑出（`right = 图标栏宽度`），是独立 z 层，只盖住部分舞台、**不改变舞台尺寸**
+  （WebGL 不重排、不重建）。
+- **暗色舞台**：叠层文字 / 遮罩 / 图标栏 / 抽屉取 `components.immersion` 的 token，
+  不随明暗主题翻转；否则浅色主题下浅色歌词会消失在暗房里。
+- **封面**：`coverUrl` 换成封套正面 + 唱片中心标签（合成圆形 + 中心孔）；远端封面无 CORS 时
+  保留程序化封面（G93）。
+- **空间不足**：< 760px 收掉舞台、只留歌词（内容是高优先级）。
 
 ### 播放条结构（bottom）
 
@@ -638,7 +680,7 @@ Rust 本机核心（**已实现**：契约里的 70 条命令 / 9 类事件，`c
 
 契约两处，且只有两处：
 
-1. `docs/contracts/local-core-api.md`——规范正文：76 条命令 + 9 类事件、错误码表、
+1. `docs/contracts/local-core-api.md`——规范正文：79 条命令 + 9 类事件、错误码表、
    多音源策略、插件与皮肤模型、本机存储布局、权限边界与资源模型；
 2. `src/api/index.ts`——上述契约的前端类型（只有类型，无实现）。
 

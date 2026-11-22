@@ -1,5 +1,5 @@
 import {useCallback, useEffect} from 'react';
-import {Lyrics} from '../../../components/ui/lyrics';
+import {Lyrics} from './Lyrics';
 import {useActions, useSelect} from '../../../store';
 
 /**

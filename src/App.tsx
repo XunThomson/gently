@@ -186,16 +186,24 @@ export default function App() {
         );
     }
 
-    if (mode == "immersion") {
+    /**
+     * 沉浸页（R146）：**按路由**独占整个窗口，而不是按窗口尺寸。
+     *
+     * 它没有侧边栏 / 标题栏 / 播放条，内容区只有页面本身；页面自己提供传输控件与
+     * 右上角收纳入口。放在 mini 分支之前：沉浸页即使在很窄的窗口里也不该被迷你播放器替换。
+     */
+    if (location.pathname.startsWith('/immersion')) {
         return (
             <div className="app" data-shell="immersion" ref={shellRef}>
                 <div className="app__content">
-
+                    <RouteError key={location.pathname}>
+                        <Outlet/>
+                    </RouteError>
                 </div>
                 <ConfirmHost/>
                 <div className="app__screen-dim" style={{opacity: screenDim / 100}} aria-hidden="true"/>
             </div>
-        )
+        );
     }
 
     if (mode === "mini" && !forceRegular) {

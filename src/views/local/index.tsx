@@ -80,9 +80,11 @@ export default function LocalView() {
         {
             key: 'sizeText',
             title: t('column.size'),
-            // 与 `table.config.tsx` 里的列宽下限同一套账：7 列合计必须放得进最小窗口的
-            // 内容区（900 宽 → 约 615）。这里 80px 是「4.2 MB」这种文本 + 左右内边距的下限。
-            width: '80px',
+            /* 80px 减去左右内边距 36 只剩 44：「11.4 MB」会被省略成「11.4…」。
+               96px 才放得下常见的 MB 文本（R146 截图复核：列宽按内容下限给）。 */
+            width: '96px',
+            minWidth: 96,
+            priority: 2,
             align: 'center',
             render: (value) => <TextCell tone="muted">{String(value)}</TextCell>,
         },

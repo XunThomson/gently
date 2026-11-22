@@ -1,0 +1,190 @@
+/*
+ * 沉浸页收纳抽屉（R146）：从右侧竖向栏左边滑出，覆盖在舞台上方。
+ *
+ * 只盖住一部分舞台、**不改变舞台尺寸**（WebGL 不重排）。
+ * 抽屉同样属于暗色舞台：文字 / 底色 / 边框取沉浸页 token，不随主题明暗翻转。
+ */
+
+.drawer {
+    position: absolute;
+    top: 0;
+    right: calc(var(--immersion-rail-button-size) + var(--space-4));
+    bottom: 0;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    width: min(var(--immersion-drawer-width), 42vw);
+    border-left: 1px solid var(--immersion-rail-border);
+    background: var(--immersion-drawer-bg);
+    box-shadow: var(--shadow-panel);
+    box-sizing: border-box;
+
+    /* 抽屉内部复用通用组件（输入框 / 列表 / 封面）：把主题变量改写成暗色舞台版本 */
+    color: var(--immersion-text);
+    --text-primary: var(--immersion-text);
+    --text-secondary: var(--immersion-text-muted);
+    --text-tertiary: var(--immersion-text-muted);
+    --border-subtle: var(--immersion-rail-border);
+    --border-default: var(--immersion-rail-border);
+    --bg-hover: var(--immersion-hover-bg);
+    --bg-active: var(--immersion-hover-bg);
+    --bg-surface: color-mix(in srgb, var(--immersion-drawer-bg) 88%, #fff);
+    --bg-surface-alt: color-mix(in srgb, var(--immersion-drawer-bg) 82%, #fff);
+}
+
+.header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--immersion-rail-border);
+}
+
+.title {
+    min-width: 0;
+    overflow: hidden;
+    margin: 0;
+    color: var(--immersion-text);
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.close {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--space-8);
+    height: var(--space-8);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--immersion-text-muted);
+    cursor: pointer;
+}
+
+.close:hover {
+    background: var(--immersion-hover-bg);
+    color: var(--immersion-text);
+}
+
+.searchRow {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    min-width: 0;
+}
+
+.search {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--immersion-rail-border);
+    border-radius: var(--radius-md);
+    background: var(--immersion-hover-bg);
+    color: var(--immersion-text);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    box-sizing: border-box;
+}
+
+.search::placeholder {
+    color: var(--immersion-text-muted);
+}
+
+.body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-1) var(--space-2) var(--space-4);
+}
+
+.list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    min-width: 0;
+    padding: var(--immersion-drawer-item-padding-y) var(--space-2);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--immersion-text);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.row:hover {
+    background: var(--immersion-hover-bg);
+}
+
+.cover {
+    flex: none;
+    width: var(--table-cover-size);
+    height: var(--table-cover-size);
+    border-radius: var(--table-cover-radius);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.rowText {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.rowTitle {
+    overflow: hidden;
+    font-size: var(--font-size-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rowMeta {
+    overflow: hidden;
+    color: var(--immersion-text-muted);
+    font-size: var(--font-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rowTime {
+    flex: none;
+    color: var(--immersion-text-muted);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.empty {
+    margin: 0;
+    padding: var(--space-6) var(--space-3);
+    color: var(--immersion-text-muted);
+    font-size: var(--font-size-sm);
+    text-align: center;
+}
+
+@media (max-width: 760px) {
+    .drawer {
+        right: calc(var(--immersion-rail-button-size) + var(--space-4));
+        width: min(var(--immersion-drawer-width), calc(100vw - var(--immersion-rail-button-size) - var(--space-2)));
+    }
+}

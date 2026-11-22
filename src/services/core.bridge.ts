@@ -13,15 +13,18 @@
  */
 
 import type {
+    BrowseDirDto,
     CacheClearKind,
     CacheClearResultDto,
     CacheStatusDto,
     CoreError,
     CoreErrorCode,
     CoreResult,
+    CreatedDirDto,
     DataDirInfoDto,
     DataDirMigrationDto,
     ImportSource,
+    PathCheckDto,
     PluginImportPreview,
     PluginImportResult,
     PluginObservedHosts,
@@ -89,6 +92,16 @@ export const coreSystem = {
     dataDir: () => invokeCore<DataDirInfoDto>('system.dataDir'),
     /** 迁移数据目录：拷贝 + 写指针，**下次启动生效**；只拷贝不删除 */
     dataDirMove: (target: string) => invokeCore<DataDirMigrationDto>('system.dataDir.move', {target}),
+    /**
+     * 列目录（交互式目录选择器）。`path` 缺省 = 主目录。
+     * 读不动时仍然返回（`readable=false` + `error`），界面据此给出「权限不足」。
+     */
+    browse: (path?: string) =>
+        invokeCore<BrowseDirDto>('system.browse', path ? {path} : {}),
+    /** 校验手输路径：规范化 / 存在 / 目录 / 读写 / 敏感位置 */
+    pathCheck: (path: string) => invokeCore<PathCheckDto>('system.pathCheck', {path}),
+    /** 新建一层目录（父目录必须已存在）；已存在时 created=false */
+    pathCreate: (path: string) => invokeCore<CreatedDirDto>('system.pathCreate', {path}),
 };
 
 /**

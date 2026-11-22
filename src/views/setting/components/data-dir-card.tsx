@@ -2,6 +2,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {DataDirInfoDto, DataDirMigrationDto} from '../../../api';
 import {Button} from '../../../components/ui/button';
+import {PathField} from '../../../components/ui/path-field';
 import {TextCell} from '../../../components/ui/data-table';
 import {useConfirm} from '../../../hooks/useConfirm';
 import {errorText} from '../../../i18n/errors';
@@ -144,23 +145,26 @@ export function DataDirCard({mobile = false}: {mobile?: boolean}) {
 
             {info?.portable && <p className={styles.hint}>{t('page.setting.dataDirPortableHint')}</p>}
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.setting.dataDirTarget')}</span>
-                <span className={styles.value}>
-                    <input
-                        className={styles.input}
-                        type="text"
-                        value={target}
-                        placeholder={t('page.setting.dataDirTargetPlaceholder')}
-                        aria-label={t('page.setting.dataDirTarget')}
-                        onChange={(event) => setTarget(event.target.value)}
-                    />
-                    <Button size="sm" variant="primary" disabled={busy} onClick={move}>
-                        {busy ? t('page.setting.dataDirMoving') : t('page.setting.dataDirMove')}
-                    </Button>
-                </span>
+            {/* R146：数据目录迁移是高风险动作，绝对路径最不该手抄——
+                默认用应用内目录浏览器，手输折叠在「高级」里并做完整性校验 */}
+            <PathField
+                scope="dataDir"
+                value={target}
+                onChange={setTarget}
+                requireExisting
+                requireWritable
+                label={t('page.setting.dataDirTarget')}
+                placeholder={t('page.setting.dataDirTargetPlaceholder')}
+                hint={t('page.setting.dataDirMoveHint')}
+                pickerTitle={t('page.setting.dataDirTarget')}
+                disabled={busy}
+            />
+
+            <div className={styles.inlineActions}>
+                <Button size="sm" variant="primary" disabled={busy} onClick={move}>
+                    {busy ? t('page.setting.dataDirMoving') : t('page.setting.dataDirMove')}
+                </Button>
             </div>
-            <p className={styles.hint}>{t('page.setting.dataDirMoveHint')}</p>
 
             {error && <TextCell tone="danger">{error}</TextCell>}
 

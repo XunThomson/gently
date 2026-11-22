@@ -1,0 +1,431 @@
+/*
+ * 应用内目录浏览器（R146）。度量全部来自主题 token / 间距 token。
+ */
+
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: grid;
+    place-items: center;
+    padding: var(--space-6);
+    background: var(--modal-scrim);
+    box-sizing: border-box;
+}
+
+.dialog {
+    display: flex;
+    flex-direction: column;
+    width: min(880px, 100%);
+    height: min(620px, 100%);
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-panel);
+    color: var(--text-primary);
+    font-family: inherit;
+    outline: none;
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.title {
+    min-width: 0;
+    overflow: hidden;
+    margin: 0;
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.iconButton {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--space-8);
+    height: var(--space-8);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.iconButton:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+/* ---------- 左栏：快捷位置 + 最近 ---------- */
+
+.rail {
+    flex: none;
+    width: 200px;
+    padding: var(--space-3);
+    overflow-y: auto;
+    border-right: 1px solid var(--border-subtle);
+    box-sizing: border-box;
+}
+
+.railTitle {
+    margin: var(--space-2) 0 var(--space-1);
+    padding: 0 var(--space-2);
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
+}
+
+.railList {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.railItem {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    padding: var(--space-2);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    text-align: left;
+    cursor: pointer;
+}
+
+.railItem:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.railItem[data-active='true'] {
+    background: var(--brand-soft);
+    color: var(--brand);
+}
+
+.railText {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---------- 右栏：路径 + 列表 ---------- */
+
+.main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: var(--space-3) var(--space-4);
+    gap: var(--space-2);
+    box-sizing: border-box;
+}
+
+.toolbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.upButton {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--space-8);
+    height: var(--space-8);
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.upButton:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.upButton:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* 面包屑：**不横向滚动**——过长的中间层已经折叠进 ⋯，
+   每一段自己省略号截断，当前层永远完整可见 */
+.breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--font-size-sm);
+}
+
+.crumbWrap {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.crumb {
+    max-width: 180px;
+    overflow: hidden;
+    padding: 2px var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.crumb:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.crumb[data-current='true'] {
+    color: var(--text-primary);
+    font-weight: var(--font-weight-medium);
+}
+
+.separator {
+    flex: none;
+    color: var(--text-tertiary);
+}
+
+.searchRow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.search {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface-alt);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    box-sizing: border-box;
+}
+
+.search::placeholder {
+    color: var(--text-tertiary);
+}
+
+.createRow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.createInput {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--brand);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    box-sizing: border-box;
+}
+
+.listArea {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-1);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface-alt);
+    box-sizing: border-box;
+}
+
+.entries {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.entry {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    min-width: 0;
+    padding: var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    text-align: left;
+    cursor: pointer;
+}
+
+.entry:hover {
+    border-color: var(--border-subtle);
+    background: var(--bg-surface);
+}
+
+.entryName {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.state {
+    margin: 0;
+    padding: var(--space-6) var(--space-4);
+    color: var(--text-tertiary);
+    font-size: var(--font-size-sm);
+    text-align: center;
+}
+
+.stateBlock {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.stateActions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+}
+
+.error {
+    margin: 0;
+    color: var(--danger);
+    font-size: var(--font-size-xs);
+}
+
+.footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border-subtle);
+    min-width: 0;
+}
+
+.currentPath {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.footerActions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+/* ---------- 手机：整屏 + 快捷位置收成一行 ---------- */
+
+@media (max-width: 640px) {
+    .overlay {
+        padding: 0;
+    }
+
+    .dialog {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        border-radius: 0;
+    }
+
+    .body {
+        flex-direction: column;
+    }
+
+    .rail {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        width: 100%;
+        padding: var(--space-2) var(--space-3);
+        overflow-x: auto;
+        overflow-y: hidden;
+        border-right: 0;
+        border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .railTitle {
+        display: none;
+    }
+
+    .railList {
+        flex-direction: row;
+        flex: none;
+    }
+
+    .railItem {
+        width: auto;
+        white-space: nowrap;
+    }
+
+    .railText {
+        max-width: 120px;
+    }
+
+    .entries {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .crumb {
+        max-width: 110px;
+    }
+}

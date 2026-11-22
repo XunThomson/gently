@@ -14,6 +14,12 @@
  * 那是「把窗口缩小」的桌面语义，而不是「在手机上用」的意思。
  */
 // export type ShellMode = 'regular' | 'compact' | 'mini' | 'mobile';
+/**
+ * 外壳形态。
+ *
+ * `immersion` 不由窗口尺寸推导：它是**路由驱动**的（`/immersion`），
+ * 由 `App` 直接渲染独立外壳（见 R146）。其余三种仍由尺寸 / 平台决定。
+ */
 export type ShellMode = 'regular' | 'mini' | 'mobile' | 'immersion';
 
 
@@ -42,19 +48,5 @@ export function resolveShellMode(
     }
     if (width < breakpoints.miniWidth || height < breakpoints.miniHeight) return 'mini';
     // if (width < breakpoints.compactWidth) return 'compact';
-    return 'regular';
-}
-
-
-/**
- * 仅仅桌面端可切换到 沉浸 mode
- *
- * @param platform
- */
-export function switchImmersionMode(
-    platform: ShellPlatform = 'desktop',
-): ShellMode {
-    if (platform === 'mobile') return 'mobile'
-    if (platform === 'desktop') return 'immersion'
     return 'regular';
 }

@@ -105,5 +105,6 @@ fn implemented_count_matches_milestone_scope() {
     // M1c：订阅四条 + catalog.list；M2：catalog.search / searchCancel / playback.resolve
     // R87：+ `system.dataDir` / `system.dataDir.move`（数据目录查询与迁移）
     // R135：+ `playback.diagnose`（上游回的到底是不是音频）
-    assert_eq!(implemented_count(), 76, "已实现命令数变了就要同步这里与 ROADMAP");
+    // R146：+ `system.browse` / `system.pathCheck` / `system.pathCreate`（交互式目录选择）
+    assert_eq!(implemented_count(), 79, "已实现命令数变了就要同步这里与 ROADMAP");
 }

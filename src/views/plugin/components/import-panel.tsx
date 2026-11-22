@@ -3,6 +3,7 @@ import {useTranslation} from 'react-i18next';
 import {errorText} from '../../../i18n/errors';
 import type {ImportSource, PluginImportPreview} from '../../../api';
 import {Button} from '../../../components/ui/button';
+import {PathField} from '../../../components/ui/path-field';
 import {UnderlineRadioGroup} from '../../../components/ui/radio-group';
 import {TextCell} from '../../../components/ui/data-table';
 import {coreAvailable, corePlugin} from '../../../services';
@@ -45,8 +46,8 @@ export function kindFromPath(value: string): PathKind {
  * 1. **中立立场**（ADR-0005）：界面不预置任何来源、不出现「官方/推荐」措辞，
  *    并常驻第三方免责声明；来源必须由用户自己填写。
  * 2. **同意是硬门槛**：先 `preview`（只读）把权限与凭据需求摆出来，用户显式勾选后才 `install`。
- * 3. **本机路径要用户自己给**：原生文件选择器需要 `tauri-plugin-dialog`（不在离线依赖里），
- *    因此这里不做「浏览…」按钮，而是让用户粘贴/输入路径——不在界面里假装有这个能力。
+ * 3. **本机路径先选后填**（R146）：目录包走应用内目录浏览器；单文件 / 压缩包需要文件路径，
+ *    仍保留手输（这就是「选择器覆盖不到时的兜底」）。浏览器（无 Tauri）下不请求任何东西。
  *
  * 浏览器（无 Tauri）下不请求任何东西，只说明需要在桌面端操作。
  */
@@ -209,18 +210,34 @@ export function ImportPanel() {
                             />
                             <div className={styles.field}>
                                 <span className={styles.label}>{t('page.plugin.pathLabel')}</span>
-                                <input
-                                    className={styles.input}
-                                    type="text"
-                                    value={path}
-                                    placeholder={t('page.plugin.pathPlaceholder')}
-                                    onChange={(event) => {
-                                        const value = event.target.value;
-                                        setPath(value);
-                                        setPathKind(kindFromPath(value));
-                                        setPreview(null);
-                                    }}
-                                />
+                                {pathKind === 'dir' ? (
+                                    /* R146：目录包走应用内目录浏览器（主流程不再手抄路径）；
+                                       单文件 / 压缩包仍需要**文件路径**，留作高级兜底 */
+                                    <PathField
+                                        scope="plugin"
+                                        value={path}
+                                        onChange={(value) => {
+                                            setPath(value);
+                                            setPathKind('dir');
+                                            setPreview(null);
+                                        }}
+                                        pickerTitle={t('page.plugin.kindDir')}
+                                        placeholder={t('page.plugin.pathPlaceholder')}
+                                    />
+                                ) : (
+                                    <input
+                                        className={styles.input}
+                                        type="text"
+                                        value={path}
+                                        placeholder={t('page.plugin.pathPlaceholder')}
+                                        onChange={(event) => {
+                                            const value = event.target.value;
+                                            setPath(value);
+                                            setPathKind(kindFromPath(value));
+                                            setPreview(null);
+                                        }}
+                                    />
+                                )}
                             </div>
                             <p className={styles.hint}>{t('page.plugin.pathHint')}</p>
                         </>

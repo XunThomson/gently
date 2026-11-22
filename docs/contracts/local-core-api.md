@@ -5,7 +5,7 @@ last_verified: 2026-11-02
 version: 0.2
 owner: gently
 scope: 本机核心能力契约（无服务器形态）
-tldr: 本机核心的 Tauri 命令与事件清单（76 条命令 + 9 类事件）。v0.2 相对 v0.1 补齐三处硬伤：插件 API 支持专辑/歌单/歌词/榜单（否则对应命令永远无法实现）、媒体地址携带 headers 并由核心提供本地流代理（WebView 的 audio 无法设请求头、需 Range）、分发改为「单文件 JS + 订阅源索引」为主。
+tldr: 本机核心的 Tauri 命令与事件清单（79 条命令 + 9 类事件）。v0.2 相对 v0.1 补齐三处硬伤：插件 API 支持专辑/歌单/歌词/榜单（否则对应命令永远无法实现）、媒体地址携带 headers 并由核心提供本地流代理（WebView 的 audio 无法设请求头、需 Range）、分发改为「单文件 JS + 订阅源索引」为主。
 ---
 
 # 本机核心能力契约（local core）v0.2
@@ -71,7 +71,7 @@ interface CoreError {code: CoreErrorCode; message: string; details?: Record<stri
 
 约定：`ref` = `source:trackId`；`source` = 插件 id。写命令无需幂等键（本地事务）。
 
-### system（8）
+### system（11）
 | 命令 | 参数 | 返回 |
 |---|---|---|
 | `system.status` | — | `{version, platform, dbPath, dataDir, pluginRuntime, dbReady, dbError?, credentialsBackend, counts:{plugins,favorites,tracks,downloads}}`——`pluginRuntime` 在 M0 为 `none`、M1 接入 QuickJS 后为 `quickjs`；`dbReady:false` 表示降级运行（`dbError` 给出原因）；`credentialsBackend` 是凭据落点（`windows-credential-manager` / `memory`），界面据此说明「重启后是否还要重新填写」 |
@@ -82,6 +82,12 @@ interface CoreError {code: CoreErrorCode; message: string; details?: Record<stri
 | `system.cacheConfig{limitBytes}` | 播放缓存总量上限（128 MiB ~ 32 GiB） | 更新后**立即按新上限淘汰一次**并返回最新 `cacheStatus`；越界 → `common.invalid_argument`（`details` 带 `min`/`max`）。设置存 `<data>/cache-settings.json`——**清缓存不会重置它**（读用 `cacheStatus`、写用 `cacheConfig`，读写分开） |
 | `system.dataDir` | — | `{current, defaultBase, pointerHome, portable, source, dbPath, hasPointer}`：数据目录**现在在哪、为什么**。`source` 是 `default` / `portable` / `pointer` / `override`（分别对应系统默认位置、便携版 exe 同目录的 `data`、迁移后写入的指针文件、环境变量 `GENTLY_DATA_DIR`） |
 | `system.dataDir.move{target}` | 目标目录（**绝对路径**） | `{target, copiedFiles, copiedBytes, requiresRestart, sourceKept}`：把数据目录**拷贝**到新位置并写好指针文件，**下次启动生效**；只拷贝不删除（旧目录留在 `sourceKept`，用户确认后自行删除）；目标为空/相对路径/与当前目录互相包含 → `common.invalid_argument`；拷贝或数据库副本自检失败 → `library.io_error`（指针不动，下次启动仍在原目录） |
+| `system.browse{path?}` | 目录绝对路径；缺省 = 主目录 | `{current, parent, entries:[{name,path}], places:[{kind,name,path}], readable, writable, error?}`：应用内目录浏览器的数据源。**只列目录**（不读文件内容、不递归）；传文件路径时退到其所在目录；读不动时仍返回（`readable:false` + `error`），不伪装成空目录。`places.kind ∈ home/desktop/downloads/music/drive/data`。拒绝相对路径 / 非法字符 / 超长路径 → `common.invalid_argument` |
+| `system.pathCheck{path}` | 任意路径（手输兜底） | `{normalized, valid, exists, isDir, readable, writable, sensitive, problems}`：规范化（去引号 / `file://` / `.`·`..` / 长路径前缀）+ 存在性 + 目录 + 读写 + 敏感位置。`problems ⊆ empty/notAbsolute/invalidChars/tooLong/reservedName/notFound/notDir/notReadable/notWritable`（**机器可读键**，前端映射 i18n）。可写性只在**这条命令**里探测（建临时文件后立即删除），浏览不会写盘 |
+| `system.pathCreate{path}` | 新目录的绝对路径（父目录必须已存在） | `{path, created}`：只建**一层**（不递归，避免路径打错就造出一串空目录）；已存在且是目录时 `created:false`（幂等）；父目录不存在 / 同名文件 → `common.invalid_argument`；创建失败 → `library.io_error` |
+
+> 交互式路径选择的界面约定：**主流程先用选择器**（`system.browse` → `system.pathCreate` 新建 → `pathCheck` 只在手输时用），手输折叠为「高级」兜底。选择器不可用时（无本机核心）自动展开手输并说明原因。埋点只记本机（ADR 0003 无遥测），见 `src/utils/pathMetrics.ts`。
+
 
 ### plugin：管理（13）
 | 命令 | 说明 |

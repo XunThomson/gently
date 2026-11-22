@@ -18,6 +18,10 @@ pub const COMMAND_NAMES: &[&str] = &[
     // 数据目录：读（现在在哪 / 为什么）与迁移（拷贝 + 指针，重启生效）
     "system.dataDir",
     "system.dataDir.move",
+    // 交互式目录选择（R146）：只列目录 / 校验手输路径 / 新建一层目录
+    "system.browse",
+    "system.pathCheck",
+    "system.pathCreate",
     // plugin：管理（13）
     "plugin.list",
     "plugin.preview",

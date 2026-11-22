@@ -37,10 +37,24 @@ export interface RowAction {
     disabled?: boolean;
 }
 
-export function ActionsCell({actions}: { actions: RowAction[] }) {
+export function ActionsCell({
+    actions,
+    inlineCount,
+}: {
+    actions: RowAction[];
+    /**
+     * 只内联前 N 个动作（其余由调用方放进 ⋯）。
+     *
+     * 空间充足时不给（全部内联）；空间不足时由 `DataTable` 按实测宽度算出来。
+     * **每行用同一个 N**：行内按钮数量一致，行高才不会一行两行参差。
+     */
+    inlineCount?: number;
+}) {
+    const shown = typeof inlineCount === 'number' ? actions.slice(0, Math.max(0, inlineCount)) : actions;
+    if (shown.length === 0) return null;
     return (
         <div className={styles.actions}>
-            {actions.map((action) => (
+            {shown.map((action) => (
                 <button
                     key={action.key}
                     type="button"

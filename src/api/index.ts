@@ -607,6 +607,76 @@ export interface DataDirMigrationDto {
     sourceKept: string;
 }
 
+/* ------------------------------------------------------------------ *
+ * 交互式目录选择（R146）
+ *
+ * 契约：`system.browse` / `system.pathCheck` / `system.pathCreate`。
+ * 只列目录、不读文件内容；手输仍然保留，但必须能被这三条命令校验。
+ * ------------------------------------------------------------------ */
+
+/** `system.browse` 里的一项（只表示目录）。 */
+export interface BrowseEntryDto {
+    name: string;
+    path: string;
+}
+
+/**
+ * 快捷位置。`kind` 决定 i18n 文案（`home` / `desktop` / `downloads` /
+ * `music` / `drive` / `data`），未知 kind 用 `name` 兜底。
+ */
+export interface BrowsePlaceDto {
+    kind: string;
+    name: string;
+    path: string;
+}
+
+/** `system.browse{path?}`：列目录（不递归、不列文件）。 */
+export interface BrowseDirDto {
+    /** 规范化后的当前目录（绝对路径） */
+    current: string;
+    /** 上级目录；已在根上时为 null */
+    parent: string | null;
+    entries: BrowseEntryDto[];
+    places: BrowsePlaceDto[];
+    /** 读不动时为 false（`entries` 为空、`error` 说明原因） */
+    readable: boolean;
+    /** 目录浏览器不主动写盘，恒为 null；需要确定可写请用 `pathCheck` */
+    writable: boolean | null;
+    /** `permissionDenied` / `notFound` / 其它错误原文 */
+    error?: string;
+}
+
+/** 手输路径的机器可读问题键（界面映射 i18n）。 */
+export type PathProblem =
+    | 'empty'
+    | 'notAbsolute'
+    | 'invalidChars'
+    | 'tooLong'
+    | 'reservedName'
+    | 'notFound'
+    | 'notDir'
+    | 'notReadable'
+    | 'notWritable';
+
+/** `system.pathCheck{path}`：规范化 / 存在 / 目录 / 读写 / 敏感位置。 */
+export interface PathCheckDto {
+    normalized: string;
+    valid: boolean;
+    exists: boolean;
+    isDir: boolean;
+    readable: boolean;
+    writable: boolean;
+    sensitive: boolean;
+    problems: PathProblem[];
+}
+
+/** `system.pathCreate{path}`：在已存在的父目录下新建一层。 */
+export interface CreatedDirDto {
+    path: string;
+    /** false = 目录已存在（幂等，不报错） */
+    created: boolean;
+}
+
 export interface SystemApi {
     status(): Promise<CoreResult<SystemStatusDto>>;
     paths(): Promise<CoreResult<SystemPathsDto>>;
@@ -631,6 +701,15 @@ export interface SystemApi {
      * 拷贝或数据库副本自检失败 → `library.io_error`（指针不动）。
      */
     dataDirMove(input: {target: string}): Promise<CoreResult<DataDirMigrationDto>>;
+    /**
+     * 列目录（交互式目录选择器的主数据源）。`path` 缺省 = 主目录。
+     * 读不动时仍然返回（`readable=false` + `error`），不伪装成空目录。
+     */
+    browse(path?: string): Promise<CoreResult<BrowseDirDto>>;
+    /** 校验手输路径（规范化 / 存在 / 目录 / 读写 / 敏感位置） */
+    pathCheck(input: {path: string}): Promise<CoreResult<PathCheckDto>>;
+    /** 新建一层目录（父目录必须已存在）；已存在时返回 `created=false` */
+    pathCreate(input: {path: string}): Promise<CoreResult<CreatedDirDto>>;
 }
 
 export type CacheClearKind = 'media' | 'catalog' | 'covers' | 'all';

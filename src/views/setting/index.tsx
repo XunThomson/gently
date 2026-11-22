@@ -4,6 +4,7 @@ import {useNavigate} from 'react-router';
 import {Page} from '../../components/ui/page';
 import {Button} from '../../components/ui/button';
 import {BadgeCell, TextCell} from '../../components/ui/data-table';
+import {PathField} from '../../components/ui/path-field';
 import {appConfig} from '../../config/app.config';
 import {SUPPORTED_LANGS} from '../../i18n';
 import {catalogService} from '../../services';
@@ -287,16 +288,19 @@ export default function SettingView() {
                         {mobile && <p className={styles.hint}>{t('page.setting.downloadDirMobileHint')}</p>}
 
                         {/* 下载目录是一条**本机路径**：手机上既没有可粘贴的绝对路径，也没有「在文件夹中显示」，
-                            所以整块不显示（文件落在应用私有目录，由系统管理） */}
+                            所以整块不显示（文件落在应用私有目录，由系统管理）。
+                            R146：先交互式选择（目录浏览器），手输折叠为兜底；目录必须已存在且可写。 */}
                         {!mobile && (
                             <Field label={t('page.setting.downloadDir')} hint={t('page.setting.downloadDirHint')}>
-                                <input
-                                    className={styles.input}
-                                    type="text"
+                                <PathField
+                                    scope="download"
                                     value={downloadDir}
+                                    onChange={setDownloadDir}
+                                    requireExisting
+                                    requireWritable
+                                    inputId="setting-download-dir"
                                     placeholder={t('page.setting.downloadDirPlaceholder')}
-                                    aria-label={t('page.setting.downloadDir')}
-                                    onChange={(event) => setDownloadDir(event.target.value)}
+                                    pickerTitle={t('page.setting.downloadDir')}
                                 />
                             </Field>
                         )}

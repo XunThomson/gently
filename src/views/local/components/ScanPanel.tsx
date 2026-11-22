@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Button} from '../../../components/ui/button';
 import {IconChevronDown, IconFolder} from '../../../components/ui/icon';
+import {PathField} from '../../../components/ui/path-field';
 import {coreAvailable, importAudioDirectory, importAudioFiles, importProgress, importedMusicDir, type ImportProgress} from '../../../services';
 import {useActions, useLibraryState} from '../../../store';
 import {errorText} from '../../../i18n/errors';
@@ -20,11 +21,12 @@ import styles from '../local.module.css';
  * 一进页面几乎看不到歌单本体。默认收起、标题行显示「上次扫描」的结论，一次点击才展开。
  * 扫描进行中会**自动展开**（进度不能因为用户收起而看不见）。
  *
- * 路径用**手填/粘贴**而不是系统文件选择器：原生文件选择器要 `tauri-plugin-dialog`，
- * 它不在本机离线 crate 缓存里（与 MSI/WiX 同一类环境限制），因此这里如实告诉用户粘贴路径，
- * 而不是给一个点了没反应的按钮。
+ * 路径**先选后填**（R146）：默认用应用内目录浏览器挑（`system.browse`，桌面 / 移动同一套），
+ * 手输折叠在「高级 / 无法选择？手动输入路径」里，只在选择器不可用或用户主动切换时出现。
+ * 为什么不用系统对话框：原生对话框要 `tauri-plugin-dialog`，它不在本机离线 crate 缓存里；
+ * 目录枚举不依赖任何新 crate，因此先把交互式这条路走通，系统对话框以后作为增强。
  *
- * 一次可以填多个目录（每行一个）：核心的 `dirs` 本身就是数组。
+ * 一次可以选多个目录：「添加目录」累加，列表可逐个移除。
  */
 export function ScanPanel() {
     const {t} = useTranslation();
@@ -245,20 +247,22 @@ export function ScanPanel() {
                         </div>
                     )}
 
-                    {/* 「每行一个目录」是本机路径输入：手机上没有可粘贴的绝对路径，
-                        这一块整块不显示（R121 用户反馈「目录路径这类桌面专有项」） */}
+                    {/* R146：交互式目录选择为主（应用内目录浏览器），手输折叠为兜底。
+                        手机上没有可粘贴的绝对路径，这一块整块不显示（R121 用户反馈） */}
                     {!mobile && (
                         <>
+                            <PathField
+                                scope="scan"
+                                multiple
+                                value={paths}
+                                onChange={setPaths}
+                                label={t('page.local.scanDirsLabel')}
+                                placeholder={t('page.local.scanPlaceholder')}
+                                hint={t('page.local.scanHint')}
+                                pickerTitle={t('page.local.scanTitle')}
+                                disabled={scanning}
+                            />
                             <div className={styles.scanRow}>
-                                <textarea
-                                    className={styles.scanInput}
-                                    value={paths}
-                                    rows={2}
-                                    spellCheck={false}
-                                    placeholder={t('page.local.scanPlaceholder')}
-                                    onChange={(event) => setPaths(event.target.value)}
-                                    disabled={scanning}
-                                />
                                 <div className={styles.scanControls}>
                                     <label className={styles.scanToggle}>
                                         <input
@@ -279,8 +283,6 @@ export function ScanPanel() {
                                     </Button>
                                 </div>
                             </div>
-
-                            <p className={styles.scanHint}>{t('page.local.scanHint')}</p>
                         </>
                     )}
 

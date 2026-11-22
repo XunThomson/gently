@@ -14,18 +14,21 @@ import styles from './table.config.module.css';
  * 所有列表视图共享同一份列规格，避免每个视图重复写标题 / 宽度 / 渲染逻辑；
  * 文案通过传入的 `t` 解析，保证国际化。
  *
- * **列宽下限的总和必须放得进「最小窗口」的内容区**（R53 实测的 UI 异常）：
- * 窗口最小 900 宽、侧边栏 232、页面左右各 28 的 padding → 内容区约 612。
- * 原来的下限合计 832（52+220+120+120+84+96+140），于是**默认窗口（916）下
- * 「大小 / 操作」两列直接跑到窗口外**，只剩一条横向滚动条与半截表头——
- * 用户看到的就是「表格坏了」。现在合计 598，最小窗口也能整列显示；
- * 窗口变宽时标题 / 歌手 / 专辑按 `fr` 分掉多余空间（文字过长一律省略号）。
+ * **宽度不再靠「下限合计刚好塞进最小窗口」硬撑（R146）**：
+ * 以前把 7 列下限压到 598，窗口一窄就整表横向溢出、操作列换行导致行高错位。
+ * 现在每列声明 `priority`，由 `DataTable` 按容器实测宽度裁决：
+ * 低优先级列收进行尾竖向 ⋯（值以只读行展示），操作内联放不下也进 ⋯。
+ * `priority` 约定：`0` 永不隐藏；数字越大越先被收。
  */
 
 export const indexColumn = <T,>(): ColumnDef<T> => ({
     key: 'index',
     title: '#',
-    width: '36px',
+    width: '52px',
+    minWidth: 52,
+    /* 序号是最没有信息量的一列：窄窗口第一个收走，也不进 ⋯（收走 = 不展示） */
+    priority: 4,
+    hideInOverflow: true,
     align: 'center',
     render: (_value, _record, index) => <TextCell tone="muted">{index + 1}</TextCell>,
 });
@@ -33,7 +36,10 @@ export const indexColumn = <T,>(): ColumnDef<T> => ({
 export const titleColumn = <T extends Track>(t: TFunction): ColumnDef<T> => ({
     key: 'title',
     title: t('column.title'),
-    width: 'minmax(124px, 1.6fr)',
+    width: 'minmax(200px, 1.6fr)',
+    minWidth: 200,
+    /* 标题是「这行是什么」：永不隐藏 */
+    priority: 0,
     // 标题左边带封面缩略图：本地曲目的内嵌封面（核心给回环地址）、插件给的封面、没有就退回渐变。
     // 取值优先级与播放条 / 榜单 / 歌词页完全一致（`utils/cover.ts`），列表里不会出现「另一种封面」。
     render: (value, record) => (
@@ -60,14 +66,19 @@ export const titleColumn = <T extends Track>(t: TFunction): ColumnDef<T> => ({
 export const artistColumn = <T extends Track>(t: TFunction): ColumnDef<T> => ({
     key: 'artist',
     title: t('column.artist'),
-    width: 'minmax(80px, 1fr)',
+    width: 'minmax(96px, 1fr)',
+    minWidth: 96,
+    /* 「点这行会听到谁」比专辑重要：专辑先收 */
+    priority: 2,
     render: (value) => <TextCell tone="muted">{String(value)}</TextCell>,
 });
 
 export const albumColumn = <T extends Track>(t: TFunction): ColumnDef<T> => ({
     key: 'album',
     title: t('column.album'),
-    width: 'minmax(80px, 1fr)',
+    width: 'minmax(96px, 1fr)',
+    minWidth: 96,
+    priority: 3,
     render: (value) => <TextCell tone="muted">{String(value)}</TextCell>,
 });
 
@@ -75,6 +86,8 @@ export const durationColumn = <T extends Track>(t: TFunction): ColumnDef<T> => (
     key: 'duration',
     title: t('column.duration'),
     width: '72px',
+    minWidth: 72,
+    priority: 2,
     align: 'center',
     render: (value) => <TextCell tone="muted">{String(value)}</TextCell>,
 });
@@ -83,6 +96,8 @@ export const sourceColumn = <T extends Track>(t: TFunction): ColumnDef<T> => ({
     key: 'source',
     title: t('column.source'),
     width: '104px',
+    minWidth: 104,
+    priority: 3,
     render: (value) => <BadgeCell tone="accent">{String(value)}</BadgeCell>,
 });
 
@@ -94,6 +109,8 @@ export const sourceCountColumn = <T extends Track>(t: TFunction): ColumnDef<T> =
     key: 'sourceCount',
     title: t('column.source'),
     width: '116px',
+    minWidth: 116,
+    priority: 3,
     render: (value) => <BadgeCell tone="accent">{t('source.count', {count: Number(value ?? 1)})}</BadgeCell>,
 });
 
@@ -101,6 +118,8 @@ export const progressColumn = <T,>(t: TFunction): ColumnDef<T> => ({
     key: 'sizeText',
     title: t('column.progress'),
     width: 'minmax(120px, 1.2fr)',
+    minWidth: 120,
+    priority: 2,
     render: (value, record) => (
         <ProgressCell
             value={(record as {progress?: number}).progress ?? 0}
@@ -116,16 +135,18 @@ export const actionsColumn = <T,>(
     key: 'actions',
     title: t('column.actions'),
     /**
-     * **列宽必须跟着内容走**（`max-content`）。
+     * 操作列**永不隐藏**，宽度跟着内容走（`max-content`）。
      *
-     * 单元格是 `display:flex; justify-content:flex-end` + `overflow:hidden`：内容一旦比列宽，
-     * 溢出的部分被裁在**左侧**——也就是排在最前面的按钮（`播放` / `收藏`）会消失得无影无踪。
-     * 固定 140px 时，本地曲库与歌单这两处（4 个操作）就点不到「播放」（R41 在打包版里量到：
-     * 只剩「在文件夹中显示 / 移除」）。`minmax(126px, max-content)` 让 2 个操作时保持紧凑、
-     * 4 个操作时自动变宽（窗口足够宽时整张表也不会溢出，见文件头的下限合计说明）。
+     * 内联几个由 `DataTable` 按实测宽度裁决；放不下的动作与同批动作一起进
+     * 行尾竖向 ⋯。这里不再写死 138px 的下限：固定下限 + `flex-wrap` 正是
+     * 「行高参差、文字与按钮错位」的根源（R146）。
      */
-    width: 'minmax(138px, max-content)',
+    width: 'max-content',
+    priority: 0,
     align: 'right',
+    /* 声明动作数据源：DataTable 据此估算每个动作的宽度、决定内联数量 */
+    actions: build,
+    /* 手机底部面板 / 没有 DataTable 收纳能力的场合仍走原来的行内渲染 */
     render: (_value, record) => <ActionsCell actions={build(record)}/>,
 });
 
@@ -168,6 +189,8 @@ export function mobileColumns<T>(options: MobileColumnsOptions<T>): ColumnDef<T>
             key: 'title',
             title: options.titleLabel,
             width: 'minmax(0, 1fr)',
+            /* 手机列本身就是「空间不足的另一种排布」：标题与 ⋯ 永不被二次收纳 */
+            priority: 0,
             render: (_value, record) => (
                 <span className={styles.mobileRow}>
                     {options.cover?.(record)}
@@ -188,6 +211,8 @@ export function mobileColumns<T>(options: MobileColumnsOptions<T>): ColumnDef<T>
             key: 'trailing',
             title: '',
             width: 'var(--mobile-list-trailing-width)',
+            minWidth: 56,
+            priority: 2,
             align: 'right',
             render: (_value, record) => (
                 <TextCell tone="muted">{options.trailing?.(record)}</TextCell>
@@ -203,6 +228,8 @@ export function mobileColumns<T>(options: MobileColumnsOptions<T>): ColumnDef<T>
          * 只写触控尺寸的话，单元格的内边距会把 44px 的按钮裁掉一截（真机上是「只剩两个点」）。
          */
         width: 'calc(var(--mobile-row-action-size) + var(--space-4))',
+        minWidth: 56,
+        priority: 0,
         align: 'right',
         render: (_value, record) => (
             <MobileRowActions

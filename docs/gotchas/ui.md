@@ -33,6 +33,8 @@ last_verified: 2026-11-14
 | [G84](#g84) | 底部面板下拉关闭只能绑抓手/标题，不能整块面板捕获 | 下拉关闭, useSwipeDownClose, onPointerDown, 底部面板 |
 | [G88](#g88) | 歌词页「返回」不能 `navigate('/')`：会被最近路由快照弹回来 | 歌词页返回, navigate, useNowPlayingBack, 路由快照 |
 | [G89](#g89) | StrictMode 复用 canvas 会让 3D demo 整块空白 | StrictMode, canvas, WebGL, forceContextLoss |
+| [G92](#g92) | 行操作 `flex-wrap` 会把行高撑歪：空间不足要「收进竖向 ⋯」而不是换行 | 表格错位, ActionsCell, flex-wrap, 行高 |
+| [G93](#g93) | 3D 舞台贴真实封面：纹理要 CORS，失败必须保留程序化封面 | 封面, TextureLoader, CORS, WebGL |
 <!-- toc:end -->
 
 <!-- entries:start -->
@@ -355,5 +357,37 @@ last_verified: 2026-11-14
 - 根因：`StrictMode` 在开发构建 setup → cleanup → setup，第一次 cleanup 的 `renderer.forceContextLoss()` 把同一个 `<canvas>` 的 context 弄丢，第二次 `new WebGLRenderer` 在 `getShaderPrecisionFormat` 读到 `null`，抛 `Cannot read properties of null (reading 'precision')`，catch 把整块标成 `data-webgl='unavailable'`。
 - 规避：effect 里每次 `document.createElement('canvas')` 插到 stage 里、cleanup 移除，不再复用 React 的 canvas；WebGL 初始化失败仍保留 CSS 文案，不白屏。
 - 验证：`pnpm tauri dev` 打开发现页 `data-webgl='ready'`，实图有唱机/封套；`pnpm typecheck` 与 smoke 通过。
+
+<a id="g92"></a>
+## G92 行操作 `flex-wrap` 会把行高撑歪：空间不足要「收进竖向 ⋯」而不是换行
+
+<!-- gotcha
+area: ui
+triggers: 表格错位, ActionsCell, flex-wrap, 行高, 空间不足, OverflowMenu, priority, DataTable
+platform: desktop
+source: R146
+last_verified: 2026-11-22
+-->
+
+- 现象：窗口变窄后表格里数字与「播放/收藏/下载」垂直错位；操作列一换行，行高从 46 涨到 70+，同一张表行高参差。
+- 根因：操作列写了固定下限 + `flex-wrap: wrap`，宽度不够时按钮折行；文字单元格垂直居中，于是与按钮行错开。固定下限之和一旦超过容器，整表横向溢出（老注释里那张「下限合计」的账只是在维护这个死结）。
+- 规避：列声明 `priority` + `minWidth`，由 `DataTable` 按**容器实测宽度**裁决可见列 / 内联操作数；放不下的列值（只读）与动作一起进 `OverflowMenu`（**行尾竖向三点**）。操作列 `flex-wrap: nowrap`，每行内联数量一致 → 行高与基线对齐。容器宽度测不到（SSR/首帧）时不做收纳，避免「0 宽 = 全收」。
+- 验证：900/1440 两档截图行高一致；`resolveTableLayout` 纯函数断言（宽/窄/无宽度/优先级）。
+
+<a id="g93"></a>
+## G93 3D 舞台贴真实封面：纹理要 CORS，失败必须保留程序化封面
+
+<!-- gotcha
+area: ui
+triggers: 封面, TextureLoader, CORS, WebGL, 沉浸页, VinylStage, canvas
+platform: desktop
+source: R146
+last_verified: 2026-11-22
+-->
+
+- 现象：给 Three.js 唱片/封套贴「当前曲目封面」时，本地封面（回环代理）能显示，远端插件封面有的整块变黑或 WebGL 报 `SecurityError`。
+- 根因：WebGL 纹理要求同源或带 CORS 头；`<img>` 能显示不代表能上传成纹理。核心回环代理对 `/cover/*` 与媒体流都带 `Access-Control-Allow-Origin: *`（`core/src/media.rs`），所以本地封面没问题；远端图由第三方服务器决定。
+- 规避：`TextureLoader` 设 `crossOrigin='anonymous'`，**失败回调里保留程序化封面**（不抛、不留空白）；切换封面只换 `material.map`（不重建场景）；唱片中心标签另画一张「封面 + 边缘压暗 + 中心孔」的合成纹理，避免中轴穿过时看不到孔。
+- 验证：浏览器预览用 mock 曲线（无远端图）确认程序化回退；带真实本地封面的桌面端实跑见 `release/screenshots/r146-immersion-unified.png` 同类截图。
 
 <!-- entries:end -->

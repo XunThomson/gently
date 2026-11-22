@@ -101,8 +101,21 @@ export const IconMore = (p: IconProps) => (
     </Svg>
 );
 
-export const IconGear = (p: IconProps) => (
-    <Svg {...p}>
+/**
+ * 竖向「更多」（行尾收纳入口）。
+ *
+ * 与横向 `IconMore` 分开：列表行右侧用**竖向**三点是用户明确要求，
+ * 也是「空间不足 → 收纳到行尾」的固定语义，不要与工具条的横向省略混用。
+ */
+export const IconMoreVertical = (p: IconProps) => (
+    <Svg strokeWidth={2} {...p}>
+        <circle cx="12" cy="5" r="1.4" fill="currentColor"/>
+        <circle cx="12" cy="12" r="1.4" fill="currentColor"/>
+        <circle cx="12" cy="19" r="1.4" fill="currentColor"/>
+    </Svg>
+);
+
+export const IconGear = (p: IconProps) => (    <Svg {...p}>
         <circle cx="12" cy="12" r="3"/>
         <path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>
     </Svg>
@@ -292,6 +305,15 @@ export const IconMusic = (p: IconProps) => (
         <path d="M9 18V5l10-2v13"/>
         <circle cx="6" cy="18" r="3"/>
         <circle cx="16" cy="16" r="3"/>
+    </Svg>
+);
+
+/** 黑胶唱片：沉浸页入口（比「最大化」更贴合语义，也不与窗口按钮混淆） */
+export const IconVinyl = (p: IconProps) => (
+    <Svg {...p}>
+        <circle cx="12" cy="12" r="9"/>
+        <circle cx="12" cy="12" r="3.4"/>
+        <circle cx="12" cy="12" r="0.9" fill="currentColor" stroke="none"/>
     </Svg>
 );
 

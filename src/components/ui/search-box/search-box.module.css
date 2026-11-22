@@ -180,9 +180,16 @@
 }
 
 .sbOptionDesc {
-    flex: none;
+    /* R146：说明文字是**低优先级**：标签先占位，说明最多占 45% 且要能省略，
+       否则长说明会把标签挤成省略号、整行溢出（搜索建议里「歌手 · 专辑」很长） */
+    flex: 0 1 auto;
+    max-width: 45%;
+    min-width: 0;
+    overflow: hidden;
     font-size: 12px;
     color: var(--text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .sbOptionDel {

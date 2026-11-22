@@ -173,6 +173,15 @@
     max-width: 100%;
 }
 
+/* 设置项里单独一行、左对齐的动作按钮（迁移数据目录这类高风险动作） */
+.inlineActions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
 /* 设置项里的文本输入（下载目录等）：宽度跟随内容区，窄窗口下不撑破卡片 */
 .input {
     width: min(calc(var(--space-12) * 8), 100%);

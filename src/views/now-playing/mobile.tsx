@@ -19,7 +19,7 @@ import {useActions, useSelect} from '../../store';
 import {fmt} from '../../utils/helpers';
 import {qualityLabelKey} from '../../utils/quality';
 import {nowPlayingDragOpacity, shouldDismissNowPlaying} from '../../utils/nowPlayingGesture';
-import {NowPlayingLyrics} from './components/NowPlayingLyrics';
+import {NowPlayingLyrics} from '../../components/ui/lyrics/NowPlayingLyrics';
 import {MobileToolsSheet, type MobileToolsTab} from './components/MobileToolsSheet';
 import {useNowPlayingBack} from './useNowPlayingBack';
 import {requestMobileDrawer} from '../../components/shell/mobile/drawerBus';

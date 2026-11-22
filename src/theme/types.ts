@@ -404,6 +404,62 @@ export interface ComponentTokens {
         actionPaddingX: number;
         actionPaddingY: number;
         actionRadius: string;
+        /** 行尾竖向 ⋯ 触发器的触控尺寸（桌面：点击区；不是图标尺寸） */
+        overflowTriggerSize: number;
+    };
+    /**
+     * 空间不足时的「收纳菜单」（行尾竖向 ⋯ / 工具条折叠）。
+     *
+     * 全应用共用一份：表格行、页面工具条、插件卡片、设置行都从这里取尺寸，
+     * 避免每个场景各写一套浮层度量。
+     */
+    overflowMenu: {
+        width: number;
+        maxHeight: number;
+        padding: number;
+        radius: string;
+        itemPaddingX: number;
+        itemPaddingY: number;
+        itemRadius: string;
+        fontSize: number;
+        metaFontSize: number;
+        gap: number;
+        /** 菜单与触发器之间的间距 */
+        offset: number;
+        /** 触发器图标尺寸 */
+        iconSize: number;
+        triggerRadius: string;
+    };
+    /** 沉浸页：独占整个窗口（歌词 + 唱盘 + 右侧收纳抽屉） */
+    immersion: {
+        topbarHeight: number;
+        paddingX: number;
+        railGap: number;
+        railButtonSize: number;
+        drawerWidth: number;
+        lyricsPaddingX: number;
+        /** 左歌词 / 右舞台的列宽比（CSS grid-template-columns） */
+        columnsRatio: string;
+        /** 低于这个宽度就不放舞台（空间不足时歌词优先） */
+        stageMinWidth: number;
+        mobileBreakpoint: number;
+        drawerItemPaddingY: number;
+        /** 沉浸页是**暗色舞台**：叠层文字 / 遮罩 / 竖向栏与主题明暗解耦，保证在 3D 暗房上可读 */
+        textColor: string;
+        textMutedColor: string;
+        scrimColor: string;
+        railBg: string;
+        railBorderColor: string;
+        /** 竖向图标栏的圆形按钮：半透明底 + 细描边，融入 3D 场景而不是「一条实心栏」 */
+        railButtonBg: string;
+        railButtonBorder: string;
+        railButtonHoverBg: string;
+        hoverBg: string;
+        drawerBg: string;
+        /** 歌词平面的「立体感」：轻微绕 Y 轴内倾 + 透视距离 + 文字投影 */
+        lyricsTilt: string;
+        lyricsPerspective: number;
+        lyricsShadowColor: string;
     };
     card: {
         radius: string;

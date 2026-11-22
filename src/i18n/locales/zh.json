@@ -119,7 +119,8 @@
     "cancel": "取消",
     "create": "创建",
     "save": "保存",
-    "download": "下载"
+    "download": "下载",
+    "close": "关闭"
   },
   "search": {
     "placeholder": "搜索歌曲 / 歌手 / 专辑",
@@ -318,7 +319,8 @@
       "title": "黑胶 · 3D 演示",
       "subtitle": "用 Three.js 复现参考图里的唱机与专辑：暖光、黑胶、唱臂与直立封面",
       "hint": "拖拽环绕 · 唱片自动旋转",
-      "drag": "拖拽环绕"
+      "drag": "拖拽环绕",
+      "stageLabel": "唱片舞台"
     },
     "hot": {
       "discoverTitle": "发现",
@@ -387,7 +389,8 @@
       "cleanedImported": "已清理 {{count}} 首（连同应用内的副本文件）",
       "importEmpty": "选中的文件里没有可读取的音频",
       "importSkippedOnly": "选中的 {{count}} 个文件都不是音频（下一条说明里是认得的扩展名）",
-      "importFailed": "打不开文件选择器"
+      "importFailed": "打不开文件选择器",
+      "scanDirsLabel": "音乐目录"
     },
     "plugin": {
       "coreTitle": "本机核心插件",
@@ -895,6 +898,26 @@
       "dataDirRestart": "让新位置生效",
       "dataDirRestartAction": "立即重启应用",
       "dataDirUnavailable": "数据目录迁移需要桌面端本机核心；浏览器预览没有数据目录可迁移。"
+    },
+    "immersion": {
+      "eyebrow": "沉浸播放",
+      "favorites": "收藏",
+      "recent": "最近",
+      "playlists": "歌单",
+      "search": "搜索",
+      "local": "本地",
+      "exit": "退出沉浸页",
+      "railLabel": "沉浸页收纳栏",
+      "lyricsLabel": "歌词",
+      "stageLabel": "唱盘与唱片盒",
+      "noTrack": "还没有播放歌曲",
+      "searchPlaceholder": "搜索歌曲",
+      "searching": "正在搜索…",
+      "emptySearch": "输入关键词后按回车搜索",
+      "emptyList": "这里还没有内容",
+      "emptyPlaylists": "还没有创建歌单",
+      "trackCount": "{{count}} 首",
+      "enter": "进入沉浸页"
     }
   },
   "desktopLyrics": {
@@ -908,5 +931,51 @@
   "language": {
     "zh": "中文",
     "en": "English"
+  },
+  "pathPicker": {
+    "dialogTitle": "选择目录",
+    "select": "选择此文件夹",
+    "cancel": "取消",
+    "up": "上一级",
+    "newFolder": "新建文件夹",
+    "newFolderPlaceholder": "文件夹名称",
+    "create": "创建",
+    "loading": "正在读取目录…",
+    "empty": "这个目录里没有子文件夹",
+    "noMatches": "没有匹配的文件夹",
+    "permissionDenied": "没有权限读取这个目录",
+    "notFound": "这个目录不存在了（可能已被移动或删除）",
+    "readFailed": "读取目录失败",
+    "retry": "重试",
+    "recent": "最近目录",
+    "places": "快捷位置",
+    "home": "主目录",
+    "desktop": "桌面",
+    "downloads": "下载",
+    "music": "音乐",
+    "data": "应用数据",
+    "searchPlaceholder": "在当前位置搜索文件夹",
+    "hiddenCrumb": "被折叠的上级目录"
+  },
+  "pathField": {
+    "pickerTitle": "选择目录",
+    "noPath": "还没有选择目录",
+    "choose": "选择目录",
+    "chooseAnother": "换一个目录",
+    "recent": "最近使用",
+    "manualToggle": "高级 / 无法选择？手动输入路径",
+    "manualHide": "收起手动输入",
+    "unavailable": "当前环境没有可用的目录选择器（浏览器预览没有本机核心），已展开手动输入。",
+    "placeholder": "C:\\path\\to\\music",
+    "multiPlaceholder": "每行一个目录，例如：\nC:\\path\\to\\music\nD:\\path\\to\\music",
+    "apply": "校验并套用",
+    "validating": "校验中…",
+    "backToPicker": "改用选择器",
+    "manualHint": "每行一个绝对路径；粘贴会自动清理引号与多余空白。",
+    "line": "第 {{line}} 行",
+    "empty": "空路径",
+    "checkFailed": "校验失败",
+    "sensitive": "这是系统或受保护位置，选择前请确认（迁移 / 下载可能会失败）。",
+    "remove": "移除"
   }
 }

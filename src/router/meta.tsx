@@ -112,6 +112,12 @@ export const appRoutes: AppRoute[] = [
         lazy: () => import('../views/now-playing'),
     },
     {
+        /* 沉浸页：歌词页右上角进入，独占整个窗口（外壳在 App 里按路由切换） */
+        path: 'immersion',
+        lazy: () => import('../views/immersion'),
+        meta: {hideInMenu: true},
+    },
+    {
         path: 'theme',
         lazy: () => import('../views/theme'),
         meta: {labelKey: 'nav.theme', icon: <IconPalette/>, hideInMenu: true},

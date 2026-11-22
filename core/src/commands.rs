@@ -179,6 +179,9 @@ pub fn dispatch(
         "system.cacheConfig" => cache_config(ctx, params),
         "system.dataDir" => system_data_dir(ctx),
         "system.dataDir.move" => system_data_dir_move(ctx, params),
+        "system.browse" => system_browse(ctx, params),
+        "system.pathCheck" => system_path_check(ctx, params),
+        "system.pathCreate" => system_path_create(params),
         "plugin.preview" => plugin_preview(ctx, params),
         "plugin.import" => plugin_import(ctx, params),
         "plugin.list" => plugin_list(ctx),
@@ -279,6 +282,9 @@ const IMPLEMENTED: &[&str] = &[
     "system.cacheConfig",
     "system.dataDir",
     "system.dataDir.move",
+    "system.browse",
+    "system.pathCheck",
+    "system.pathCreate",
     "plugin.preview",
     "plugin.import",
     "plugin.list",
@@ -470,6 +476,42 @@ fn system_data_dir_move(ctx: &CoreContext, params: serde_json::Value) -> Fallibl
     }
     let report = crate::paths::migrate_data_dir(&ctx.paths, std::path::Path::new(&params.target))?;
     to_json(report)
+}
+
+/// `system.browse{path?}`：交互式目录浏览（R146）。
+///
+/// 只列目录、不读文件内容；`path` 缺省时回到主目录。读不动时**照样返回**
+/// （`readable=false` + 原因），让界面能给出「权限不足 / 换个目录」而不是一个空列表。
+#[derive(Debug, serde::Deserialize)]
+struct BrowseParams {
+    #[serde(default)]
+    path: Option<String>,
+}
+
+fn system_browse(ctx: &CoreContext, params: serde_json::Value) -> Fallible<serde_json::Value> {
+    let params: BrowseParams = parse_params(params)?;
+    to_json(crate::fsbrowse::browse(params.path.as_deref(), Some(&ctx.paths.data))?)
+}
+
+/// `system.pathCheck{path}`：手输路径的完整校验（规范化 / 存在 / 目录 / 读写 / 敏感）。
+fn system_path_check(ctx: &CoreContext, params: serde_json::Value) -> Fallible<serde_json::Value> {
+    #[derive(serde::Deserialize)]
+    struct CheckParams {
+        path: String,
+    }
+    let params: CheckParams = parse_params(params)?;
+    let check = crate::fsbrowse::path_check(&params.path, Some(&ctx.paths.data));
+    to_json(check)
+}
+
+/// `system.pathCreate{path}`：在已存在的父目录下新建一层目录（「新建文件夹」）。
+fn system_path_create(params: serde_json::Value) -> Fallible<serde_json::Value> {
+    #[derive(serde::Deserialize)]
+    struct CreateParams {
+        path: String,
+    }
+    let params: CreateParams = parse_params(params)?;
+    to_json(crate::fsbrowse::path_create(&params.path)?)
 }
 
 /// 在系统文件管理器中定位/打开路径。

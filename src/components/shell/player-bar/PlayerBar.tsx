@@ -196,7 +196,7 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                             {/* 播不出来就直说：以前这里什么提示都没有，进度条却还在走 */}
                             {playbackError && (
                                 <span className={styles.failure} title={failureHint}>
-                                    {t('player.playbackFailed')}
+                                    <span className={styles.failureText}>{t('player.playbackFailed')}</span>
                                     <button
                                         type="button"
                                         className={styles.failureAction}

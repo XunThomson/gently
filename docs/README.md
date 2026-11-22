@@ -31,7 +31,7 @@ tldr: 先读 AGENTS.md §0 → 本页 → 只打开 1–2 份相关文档；逐�
 | 文档 | 作用 | 什么时候读 |
 |---|---|---|
 | [`AGENTS.md`](../AGENTS.md) | 协作入口、硬约束、检索协议 | 每次会话 |
-| [`contracts/local-core-api.md`](contracts/local-core-api.md) | 76 条命令 / 9 类事件 / 错误码 / 插件 / 皮肤 | 改命令、事件、存储、插件、皮肤 |
+| [`contracts/local-core-api.md`](contracts/local-core-api.md) | 79 条命令 / 9 类事件 / 错误码 / 插件 / 皮肤 | 改命令、事件、存储、插件、皮肤 |
 | [`contracts/pet-core-api.md`](contracts/pet-core-api.md) | `pet.*` 命名空间、错误码、宠物包边界 | 改宠物核心 |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 分层、数据流、播放链路、扩展点 | 改结构 / 加新模块 |
 | [`STATE.md`](STATE.md) | 当前状态 + 最近三轮摘要 + 下一步 | 接手任务 / 判断现状 |

@@ -403,7 +403,50 @@
       "actionGap": 4,
       "actionPaddingX": 8,
       "actionPaddingY": 4,
-      "actionRadius": "6px"
+      "actionRadius": "6px",
+      "overflowTriggerSize": 26
+    },
+
+    "overflowMenu": {
+      "width": 224,
+      "maxHeight": 340,
+      "padding": 6,
+      "radius": "12px",
+      "itemPaddingX": 10,
+      "itemPaddingY": 8,
+      "itemRadius": "8px",
+      "fontSize": 12,
+      "metaFontSize": 11,
+      "gap": 2,
+      "offset": 6,
+      "iconSize": 16,
+      "triggerRadius": "6px"
+    },
+
+    "immersion": {
+      "topbarHeight": 56,
+      "paddingX": 24,
+      "railGap": 10,
+      "railButtonSize": 40,
+      "drawerWidth": 340,
+      "lyricsPaddingX": 36,
+      "columnsRatio": "1fr 1.05fr",
+      "stageMinWidth": 360,
+      "mobileBreakpoint": 760,
+      "drawerItemPaddingY": 8,
+      "textColor": "#f4efe8",
+      "textMutedColor": "rgba(244, 239, 232, 0.62)",
+      "scrimColor": "rgba(8, 8, 10, 0.72)",
+      "railBg": "rgba(10, 10, 12, 0.42)",
+      "railBorderColor": "rgba(255, 255, 255, 0.10)",
+      "railButtonBg": "rgba(12, 12, 14, 0.34)",
+      "railButtonBorder": "rgba(244, 239, 232, 0.22)",
+      "railButtonHoverBg": "rgba(244, 239, 232, 0.14)",
+      "hoverBg": "rgba(255, 255, 255, 0.08)",
+      "drawerBg": "rgba(14, 13, 12, 0.94)",
+      "lyricsTilt": "6deg",
+      "lyricsPerspective": 1400,
+      "lyricsShadowColor": "rgba(0, 0, 0, 0.62)"
     },
 
     "card": {

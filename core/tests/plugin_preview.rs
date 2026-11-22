@@ -146,5 +146,5 @@ fn too_large_paste_is_rejected() {
 fn preview_is_registered_as_implemented() {
     assert!(is_implemented("plugin.preview"));
     // R87：+ `system.dataDir` / `system.dataDir.move`；R135：+ `playback.diagnose`
-    assert_eq!(implemented_count(), 76);
+    assert_eq!(implemented_count(), 79);
 }

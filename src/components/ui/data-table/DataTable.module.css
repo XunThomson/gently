@@ -160,6 +160,22 @@ html[data-overlay='open'] .table[data-layout='mobile'] .row:active {
     overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0;
+    /* 数字列（序号 / 时长 / 次数 / 大小）等宽，行与行之间竖向对齐 */
+    font-variant-numeric: tabular-nums;
+}
+
+/* 操作列：内联动作 + 行尾竖向 ⋯。
+   - 单行、右对齐、不换行（行高因此一致）；
+   - `gap` 与 ⋯ 触发器之间的间距由 `--table-action-gap` 统一；
+   - 单元格本身 `overflow: hidden`，但这里的内容宽度已经由 DataTable 预算过，
+     不会出现「被裁掉的是最左边那个按钮」（R41 的老问题）。 */
+.actionsCell {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--table-action-gap);
+    min-width: 0;
+    white-space: nowrap;
 }
 
 .stateRow {

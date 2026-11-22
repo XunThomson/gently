@@ -99,9 +99,27 @@ import {
     durationColumn,
     indexColumn,
     mobileTrackColumns,
+    sourceColumn,
     titleColumn,
 } from '../src/config/table.config';
 import {resolveColumns, type ColumnDef} from '../src/components/ui/data-table';
+import {
+    columnPriority,
+    estimateTextWidth,
+    parseColumnMinWidth,
+    parseCssLength,
+    resolveTableLayout,
+} from '../src/components/ui/data-table/layout';
+import {OverflowMenu} from '../src/components/ui/overflow-menu';
+import {
+    breadcrumbSegments,
+    childPath,
+    collapseBreadcrumb,
+    parentPath,
+    parsePathList,
+    sanitizePath,
+} from '../src/utils/pathInput';
+import {pathMetricsSnapshot, recordPathMetric} from '../src/utils/pathMetrics';
 import {RouteError} from '../src/components/ui/route-error';
 import {MobileRowActions, RowActionsProvider} from '../src/components/ui/row-actions';
 import {
@@ -215,6 +233,10 @@ import {DownloadMark} from '../src/components/ui/download-mark';
 import PlaylistView from '../src/views/playlist';
 import CollectionView from '../src/views/collection';
 import NowPlayingView from '../src/views/now-playing';
+import ImmersionView from '../src/views/immersion';
+import {ImmersionDrawer} from '../src/views/immersion/components/immersion-drawer';
+import {VinylStage} from '../src/components/vinyl/VinylStage';
+import {appRoutes} from '../src/router/meta';
 import {MobileNowPlaying} from '../src/views/now-playing/mobile';
 import {Lyrics} from '../src/components/ui/lyrics';
 import {LyricsTools, initialSearchState} from '../src/views/now-playing/components/LyricsTools';
@@ -2954,8 +2976,10 @@ async function main(): Promise<void> {
             resolveShellMode(1180, 760, bp) === 'regular',
         );
         check(
-            '窗口：小于紧凑阈值收成图标栏（只由宽度决定）',
-            resolveShellMode(800, 700, bp) === 'compact' &&
+            /* R146：紧凑形态（compact）已移除——中等宽度仍是完整界面，
+               空间不足改由各组件自己的「收纳」兜底（表格 / 工具条 / 播放条） */
+            '窗口：中等宽度仍是完整界面（紧凑形态已移除）',
+            resolveShellMode(800, 700, bp) === 'regular' &&
                 resolveShellMode(1100, 600, bp) === 'regular',
         );
         check(
@@ -2966,8 +2990,8 @@ async function main(): Promise<void> {
         check(
             '窗口：断点边界与无尺寸兜底',
             resolveShellMode(960, 640, bp) === 'regular' &&
-                resolveShellMode(959, 640, bp) === 'compact' &&
-                resolveShellMode(480, 480, bp) === 'compact' &&
+                resolveShellMode(959, 640, bp) === 'regular' &&
+                resolveShellMode(480, 480, bp) === 'regular' &&
                 resolveShellMode(479, 480, bp) === 'mini' &&
                 resolveShellMode(0, 0, bp) === 'regular',
         );
@@ -2987,7 +3011,7 @@ async function main(): Promise<void> {
         check(
             '窗口：桌面端三档不因新增形态而改变',
             resolveShellMode(1180, 760, bp) === 'regular' &&
-                resolveShellMode(800, 700, bp) === 'compact' &&
+                resolveShellMode(800, 700, bp) === 'regular' &&
                 resolveShellMode(400, 700, bp) === 'mini',
         );
         check(
@@ -3021,7 +3045,7 @@ async function main(): Promise<void> {
             drawerHtml.includes(
                 'padding-top:calc(var(--space-3) + var(--mobile-safe-top, 0px))',
             ),
-            drawerHtml.slice(0, 200),
+            drawerHtml,
         );
 
         /* 横滑打开抽屉（R137 用户反馈）：起手点要离开系统返回手势的边缘区，
@@ -3120,8 +3144,8 @@ async function main(): Promise<void> {
             const appSrc2 = readFileSync('src/App.tsx', 'utf8');
             const clampHook = readFileSync('src/hooks/useClampedShell.ts', 'utf8');
             check(
-                '白屏真因：外壳（.app）被浏览器滚走 → 三个外壳都挂上「滚了就归零」的钳制',
-                (appSrc2.match(/ref=\{shellRef\}/g) ?? []).length === 3 &&
+                '白屏真因：外壳（.app）被浏览器滚走 → 四个外壳都挂上「滚了就归零」的钳制',
+                (appSrc2.match(/ref=\{shellRef\}/g) ?? []).length === 4 &&
                     clampHook.includes('node.scrollTop !== 0') &&
                     clampHook.includes('node.scrollLeft !== 0') &&
                     clampHook.includes("addEventListener('focusin'"),
@@ -3247,6 +3271,194 @@ async function main(): Promise<void> {
                     resolveColumns('mobile', desktop) === desktop,
             );
 
+            /* ---------- R146：空间不足的兜底（列优先级 + 行尾 ⋯） ---------- */
+            {
+                const columns: ColumnDef<Track>[] = [
+                    indexColumn<Track>(),
+                    titleColumn<Track>(t),
+                    artistColumn<Track>(t),
+                    albumColumn<Track>(t),
+                    sourceColumn<Track>(t),
+                    actionsColumn<Track>(t, (track) => [
+                        {key: 'play', label: '播放', onClick: () => void track},
+                        {key: 'fav', label: '收藏', onClick: () => void track},
+                        {key: 'download', label: '下载', onClick: () => void track},
+                        {key: 'remove', label: '移除', onClick: () => void track},
+                    ]),
+                ];
+                const actionWidths = [[44, 44, 44, 44]];
+                const base = {
+                    actionWidths,
+                    actionFontSize: 12,
+                    actionPaddingX: 8,
+                    actionGap: 4,
+                    triggerWidth: 30,
+                    inlineLimit: 3,
+                };
+
+                const unknown = resolveTableLayout(columns, {...base, width: 0});
+                check(
+                    '表格收纳：量不到宽度时全量渲染（不误判成「要收起来」）',
+                    unknown.visible.length === columns.length &&
+                        unknown.hidden.length === 0 &&
+                        !unknown.overflow &&
+                        unknown.inlineActions === 3,
+                );
+
+                const wide = resolveTableLayout(columns, {...base, width: 1400});
+                check(
+                    '表格收纳：宽度充足时列全显示、最多内联 3 个操作',
+                    wide.visible.length === columns.length &&
+                        wide.hidden.length === 0 &&
+                        wide.inlineActions === 3 &&
+                        wide.overflow,
+                );
+
+                const narrow = resolveTableLayout(columns, {...base, width: 480});
+                check(
+                    '表格收纳：窄窗口先收序号 / 音源，标题与操作永在',
+                    narrow.hidden.map((col) => col.key).join(',') === 'index,source' &&
+                        narrow.visible.map((col) => col.key).join(',') ===
+                            'title,artist,album,actions' &&
+                        narrow.inlineActions >= 1 &&
+                        narrow.overflow,
+                );
+
+                const tiny = resolveTableLayout(columns, {...base, width: 300});
+                check(
+                    '表格收纳：极窄时只剩标题与操作（其余全部进 ⋯）',
+                    tiny.visible.map((col) => col.key).join(',') === 'title,actions' &&
+                        tiny.hidden.map((col) => col.key).join(',') === 'index,artist,album,source' &&
+                        tiny.inlineActions === 1,
+                );
+
+                check(
+                    '表格收纳：优先级按语义排（序号最先收，专辑/音源其次）',
+                    columnPriority(indexColumn<Track>()) === 4 &&
+                        columnPriority(titleColumn<Track>(t)) === 0 &&
+                        columnPriority(albumColumn<Track>(t)) === 3 &&
+                        columnPriority(sourceColumn<Track>(t)) === 3 &&
+                        /* 视图自己拼的列没写 priority 时按 key 的默认口径 */
+                        columnPriority({key: 'sizeText', title: '大小'}) === 2 &&
+                        columnPriority({key: 'playCount', title: '次数'}) === 4,
+                );
+
+                check(
+                    '表格收纳：列下限与主题长度的解析',
+                    parseColumnMinWidth('minmax(124px, 1.6fr)') === 124 &&
+                        parseColumnMinWidth('36px') === 36 &&
+                        parseColumnMinWidth('var(--mobile-list-trailing-width)', 56) === 56 &&
+                        parseColumnMinWidth(undefined, 96) === 96 &&
+                        parseCssLength('0.75rem') === 12 &&
+                        parseCssLength(14) === 14 &&
+                        /* 中文两个字 12px ≈ 26px（含字体回退余量）；只用来估算，不要求像素级 */
+                        estimateTextWidth('播放', 12) === 26 &&
+                        estimateTextWidth('', 12) === 0,
+                );
+
+                /* 操作列声明了 actions 访问器：DataTable 才能按宽度收动作 */
+                const actionsDef = actionsColumn<Track>(t, () => [
+                    {key: 'play', label: '播放', onClick: () => undefined},
+                ]);
+                check(
+                    '表格收纳：操作列声明了 actions 访问器且永不隐藏',
+                    typeof actionsDef.actions === 'function' &&
+                        actionsDef.priority === 0 &&
+                        actionsDef.width === 'max-content',
+                );
+
+                /* ⋯ 触发器：没有可收纳内容时不渲染（不留点了没反应的入口） */
+                const emptyMenu = renderToString(
+                    <OverflowMenu label="更多"/>,
+                );
+                const filledMenu = renderToString(
+                    <ThemeProvider>
+                        <OverflowMenu
+                            label="更多操作"
+                            title="示例歌曲"
+                            actions={[{key: 'play', label: '播放', onClick: () => undefined}]}
+                        />
+                    </ThemeProvider>,
+                );
+                check(
+                    '收纳菜单：没有动作/信息时不渲染触发器，有内容时给出无障碍入口',
+                    emptyMenu === '' &&
+                        filledMenu.includes('aria-haspopup="menu"') &&
+                        filledMenu.includes('更多操作'),
+                );
+            }
+
+            /* ---------- R146：路径输入（粘贴清理 / 面包屑 / 本机埋点） ---------- */
+            {
+                check(
+                    '路径输入：粘贴清理去引号与 file:// 前缀',
+                    sanitizePath('  "C:\\path\\to\\music"  ') === 'C:\\path\\to\\music' &&
+                        sanitizePath("'D:\\path\\to\\music'") === 'D:\\path\\to\\music' &&
+                        sanitizePath('file:///C:/path/to/music%20Room') === 'C:/path/to/music Room',
+                );
+
+                check(
+                    '路径输入：一行多个带引号的路径也能拆开（资源管理器「复制为路径」）',
+                    parsePathList('"C:\\A" "C:\\B"').join('|') === 'C:\\A|C:\\B' &&
+                        /* 路径里的空格是合法的，不能按空格拆 */
+                        parsePathList('C:\\My Music\nD:\\B').join('|') === 'C:\\My Music|D:\\B' &&
+                        parsePathList('C:\\A\r\nC:\\A\n D:\\B ').join('|') === 'C:\\A|D:\\B' &&
+                        parsePathList('').length === 0,
+                );
+
+                const winCrumbs = breadcrumbSegments('C:\\Users\\x\\Music');
+                check(
+                    '路径输入：Windows 面包屑从盘符开始、逐级可点',
+                    winCrumbs.map((segment) => segment.name).join('|') === 'C:\\|Users|x|Music' &&
+                        winCrumbs[winCrumbs.length - 1].path === 'C:\\Users\\x\\Music',
+                );
+                check(
+                    '路径输入：UNC 把「服务器\\共享」合成一段根，不把服务器当目录',
+                    breadcrumbSegments('\\\\server\\share\\dir')
+                        .map((segment) => segment.path)
+                        .join('|') === '\\\\server\\share|\\\\server\\share\\dir',
+                );
+                check(
+                    '路径输入：过长的面包屑折叠中间层（根 + 最后三级），当前层永远在',
+                    (() => {
+                        const deep = collapseBreadcrumb(breadcrumbSegments('C:\\a\\b\\c\\d\\e\\f'), 3);
+                        return (
+                            deep.head.length === 1 &&
+                            deep.tail.length === 3 &&
+                            deep.tail[deep.tail.length - 1].name === 'f' &&
+                            deep.hidden.map((segment) => segment.name).join(',') === 'a,b,c'
+                        );
+                    })(),
+                );
+                check(
+                    '路径输入：上级目录与子目录拼接',
+                    parentPath('C:\\Users\\x') === 'C:\\Users' &&
+                        parentPath('C:\\') === null &&
+                        childPath('C:\\Users', 'x') === 'C:\\Users\\x' &&
+                        childPath('C:\\', 'x') === 'C:\\x',
+                );
+
+                /* 无 localStorage 的环境（Node 冒烟 / SSR）：统计函数必须是安全空操作 */
+                const snapshot = pathMetricsSnapshot();
+                check(
+                    '路径埋点：无存储时不抛错、派生指标在合法区间（不上报，只记本机）',
+                    (() => {
+                        recordPathMetric('pickerOpen');
+                        recordPathMetric('manualSubmit');
+                        const after = pathMetricsSnapshot();
+                        return (
+                            snapshot.manualRatio >= 0 &&
+                            snapshot.manualRatio <= 1 &&
+                            snapshot.pickerSuccessRate >= 0 &&
+                            snapshot.pickerSuccessRate <= 1 &&
+                            snapshot.fallbackRate >= 0 &&
+                            after.avgPickMs >= 0 &&
+                            after.avgManualMs >= 0
+                        );
+                    })(),
+                );
+            }
+
             /* 行尾 ⋯：没有面板宿主时**退回行内按钮**，不留一个点了没反应的入口 */
             const bare = renderToString(
                 <ThemeProvider>
@@ -3361,6 +3573,76 @@ async function main(): Promise<void> {
     }
     render('RankingView', <RankingView/>);
     render('HotView', <HotView/>);
+
+    /* ---------- R146：沉浸页（独立整页 + 唱盘舞台 + 收纳抽屉） ---------- */
+    {
+        const immersionHtml = renderToString(
+            <MemoryRouter initialEntries={['/immersion']}>
+                <ThemeProvider>
+                    <ImmersionView/>
+                </ThemeProvider>
+            </MemoryRouter>,
+        );
+        check(
+            '沉浸页：独占整页（顶栏 + 歌词 + 舞台 + 传输控件都在），不是套在普通外壳里的空壳',
+            immersionHtml.includes(i18n.t('page.immersion.eyebrow')) &&
+                immersionHtml.includes(i18n.t('page.immersion.exit')) &&
+                immersionHtml.includes('data-discover-demo=') &&
+                immersionHtml.includes(i18n.t('common.play')),
+            immersionHtml.slice(0, 160),
+        );
+        check(
+            '沉浸页：右上角有 5 个收纳入口 + 退出（收藏/最近/歌单/搜索/本地）',
+            ['favorites', 'recent', 'playlists', 'search', 'local'].every((kind) =>
+                immersionHtml.includes(`aria-label="${i18n.t(`page.immersion.${kind}`)}"`),
+            ) && immersionHtml.includes(`aria-label="${i18n.t('page.immersion.exit')}"`),
+        );
+        check(
+            '沉浸页：已经挂上路由（不是仅有一个无法到达的 view 文件）',
+            appRoutes.some((route) => route.path === 'immersion'),
+        );
+
+        /* 舞台：沉浸页不显示图片背板、不显示演示文案；发现页仍然要 */
+        const stageImmersion = renderToString(
+            <ThemeProvider>
+                <VinylStage
+                    backgroundUrl="https://example.com/cover.png"
+                    coverUrl="https://example.com/cover.png"
+                    chrome={false}
+                    backdrop={false}
+                />
+            </ThemeProvider>,
+        );
+        const stageDiscover = renderToString(
+            <ThemeProvider>
+                <VinylStage backgroundUrl="https://example.com/cover.png" coverUrl="https://example.com/cover.png"/>
+            </ThemeProvider>,
+        );
+        check(
+            '唱盘舞台：沉浸页去掉图片背景与演示文案，发现页保留',
+            !stageImmersion.includes('artworkBackdrop') &&
+                !stageImmersion.includes(i18n.t('page.discoverDemo.title')) &&
+                stageImmersion.includes('data-chrome="false"') &&
+                stageDiscover.includes('artworkBackdrop') &&
+                stageDiscover.includes(i18n.t('page.discoverDemo.title')),
+        );
+
+        /* 收纳抽屉：收藏列表直接读 store（没有数据时给空态，不报错） */
+        const drawerHtml = renderToString(
+            <MemoryRouter>
+                <ThemeProvider>
+                    <ImmersionDrawer kind="favorites" onClose={() => undefined}/>
+                </ThemeProvider>
+            </MemoryRouter>,
+        );
+        check(
+            '沉浸页抽屉：收藏抽屉有标题与空态（不依赖列表非空才渲染）',
+            drawerHtml.includes(i18n.t('page.immersion.favorites')) &&
+                (drawerHtml.includes(i18n.t('page.immersion.emptyList')) || drawerHtml.includes('<ul')),
+            drawerHtml,
+        );
+    }
+
     /* Tab 由 URL 决定（`?tab=discover`）：直接给带参数的路径，断言渲染的是发现子视图 */
     {
         const discoverHtml = renderToString(

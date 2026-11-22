@@ -122,7 +122,12 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    flex: none;
+    /* R146：失败提示是「高优先级」，但不能无限宽——
+       宽度不够时先省略提示文字，**重试 / 换源两个按钮必须还在**（`flex: none`） */
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
     padding: 1px 7px;
     border: 1px solid var(--danger);
     border-radius: var(--radius-full);
@@ -133,7 +138,15 @@
     white-space: nowrap;
 }
 
+.failureText {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .failureAction {
+    flex: none;
     padding: 0;
     border: 0;
     background: none;

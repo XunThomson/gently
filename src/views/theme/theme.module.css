@@ -189,21 +189,30 @@
     align-items: center;
     gap: var(--space-2);
     width: 100%;
+    min-width: 0;
 }
 
 .name {
+    /* R146：名字先让位、标签不缩：长皮肤名不能把「自定义」标签顶出卡片 */
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
     font-size: var(--font-size-base);
     font-weight: var(--font-weight-semibold);
     color: var(--text-primary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .customTag {
+    flex: none;
     padding: 0 var(--space-2);
     border-radius: var(--radius-sm);
     background: var(--brand-soft);
     color: var(--brand);
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-medium);
+    white-space: nowrap;
 }
 
 .description {

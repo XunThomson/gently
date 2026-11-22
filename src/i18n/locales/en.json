@@ -119,7 +119,8 @@
     "cancel": "Cancel",
     "create": "Create",
     "save": "Save",
-    "download": "Download"
+    "download": "Download",
+    "close": "Close"
   },
   "search": {
     "placeholder": "Search songs / artists / albums",
@@ -318,7 +319,8 @@
       "title": "Vinyl · 3D demo",
       "subtitle": "A Three.js study of the reference photo: warm light, vinyl, tonearm and a standing sleeve",
       "hint": "Drag to orbit · the record turns by itself",
-      "drag": "Drag to orbit"
+      "drag": "Drag to orbit",
+      "stageLabel": "Record stage"
     },
     "hot": {
       "discoverTitle": "Discover",
@@ -387,7 +389,8 @@
       "cleanedImported": "Removed {{count}} track(s) and their copies inside the app",
       "importEmpty": "None of the selected files were readable audio",
       "importSkippedOnly": "None of the {{count}} selected file(s) were audio (the hint below lists the recognised extensions)",
-      "importFailed": "Could not open the file picker"
+      "importFailed": "Could not open the file picker",
+      "scanDirsLabel": "Music folders"
     },
     "plugin": {
       "coreTitle": "Local core plugins",
@@ -895,6 +898,26 @@
       "dataDirRestart": "Apply the new location",
       "dataDirRestartAction": "Restart the app now",
       "dataDirUnavailable": "Moving the data folder needs the desktop core; the browser preview has no data folder to move."
+    },
+    "immersion": {
+      "eyebrow": "Immersive",
+      "favorites": "Favorites",
+      "recent": "Recent",
+      "playlists": "Playlists",
+      "search": "Search",
+      "local": "Local",
+      "exit": "Exit immersive view",
+      "railLabel": "Immersive side panels",
+      "lyricsLabel": "Lyrics",
+      "stageLabel": "Turntable and record sleeve",
+      "noTrack": "Nothing playing",
+      "searchPlaceholder": "Search tracks",
+      "searching": "Searching…",
+      "emptySearch": "Type a keyword and press Enter",
+      "emptyList": "Nothing here yet",
+      "emptyPlaylists": "No playlists yet",
+      "trackCount": "{{count}} tracks",
+      "enter": "Enter immersive view"
     }
   },
   "desktopLyrics": {
@@ -908,5 +931,51 @@
   "language": {
     "zh": "中文",
     "en": "English"
+  },
+  "pathPicker": {
+    "dialogTitle": "Choose a folder",
+    "select": "Use this folder",
+    "cancel": "Cancel",
+    "up": "Up",
+    "newFolder": "New folder",
+    "newFolderPlaceholder": "Folder name",
+    "create": "Create",
+    "loading": "Reading folder…",
+    "empty": "No subfolders here",
+    "noMatches": "No matching folders",
+    "permissionDenied": "No permission to read this folder",
+    "notFound": "This folder no longer exists (moved or deleted)",
+    "readFailed": "Could not read the folder",
+    "retry": "Retry",
+    "recent": "Recent",
+    "places": "Places",
+    "home": "Home",
+    "desktop": "Desktop",
+    "downloads": "Downloads",
+    "music": "Music",
+    "data": "App data",
+    "searchPlaceholder": "Search folders here",
+    "hiddenCrumb": "Collapsed parent folders"
+  },
+  "pathField": {
+    "pickerTitle": "Choose a folder",
+    "noPath": "No folder selected",
+    "choose": "Choose folder",
+    "chooseAnother": "Change folder",
+    "recent": "Recently used",
+    "manualToggle": "Advanced / Cannot choose? Enter path manually",
+    "manualHide": "Hide manual input",
+    "unavailable": "No folder picker is available in this environment (browser preview has no local core). Manual input opened instead.",
+    "placeholder": "C:\\path\\to\\music",
+    "multiPlaceholder": "One folder per line, e.g.\nC:\\path\\to\\music\nD:\\path\\to\\music",
+    "apply": "Validate and apply",
+    "validating": "Validating…",
+    "backToPicker": "Back to picker",
+    "manualHint": "One absolute path per line. Pasted quotes and extra whitespace are cleaned up.",
+    "line": "Line {{line}}",
+    "empty": "Empty path",
+    "checkFailed": "Validation failed",
+    "sensitive": "This is a system or protected location. Double-check before using it for data or downloads.",
+    "remove": "Remove"
   }
 }

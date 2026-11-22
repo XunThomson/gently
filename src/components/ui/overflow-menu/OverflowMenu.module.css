@@ -1,0 +1,171 @@
+/*
+ * 「空间不足收纳」浮层（R146）。
+ *
+ * 全部度量来自主题 token（`components.overflowMenu` / `dataTable`），
+ * 明暗两种方案共用；不在这里硬编码颜色、尺寸或动效。
+ */
+
+.trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--table-overflow-trigger-size);
+    height: var(--table-overflow-trigger-size);
+    padding: 0;
+    border: 0;
+    border-radius: var(--overflow-menu-trigger-radius);
+    background: none;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.trigger:hover:not(:disabled) {
+    background: var(--bg-active);
+    color: var(--text-primary);
+}
+
+.trigger:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 1px;
+}
+
+.trigger:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* 卡片 / 工具条里的触发器：需要一点边界，否则像纯图标 */
+.bordered {
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+}
+
+.bordered:hover:not(:disabled) {
+    border-color: var(--border-default);
+}
+
+.menu {
+    position: fixed;
+    z-index: var(--z-dropdown);
+    box-sizing: border-box;
+    width: min(var(--overflow-menu-width), calc(100vw - var(--space-4)));
+    max-height: var(--overflow-menu-max-height);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--overflow-menu-padding);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--overflow-menu-radius);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-panel);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: var(--overflow-menu-font-size);
+    /* 触屏上不要出现系统 tap highlight；按压反馈由 item:active 提供 */
+    -webkit-tap-highlight-color: transparent;
+}
+
+.menu:focus {
+    outline: none;
+}
+
+.title {
+    margin: 0 0 var(--overflow-menu-gap);
+    padding: var(--overflow-menu-item-padding-y) var(--overflow-menu-item-padding-x);
+    overflow: hidden;
+    color: var(--text-tertiary);
+    font-size: var(--overflow-menu-meta-size);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.meta {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0;
+}
+
+.metaRow {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: calc(var(--overflow-menu-item-padding-y) / 2) var(--overflow-menu-item-padding-x);
+}
+
+.metaLabel {
+    flex: none;
+    color: var(--text-tertiary);
+    font-size: var(--overflow-menu-meta-size);
+}
+
+.metaValue {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: var(--overflow-menu-meta-size);
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.divider {
+    height: 1px;
+    margin: var(--overflow-menu-gap) 0;
+    background: var(--divider);
+}
+
+.item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: var(--overflow-menu-item-padding-y) var(--overflow-menu-item-padding-x);
+    border: 0;
+    border-radius: var(--overflow-menu-item-radius);
+    background: none;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: var(--overflow-menu-font-size);
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.item:hover:not(:disabled),
+.item:active:not(:disabled) {
+    background: var(--bg-hover);
+}
+
+.item:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: -2px;
+}
+
+.item:disabled {
+    color: var(--text-tertiary);
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.item_primary {
+    color: var(--brand);
+}
+
+.item_primary:hover:not(:disabled),
+.item_primary:active:not(:disabled) {
+    background: var(--brand-soft);
+}
+
+.item_danger {
+    color: var(--danger);
+}
+
+.item_danger:hover:not(:disabled),
+.item_danger:active:not(:disabled) {
+    background: var(--bg-hover);
+}

@@ -2,16 +2,23 @@ import {useEffect, useId, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import * as THREE from 'three';
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js';
-import {useSelect} from '../../../store';
-import styles from './DiscoverDemo.module.css';
+import styles from './VinylStage.module.css';
 
 /**
- * 「发现」页的 3D 演示卡（R87 视觉稿）。
+ * 黑胶舞台（R87 视觉稿 → R146 抽成共享组件）。
+ *
+ * 两个使用方：
+ * - 「发现」页的 3D 演示卡：带标题 / 提示文案，并用当前曲目封面做背板；
+ * - **沉浸页**：独占一块舞台，**不要任何图片背景**（用户明确删掉背板），
+ *   左侧歌词、右侧唱盘 + 唱片盒，唱片盒正面与唱片中心标签都换成当前曲目封面。
  *
  * 目标不是做一台可操作的唱机，而是复现参考照片的空间关系：
  * 暖色暗房里，黑胶在下方前景、专辑封面在后景直立，唱臂从右后方压到唱片上。
  *
- * 全部几何与贴图在运行时程序化生成（Canvas 2D），不加载任何外部图片；
+ * 几何与默认贴图在运行时程序化生成（Canvas 2D）；有真实封面时把封面贴到
+ * 「封套正面」与「唱片中心标签」上（标签仍是圆形裁切 + 中心孔），
+ * 远端封面若因 CORS 加载失败则**保留程序化封面**，不让舞台变空白。
+ *
  * 场景用 raw three.js（没有 R3F），生命周期严格跟随组件挂载：
  * ResizeObserver 适配容器、DPR 上限 2、卸载时释放 geometry/material/texture/renderer。
  *
@@ -23,10 +30,30 @@ import styles from './DiscoverDemo.module.css';
  * 动效尊重 `prefers-reduced-motion`：开启后唱片不再自转。
  */
 
-export interface DiscoverDemoProps {
+export interface VinylStageProps {
     className?: string;
-    /** 后续背景仓库的入口：图片/视频帧的 URL；不传就用当前曲目的封面 */
+    /** 舞台背板（发现页用当前曲目封面做模糊背景；沉浸页**必须**关掉） */
     backgroundUrl?: string;
+    /** 封面：唱片盒正面 + 唱片中心标签；缺省用程序化封面 */
+    coverUrl?: string;
+    /** 唱片是否自转（跟随播放态） */
+    playing?: boolean;
+    /** 用户是否自定义过全局背景（图片/视频/网页）：透出全局背景而不是暗房底色 */
+    customBackground?: boolean;
+    /** 是否显示演示文案（标题 / 提示 / 拖拽标记）；沉浸页关掉 */
+    chrome?: boolean;
+    /** 是否渲染图片背板；沉浸页关掉（「图片背景」是错误示范） */
+    backdrop?: boolean;
+    /**
+     * 取景构图。
+     *
+     * - `center`：发现页卡片（主体居中）；
+     * - `right`：沉浸页整屏（把主体推到画面右侧，左边留给歌词叠层）。
+     *
+     * 用相机的 `setViewOffset` 平移取景窗口，而不是移动模型：主体的灯光、反射、
+     * 阴影关系保持不变，只是「镜头往左看了一点」。
+     */
+    composition?: 'center' | 'right';
 }
 
 /** 3D 材质的颜色允许用十六进制（CSS 仍然只消费主题 token）。 */
@@ -241,6 +268,51 @@ function makeLabelTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
 
     ctx.textAlign = 'left';
     return textureFromCanvas(renderer, canvas);
+}
+
+/**
+ * 把封面合成为唱片中心标签：圆形 + 边缘压暗 + 中心孔。
+ *
+ * 不直接用封面的原因是「中心孔」：中轴从唱片中心穿过，标签上必须看得见那个孔，
+ * 否则唱片看起来像一块贴了贴纸的圆盘。边缘压暗顺便模拟标签纸的轻微凹陷。
+ */
+function makeLabelFromImage(image: CanvasImageSource): THREE.CanvasTexture {
+    const size = 512;
+    const {canvas, ctx} = createCanvas(size, size);
+
+    ctx.fillStyle = '#0a0808';
+    ctx.fillRect(0, 0, size, size);
+    /* 封面按「居中裁成正方形」画进标签，避免非正方形封面被拉扁 */
+    ctx.drawImage(image, 0, 0, size, size);
+
+    /* 边缘压暗：让圆形边界与黑胶盘面自然衔接 */
+    const shade = ctx.createRadialGradient(
+        size / 2, size / 2, size * 0.18,
+        size / 2, size / 2, size * 0.5,
+    );
+    shade.addColorStop(0, 'rgba(10, 8, 8, 0)');
+    shade.addColorStop(0.78, 'rgba(10, 8, 8, 0.14)');
+    shade.addColorStop(1, 'rgba(10, 8, 8, 0.72)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, size, size);
+
+    /* 细描边：标签纸的压边 */
+    ctx.strokeStyle = 'rgba(244, 229, 201, 0.28)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size * 0.47, 0, Math.PI * 2);
+    ctx.stroke();
+
+    /* 中心孔（中轴会从中间穿过） */
+    ctx.fillStyle = '#0a0808';
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2 + 6, 26, 0, Math.PI * 2);
+    ctx.fill();
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    return texture;
 }
 
 /** 黑胶盘面：细密同心纹 + 两道柔和的弧形反光。 */
@@ -484,6 +556,8 @@ function cylinderBetween(
 function buildTurntable(renderer: THREE.WebGLRenderer): {
     group: THREE.Group;
     record: THREE.Group;
+    labelMaterial: THREE.MeshStandardMaterial;
+    labelTexture: THREE.Texture;
 } {
     const group = new THREE.Group();
 
@@ -635,14 +709,12 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
     record.add(vinyl);
 
     const labelTexture = makeLabelTexture(renderer);
-    const label = new THREE.Mesh(
-        new THREE.CircleGeometry(0.5, 64),
-        new THREE.MeshStandardMaterial({
-            map: labelTexture,
-            metalness: 0.06,
-            roughness: 0.5,
-        }),
-    );
+    const labelMaterial = new THREE.MeshStandardMaterial({
+        map: labelTexture,
+        metalness: 0.06,
+        roughness: 0.5,
+    });
+    const label = new THREE.Mesh(new THREE.CircleGeometry(0.5, 64), labelMaterial);
     label.rotation.x = -Math.PI / 2;
     label.position.y = 0.021;
     record.add(label);
@@ -837,11 +909,11 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
         group.add(knob);
     }
 
-    return {group, record};
+    return {group, record, labelMaterial, labelTexture};
 }
 
-/** 后景直立的专辑封套（前后两面共用同一张程序化封面）。 */
-function buildAlbum(renderer: THREE.WebGLRenderer): THREE.Group {
+/** 后景直立的专辑封套（前后两面共用同一张封面）。 */
+function buildAlbum(renderer: THREE.WebGLRenderer): {group: THREE.Group; coverMaterial: THREE.MeshStandardMaterial; coverTexture: THREE.Texture} {
     const group = new THREE.Group();
     const coverTexture = makeCoverTexture(renderer);
     const coverMaterial = new THREE.MeshStandardMaterial({
@@ -869,27 +941,40 @@ function buildAlbum(renderer: THREE.WebGLRenderer): THREE.Group {
     group.add(box);
     group.position.set(1.85, 0, -2.55);
     group.rotation.y = -0.16;
-    return group;
+    return {group, coverMaterial, coverTexture};
 }
 
-export function DiscoverDemo({className, backgroundUrl}: DiscoverDemoProps) {
+export function VinylStage({
+    className,
+    backgroundUrl,
+    coverUrl,
+    playing = false,
+    customBackground = false,
+    chrome = true,
+    backdrop = true,
+    composition = 'center',
+}: VinylStageProps) {
     const {t} = useTranslation();
     const stageRef = useRef<HTMLDivElement | null>(null);
+    /* 封面材质与「程序化原图」都留一份：切换曲目时换封面，切回空值时能恢复原图 */
+    const coverRef = useRef<{
+        album: THREE.MeshStandardMaterial | null;
+        label: THREE.MeshStandardMaterial | null;
+        albumOriginal: THREE.Texture | null;
+        labelOriginal: THREE.Texture | null;
+    }>({album: null, label: null, albumOriginal: null, labelOriginal: null});
+    const activeCover = useRef<THREE.Texture | null>(null);
+    /* 场景 effect 先把材质准备好；封面 effect 通过它「补一次」 */
+    const applyCoverRef = useRef<(() => void) | null>(null);
     const titleId = useId();
     const hintId = useId();
-    const playing = useSelect((s) => s.player.playing);
-    const detail = useSelect((s) => s.player.detail);
-    const current = useSelect((s) => s.player.current);
-    const background = useSelect((s) => s.ui.background);
-    /* 用户自定义过背景（图片/视频/网页）时，让全局背景直接透进 demo；
-       只有用默认主题时，才用当前曲目封面做 demo 的背板。 */
-    const customBackground = Boolean(background.asset) || background.kind === 'web';
-    const customBackgroundRef = useRef(customBackground);
-    customBackgroundRef.current = customBackground;
     /* 播放态用 ref 传进 effect：切歌/暂停不应该重建整个 WebGL 场景 */
     const playingRef = useRef(playing);
     playingRef.current = playing;
-    const artwork = backgroundUrl ?? detail?.artwork ?? current?.artwork ?? '';
+    const customBackgroundRef = useRef(customBackground);
+    customBackgroundRef.current = customBackground;
+    /* 舞台不读 store：发现页 / 沉浸页各自把「当前曲目」与播放态传进来 */
+    const artwork = backdrop && backgroundUrl ? backgroundUrl : '';
 
     useEffect(() => {
         const stage = stageRef.current;
@@ -949,7 +1034,7 @@ export function DiscoverDemo({className, backgroundUrl}: DiscoverDemoProps) {
 
         /* ---------------- 桌面：镜面反射 + 木纹半透明叠加 + 软阴影 ---------------- */
 
-        const reflector = new Reflector(new THREE.PlaneGeometry(32, 32), {
+        const reflector = new Reflector(new THREE.PlaneGeometry(80, 80), {
             clipBias: 0.003,
             textureWidth: 1024,
             textureHeight: 1024,
@@ -962,7 +1047,7 @@ export function DiscoverDemo({className, backgroundUrl}: DiscoverDemoProps) {
 
         const woodTexture = makeWoodTexture(renderer);
         const wood = new THREE.Mesh(
-            new THREE.PlaneGeometry(28, 28),
+            new THREE.PlaneGeometry(80, 80),
             new THREE.MeshStandardMaterial({
                 map: woodTexture,
                 color: 0xffffff,
@@ -979,7 +1064,7 @@ export function DiscoverDemo({className, backgroundUrl}: DiscoverDemoProps) {
         scene.add(wood);
 
         const shadowPlane = new THREE.Mesh(
-            new THREE.PlaneGeometry(28, 28),
+            new THREE.PlaneGeometry(80, 80),
             new THREE.ShadowMaterial({color: 0x000000, opacity: 0.42}),
         );
         shadowPlane.rotation.x = -Math.PI / 2;
@@ -1011,14 +1096,15 @@ export function DiscoverDemo({className, backgroundUrl}: DiscoverDemoProps) {
 
         /* 后墙：让轮廓光和阴影有落点 */
         const wall = new THREE.Mesh(
-            new THREE.PlaneGeometry(30, 12),
+            new THREE.PlaneGeometry(90, 36),
             new THREE.MeshStandardMaterial({
                 color: COLOR.wall,
                 roughness: 0.95,
                 metalness: 0,
             }),
         );
-        wall.position.set(0, 5.5, -4.4);
+        /* 整屏沉浸时墙面要盖住整个取景框（含向左平移后的缺口），所以放大到 90×36 */
+        wall.position.set(0, 9, -4.4);
         wall.receiveShadow = true;
         /* 自定义背景时不要这面不透明墙，否则会把用户的视频/图片完全盖住 */
         wall.visible = !customBackgroundRef.current;
@@ -1031,8 +1117,16 @@ export function DiscoverDemo({className, backgroundUrl}: DiscoverDemoProps) {
         const album = buildAlbum(renderer);
         /* 唱机靠左前、封套靠右后：在 16:9 的卡里拉开横向关系，避免主体缩成一条竖线 */
         turntable.group.position.x = -0.55;
-        hero.add(turntable.group, album);
+        hero.add(turntable.group, album.group);
         scene.add(hero);
+
+        /* 把「可换封面的两个材质」暴露给外部 effect（切歌时只换贴图，不重建场景） */
+        coverRef.current.album = album.coverMaterial;
+        coverRef.current.label = turntable.labelMaterial;
+        coverRef.current.albumOriginal = album.coverTexture;
+        coverRef.current.labelOriginal = turntable.labelTexture;
+        /* 场景就绪后补一次封面：首帧可能比封面加载先到 */
+        applyCoverRef.current?.();
 
         /* ---------------- 灯光 ---------------- */
 
@@ -1196,6 +1290,14 @@ export function DiscoverDemo({className, backgroundUrl}: DiscoverDemoProps) {
 
             camera.aspect = width / height;
             camera.updateProjectionMatrix();
+
+            /* 沉浸页：把取景窗口往左平移 ≈18% 宽度 → 主体落在画面右侧，左侧留给歌词。
+               宽度不足时不做（窄窗口两侧都挤，居中反而更稳）。 */
+            if (composition === 'right' && width >= 900) {
+                camera.setViewOffset(width, height, -width * 0.18, height * 0.02, width, height);
+            } else {
+                camera.clearViewOffset();
+            }
 
             /* 竖屏时把取景中心稍微抬高，给顶部文案留出空间 */
             lookTarget.copy(focusCenter);
@@ -1365,11 +1467,100 @@ export function DiscoverDemo({className, backgroundUrl}: DiscoverDemoProps) {
         };
     }, []);
 
+    /**
+     * 封面 → 封套正面 + 唱片中心标签。
+     *
+     * 只换贴图、不重建场景：切歌时重建整个 WebGL 场景（PMREM / 反射 / 阴影）会明显卡一下。
+     * 远端封面可能没有 CORS 头，加载失败就**保留程序化封面**，不把舞台变成空白。
+     * 标签不是直接把封面贴到圆片上：先合成「圆形 + 中心孔 + 边缘压暗」，
+     * 否则中轴穿过的地方看不到孔（用户要求「黄色部分放封面，不包括黑色部分」）。
+     */
+    useEffect(() => {
+        const url = coverUrl?.trim() ?? '';
+        let cancelled = false;
+
+        const restore = () => {
+            const {album, label, albumOriginal, labelOriginal} = coverRef.current;
+            if (!album || !label) return;
+            if (activeCover.current) {
+                activeCover.current.dispose();
+                activeCover.current = null;
+            }
+            const ownLabel = label.userData.coverTexture as THREE.Texture | undefined;
+            if (ownLabel) {
+                ownLabel.dispose();
+                delete label.userData.coverTexture;
+            }
+            album.map = albumOriginal;
+            label.map = labelOriginal;
+            album.needsUpdate = true;
+            label.needsUpdate = true;
+        };
+
+        const apply = () => {
+            if (!url) {
+                restore();
+                return;
+            }
+            const loader = new THREE.TextureLoader();
+            loader.setCrossOrigin('anonymous');
+            loader.load(
+                url,
+                (texture) => {
+                    if (cancelled) {
+                        texture.dispose();
+                        return;
+                    }
+                    const {album, label} = coverRef.current;
+                    if (!album || !label) {
+                        texture.dispose();
+                        return;
+                    }
+                    texture.colorSpace = THREE.SRGBColorSpace;
+                    texture.anisotropy = 4;
+                    texture.wrapS = THREE.ClampToEdgeWrapping;
+                    texture.wrapT = THREE.ClampToEdgeWrapping;
+
+                    /* 封套：整张封面 */
+                    if (activeCover.current && activeCover.current !== album.map) {
+                        activeCover.current.dispose();
+                    }
+                    album.map = texture;
+                    album.needsUpdate = true;
+                    activeCover.current = texture;
+
+                    /* 唱片标签：圆形裁切 + 中心孔 */
+                    const labelTexture = makeLabelFromImage(texture.image as CanvasImageSource);
+                    const previousLabel = label.userData.coverTexture as THREE.Texture | undefined;
+                    if (previousLabel) previousLabel.dispose();
+                    label.map = labelTexture;
+                    label.needsUpdate = true;
+                    label.userData.coverTexture = labelTexture;
+                },
+                undefined,
+                () => {
+                    /* 加载失败：保留程序化封面（远端图没有 CORS 是常态） */
+                },
+            );
+        };
+
+        applyCoverRef.current = apply;
+        apply();
+
+        return () => {
+            cancelled = true;
+            if (applyCoverRef.current === apply) applyCoverRef.current = null;
+        };
+    }, [coverUrl]);
+
     return (
         <section
             className={`${styles.root}${className ? ` ${className}` : ''}`}
-            aria-labelledby={titleId}
+            aria-label={chrome ? undefined : t('page.discoverDemo.stageLabel')}
+            aria-labelledby={chrome ? titleId : undefined}
             data-discover-demo=""
+            data-chrome={chrome}
+            data-backdrop={backdrop}
             data-custom-background={customBackground}
         >
             <div
@@ -1377,11 +1568,12 @@ export function DiscoverDemo({className, backgroundUrl}: DiscoverDemoProps) {
                 className={styles.stage}
                 data-dragging="false"
                 data-playing={playing}
+                data-chrome={chrome}
                 data-custom-background={customBackground}
                 role="group"
-                aria-describedby={hintId}
+                aria-describedby={chrome ? hintId : undefined}
             >
-                {artwork && !customBackground && (
+                {backdrop && artwork && !customBackground && (
                     <div
                         className={styles.artworkBackdrop}
                         style={{backgroundImage: `url("${artwork}")`}}
@@ -1391,26 +1583,30 @@ export function DiscoverDemo({className, backgroundUrl}: DiscoverDemoProps) {
                 <div className={styles.veil} aria-hidden="true"/>
                 <div className={styles.glow} aria-hidden="true"/>
 
-                <header className={styles.copy}>
-                    <h2 id={titleId} className={styles.title}>
-                        {t('page.discoverDemo.title')}
-                    </h2>
-                    <p className={styles.subtitle}>{t('page.discoverDemo.subtitle')}</p>
-                </header>
+                {chrome && (
+                    <header className={styles.copy}>
+                        <h2 id={titleId} className={styles.title}>
+                            {t('page.discoverDemo.title')}
+                        </h2>
+                        <p className={styles.subtitle}>{t('page.discoverDemo.subtitle')}</p>
+                    </header>
+                )}
 
-                <footer className={styles.footer}>
-                    <p id={hintId} className={styles.hint}>
-                        <span className={styles.hintDot} aria-hidden="true"/>
-                        <span>{t('page.discoverDemo.hint')}</span>
-                    </p>
-                    <span className={styles.dragTag}>
-                        <span className={styles.dragGlyph} aria-hidden="true">↔</span>
-                        {t('page.discoverDemo.drag')}
-                    </span>
-                </footer>
+                {chrome && (
+                    <footer className={styles.footer}>
+                        <p id={hintId} className={styles.hint}>
+                            <span className={styles.hintDot} aria-hidden="true"/>
+                            <span>{t('page.discoverDemo.hint')}</span>
+                        </p>
+                        <span className={styles.dragTag}>
+                            <span className={styles.dragGlyph} aria-hidden="true">↔</span>
+                            {t('page.discoverDemo.drag')}
+                        </span>
+                    </footer>
+                )}
             </div>
         </section>
     );
 }
 
-export default DiscoverDemo;
+export default VinylStage;

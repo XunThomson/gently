@@ -1,11 +1,11 @@
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {useNavigate} from 'react-router';
 import {Cover} from '../../components/ui/cover';
-import {IconChevronLeft, IconClose, IconLyrics, IconMoon, IconMore} from '../../components/ui/icon';
+import {IconChevronLeft, IconClose, IconLyrics, IconMoon, IconMore, IconVinyl} from '../../components/ui/icon';
 import {ActionsPanel} from '../../components/shell/player-bar';
 import {useActions, useSelect} from '../../store';
-import {useShellMode} from '../../hooks/useShellMode';
-import {NowPlayingLyrics} from './components/NowPlayingLyrics';
+import {NowPlayingLyrics} from '../../components/ui/lyrics/NowPlayingLyrics';
 import {LyricsTools} from './components/LyricsTools';
 import {useNowPlayingBack} from './useNowPlayingBack';
 import styles from './desktop.module.css';
@@ -27,10 +27,10 @@ const TIMER_PRESETS = [3, 5, 10, 15, 30, 45, 60] as const;
 export function DesktopNowPlaying() {
     const {t} = useTranslation();
     const goBack = useNowPlayingBack();
+    const navigate = useNavigate();
     const current = useSelect((s) => s.player.current);
     const detail = useSelect((s) => s.player.detail);
     const sleepTimerMode = useSelect((s) => s.ui.sleepTimerMode);
-    const shellMode = useShellMode();
     const {setSleepTimer, setSleepTimerEndOfTrack, cancelSleepTimer} = useActions().ui;
 
     const [lyricsOpen, setLyricsOpen] = useState(false);
@@ -90,8 +90,18 @@ export function DesktopNowPlaying() {
                 <span className={styles.topbarSpacer} aria-hidden="true"/>
             </header>
 
-            {/* 右上角竖排功能栏：只留播放条没有的歌词工具 / 定时关闭 */}
+            {/* 右上角竖排功能栏：歌词工具 / 更多 / 定时关闭 + 沉浸页入口 */}
             <nav className={styles.rail} aria-label={t('page.nowPlaying.toolTabs')}>
+                <button
+                    type="button"
+                    className={styles.railButton}
+                    title={t('page.immersion.enter')}
+                    aria-label={t('page.immersion.enter')}
+                    onClick={() => navigate('/immersion')}
+                >
+                    <IconVinyl size={18}/>
+                </button>
+
                 <button
                     type="button"
                     className={styles.railButton}
@@ -159,7 +169,7 @@ export function DesktopNowPlaying() {
                                 <ActionsPanel
                                     inline
                                     showDetail={false}
-                                    showSourceQuality={shellMode === 'compact'}
+                                    showSourceQuality={false}
                                     onClose={closePanel}
                                 />
                             </div>

@@ -1,0 +1,340 @@
+/*
+ * 沉浸页（R146）：**一体式**布局。
+ *
+ * 整页是一块 Three.js 舞台（铺满视口），其余全是叠在它上面的浮层：
+ * 曲目信息、歌词、传输控件、右侧竖向图标栏、抽屉。
+ * 没有左右分栏的边框——用一层渐变压暗把「歌词区」从画面里过渡出来。
+ *
+ * 沉浸页固定为**暗色舞台**：叠层颜色取 `components.immersion` 的 token，
+ * 不随主题明暗翻转（浅色主题下浅色歌词会消失在暗房里）。
+ * 舞台内部 3D 材质的颜色在 `VinylStage` 里，CSS 仍只消费 token。
+ */
+
+.page {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg-app);
+    color: var(--immersion-text);
+}
+
+.stageLayer {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+}
+
+.stageLayer > * {
+    width: 100%;
+    height: 100%;
+}
+
+/* 渐变压暗：左侧给歌词、底部给传输控件；中间完全透出舞台 */
+.scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+        linear-gradient(
+            90deg,
+            var(--immersion-scrim) 0%,
+            color-mix(in srgb, var(--immersion-scrim) 72%, transparent) 36%,
+            transparent 64%
+        ),
+        linear-gradient(
+            0deg,
+            color-mix(in srgb, var(--immersion-scrim) 88%, transparent) 0%,
+            transparent 26%
+        );
+}
+
+/* ---------- 曲目信息（左上，叠在舞台上） ---------- */
+
+.meta {
+    position: absolute;
+    top: var(--space-5);
+    left: var(--immersion-padding-x);
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    max-width: calc(100% - var(--immersion-rail-button-size) - var(--space-6) - var(--immersion-padding-x));
+    min-width: 0;
+    pointer-events: none;
+}
+
+.eyebrow {
+    margin: 0;
+    color: var(--immersion-text-muted);
+    font-size: var(--font-size-xs);
+    letter-spacing: var(--table-header-spacing);
+    text-transform: uppercase;
+}
+
+.title {
+    min-width: 0;
+    overflow: hidden;
+    margin: var(--space-1) 0 0;
+    color: var(--immersion-text);
+    font-size: var(--font-size-3xl);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-tight);
+    letter-spacing: -0.02em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.metaLine {
+    min-width: 0;
+    overflow: hidden;
+    margin: var(--space-1) 0 0;
+    color: var(--immersion-text-muted);
+    font-size: var(--font-size-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---------- 歌词（左侧浮层，不切边框） ---------- */
+
+.lyricsPane {
+    position: absolute;
+    top: calc(var(--immersion-topbar-height) + var(--space-6));
+    bottom: 0;
+    left: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    width: min(56%, 780px);
+    min-height: 0;
+    padding: 0 0 var(--space-5) var(--immersion-lyrics-padding-x);
+    box-sizing: border-box;
+
+    /* 歌词组件消费的是主题变量：在暗色舞台上改成沉浸页的浅色文字 */
+    --lyrics-inactive-color: var(--immersion-text-muted);
+    --lyrics-active-color: var(--immersion-text);
+    --lyrics-hover-color: var(--immersion-text);
+    --text-primary: var(--immersion-text);
+    --text-secondary: var(--immersion-text-muted);
+    --text-tertiary: var(--immersion-text-muted);
+    --bg-hover: var(--immersion-hover-bg);
+    --bg-active: var(--immersion-hover-bg);
+}
+
+.lyricsScroll {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    /* 透视容器：透视原点放在左边缘，歌词平面因此「从画面左侧向里斜插」 */
+    perspective: var(--immersion-lyrics-perspective);
+    perspective-origin: left center;
+    /* 上下渐隐：歌词从暗房里「浮出来 / 沉下去」，不是在硬边上被裁断 */
+    mask-image: linear-gradient(
+        180deg,
+        transparent 0%,
+        #000 12%,
+        #000 86%,
+        transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+        180deg,
+        transparent 0%,
+        #000 12%,
+        #000 86%,
+        transparent 100%
+    );
+}
+
+/* 歌词平面：轻微绕 Y 轴内倾（近处大字、远处小字）+ 文字投影，制造前后层次。
+   倾角很小（默认 6°）——超过 10° 中文字形会开始发虚，读起来累。 */
+.lyricsPlane {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    transform: rotateY(var(--immersion-lyrics-tilt)) translateZ(-12px);
+    transform-origin: left center;
+    text-shadow: 0 2px 20px var(--immersion-lyrics-shadow);
+    will-change: transform;
+}
+
+/* ---------- 底部传输控件（叠层左下） ---------- */
+
+.transport {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-4);
+    padding-top: var(--space-4);
+}
+
+.transportButtons {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.transportButton,
+.transportMain {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--immersion-rail-border);
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--immersion-rail-bg) 80%, transparent);
+    color: var(--immersion-text);
+    cursor: pointer;
+    transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+}
+
+.transportButton {
+    width: var(--immersion-rail-button-size);
+    height: var(--immersion-rail-button-size);
+}
+
+.transportMain {
+    width: calc(var(--immersion-rail-button-size) + var(--space-3));
+    height: calc(var(--immersion-rail-button-size) + var(--space-3));
+    border-color: transparent;
+    background: var(--brand);
+    color: var(--brand-contrast);
+}
+
+.transportButton:hover {
+    background: var(--immersion-hover-bg);
+    border-color: var(--immersion-text-muted);
+}
+
+.transportMain:hover:not(:disabled) {
+    background: var(--brand-hover);
+}
+
+.transportMain:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.transportButton:focus-visible,
+.transportMain:focus-visible,
+.railButton:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+.timeRow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--immersion-text-muted);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.time {
+    min-width: 34px;
+    text-align: center;
+}
+
+.timeDivider {
+    opacity: 0.5;
+}
+
+/* ---------- 右侧竖向图标栏：悬浮的圆形按钮（融入舞台，不是一条实心栏） ---------- */
+
+.rail {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--immersion-rail-gap);
+    width: calc(var(--immersion-rail-button-size) + var(--space-4));
+    padding: var(--space-5) 0;
+    box-sizing: border-box;
+    /* 容器只是一个热区布局：空白处不拦截舞台拖拽 / 点击，按钮自己收事件 */
+    pointer-events: none;
+}
+
+.railButton {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--immersion-rail-button-size);
+    height: var(--immersion-rail-button-size);
+    padding: 0;
+    border: 1px solid var(--immersion-rail-button-border);
+    border-radius: var(--radius-full);
+    background: var(--immersion-rail-button-bg);
+    color: var(--immersion-text-muted);
+    box-shadow: var(--shadow-sm);
+    backdrop-filter: var(--surface-blur);
+    cursor: pointer;
+    pointer-events: auto;
+    transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast),
+        box-shadow var(--motion-fast);
+}
+
+.railButton:hover {
+    border-color: var(--immersion-text-muted);
+    background: var(--immersion-rail-button-hover-bg);
+    color: var(--immersion-text);
+    box-shadow: var(--shadow-md);
+}
+
+.railButton[data-active='true'] {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
+    box-shadow: 0 0 0 1px var(--brand), var(--shadow-md);
+}
+
+/* 退出与功能项之间的分隔：一个小圆点，足够读又不像「栏」的一条线 */
+.railDivider {
+    flex: none;
+    width: 4px;
+    height: 4px;
+    margin: var(--space-1) 0;
+    border-radius: var(--radius-full);
+    background: var(--immersion-rail-border);
+}
+
+/* ---------- 空间不足：整页舞台收掉，只留歌词（内容优先） ---------- */
+
+@media (max-width: 760px) {
+    .stageLayer,
+    .scrim {
+        display: none;
+    }
+
+    .page {
+        background: var(--immersion-drawer-bg);
+    }
+
+    .meta {
+        left: var(--space-4);
+        max-width: calc(100% - var(--immersion-rail-button-size) - var(--space-8));
+    }
+
+    .title {
+        font-size: var(--font-size-2xl);
+    }
+
+    .lyricsPane {
+        width: 100%;
+        padding: 0 var(--space-3) var(--space-4) var(--space-4);
+    }
+
+    /* 窄屏/触屏：倾斜会让文字发虚，直接放平（可读性优先于氛围） */
+    .lyricsPlane {
+        transform: none;
+    }
+
+    .rail {
+        width: calc(var(--immersion-rail-button-size) + var(--space-2));
+        padding: var(--space-2) 0;
+    }
+}

@@ -24,6 +24,7 @@ pub mod contract;
 pub mod covers;
 pub mod download;
 pub mod events;
+pub mod fsbrowse;
 pub mod library;
 pub mod local_library;
 pub mod logging;

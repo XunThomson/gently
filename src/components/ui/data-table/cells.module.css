@@ -107,12 +107,13 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--table-action-gap);
-    /* 放不下就**换行**，不要被单元格裁掉：单元格是 `overflow: hidden`，而这里是
-       `justify-content: flex-end`——一行塞不下时被裁掉的是**最左边**那几个，
-       也就是「播放 / 收藏」（R41 在打包版里量到过：只剩「在文件夹中显示 / 移除」）。
-       窗口最小 900 时本地曲库这一行有 4 个操作，换行比「点不到播放」可接受得多。 */
-    flex-wrap: wrap;
-    row-gap: var(--table-action-gap);
+    /* R146：**不再换行**。
+       以前放不下就 wrap，行高从 46 涨到 70+，同一张表里数字与按钮的基线就对不齐
+       （用户截图里的「错位」）。现在由 `DataTable` 按实测宽度决定内联几个操作、
+       其余进行尾 ⋯（竖向三点），所以这里只需要保证「给多少就排多少、单行」。 */
+    flex-wrap: nowrap;
+    min-width: 0;
+    white-space: nowrap;
 }
 
 .action {

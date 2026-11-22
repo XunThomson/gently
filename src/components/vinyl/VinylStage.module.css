@@ -11,6 +11,23 @@
     isolation: isolate;
 }
 
+/* ---------- 沉浸页：舞台铺满右半区，不要卡片边框 / 固定比例 ---------- */
+
+.root[data-chrome='false'] {
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.root[data-chrome='false'] .stage {
+    height: 100%;
+    max-height: none;
+    aspect-ratio: auto;
+    cursor: default;
+}
+
 .stage {
     position: relative;
     width: 100%;
