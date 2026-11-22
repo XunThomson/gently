@@ -2,6 +2,7 @@ import {useEffect, useId, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import * as THREE from 'three';
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js';
+import {createOverlay, type VinylOverlay, type VinylOverlayAction, type VinylOverlayData} from './overlay';
 import styles from './VinylStage.module.css';
 
 /**
@@ -65,10 +66,13 @@ export interface VinylStageProps {
     onTogglePlay?: () => void;
     onPrev?: () => void;
     onNext?: () => void;
-    /** 点唱机上的六个功能键（收藏 / 最近 / 歌单 / 搜索 / 本地 / 退出） */
-    onRailAction?: (key: VinylRailKey) => void;
-    /** 当前打开的面板：对应功能键保持点亮（**单一真相在页面**，3D 只做视图） */
-    railActiveKey?: VinylRailKey | null;
+    /**
+     * 3D 覆盖层数据：歌词 / 侧栏面板 / 功能栏。**外部只传数据**，
+     * 渲染（画布贴图 + Billboard 平面）全部在场景里完成。
+     */
+    overlay?: VinylOverlayData | null;
+    /** 覆盖层命中：面板行 / 功能栏按钮 */
+    onOverlayAction?: (action: VinylOverlayAction) => void;
 }
 
 /** 3D 材质的颜色允许用十六进制（CSS 仍然只消费主题 token）。 */
@@ -574,21 +578,19 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
     labelMaterial: THREE.MeshStandardMaterial;
     labelTexture: THREE.Texture;
     controls: {play: THREE.Object3D; prev: THREE.Object3D; next: THREE.Object3D};
-    rail: Partial<Record<VinylRailKey, THREE.Object3D>>;
-    railMaterials: Partial<Record<VinylRailKey, THREE.MeshStandardMaterial>>;
     ledMaterial: THREE.MeshStandardMaterial;
 } {
     const group = new THREE.Group();
     const knobs: THREE.Mesh[] = [];
-    const rail: Partial<Record<VinylRailKey, THREE.Object3D>> = {};
 
     const plinthMaterial = new THREE.MeshPhysicalMaterial({
         color: COLOR.plinth,
-        metalness: 0.55,
-        roughness: 0.34,
-        clearcoat: 0.4,
-        clearcoatRoughness: 0.34,
-        envMapIntensity: 0.9,
+        /* 少一点清漆、多一点粗糙度：原来的高光太像注塑塑料 */
+        metalness: 0.4,
+        roughness: 0.52,
+        clearcoat: 0.1,
+        clearcoatRoughness: 0.6,
+        envMapIntensity: 0.72,
     });
     const plinthShape = roundedRectShape(4.35, 3.4, 0.34);
     const plinthGeometry = new THREE.ExtrudeGeometry(plinthShape, {
@@ -948,154 +950,15 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
         knobIndex += 1;
     }
 
-    /* 功能键：键帽是实体建模（圆柱 + 图标贴图），装在**正面板**上而不是台面——
-       台面中央被转盘盖住，放内侧会看不见；正面板朝镜头，六个键一排，像真实前级。 */
-    const railLayout: {key: VinylRailKey; x: number}[] = [
-        {key: 'favorites', x: -1.8},
-        {key: 'recent', x: -1.25},
-        {key: 'playlists', x: -0.7},
-        {key: 'search', x: 0.7},
-        {key: 'local', x: 1.25},
-        {key: 'exit', x: 1.8},
-    ];
-    const railMaterials: Partial<Record<VinylRailKey, THREE.MeshStandardMaterial>> = {};
-    for (const item of railLayout) {
-        const capTexture = makeKeycapTexture(renderer, item.key);
-        const capMaterial = new THREE.MeshStandardMaterial({
-            map: capTexture,
-            /* 图标自发光：左右两端在阴影里也能读清（暗场里靠工作灯不够） */
-            emissiveMap: capTexture,
-            emissive: 0xffffff,
-            emissiveIntensity: 0.5,
-            metalness: 0.12,
-            roughness: 0.5,
-        });
-        const sideMaterial = new THREE.MeshStandardMaterial({
-            color: 0x1b1917,
-            metalness: 0.7,
-            roughness: 0.34,
-        });
-        const key = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.075, 0.08, 0.03, 32),
-            [sideMaterial, capMaterial, sideMaterial],
-        );
-        /* 圆面朝 +Z（正面板方向）：绕 X 轴转 90°，键帽是“嵌在面板上”的圆钮。
-           底座外沿 z≈1.9（3.4 深 + 0.2 偏移），键帽中心放 1.94 才是**凸出面板**而不是陷在机身里。 */
-        key.position.set(item.x, baseTop * 0.46, 1.94);
-        key.rotation.x = Math.PI / 2;
-        key.castShadow = true;
-        key.receiveShadow = true;
-        group.add(key);
-        rail[item.key] = key;
-        railMaterials[item.key] = capMaterial;
-    }
-
     return {
         group,
         record,
         labelMaterial,
         labelTexture,
-        /* 实体开关：沉浸页把播放控制贴在这三个位置（启动键 + 两个旋钮） */
+        /* 实体开关：启动键 + 两个旋钮（播放 / 上一首 / 下一首） */
         controls: {play: startButton, prev: knobs[0], next: knobs[1]},
-        /* 功能键：收藏 / 最近 / 歌单 / 搜索 / 本地 / 退出 */
-        rail,
-        railMaterials,
         ledMaterial,
     };
-}
-
-/**
- * 功能键键帽贴图：深色圆底 + 暖色描边 + 图标。
- *
- * 图标是**画在贴图上的**（不是 HTML 叠层）：这样功能项真的是模型上的一排实体键，
- * 镜头转动 / 反射 / 阴影都跟按钮一起动。
- */
-function makeKeycapTexture(renderer: THREE.WebGLRenderer, kind: VinylRailKey): THREE.CanvasTexture {
-    const size = 256;
-    const {canvas, ctx} = createCanvas(size, size);
-    ctx.fillStyle = '#141210';
-    ctx.fillRect(0, 0, size, size);
-
-    /* 键帽压边 */
-    ctx.strokeStyle = 'rgba(244, 229, 201, 0.5)';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(size / 2, size / 2, size * 0.46, 0, Math.PI * 2);
-    ctx.stroke();
-
-    const c = size / 2;
-    ctx.strokeStyle = '#f4efe8';
-    ctx.fillStyle = '#f4efe8';
-    ctx.lineWidth = 12;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    switch (kind) {
-        case 'favorites': {
-            ctx.beginPath();
-            ctx.moveTo(c, 176);
-            ctx.bezierCurveTo(58, 122, 78, 66, c, 96);
-            ctx.bezierCurveTo(178, 66, 198, 122, c, 176);
-            ctx.stroke();
-            break;
-        }
-        case 'recent': {
-            ctx.beginPath();
-            ctx.arc(c, c, 52, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(c, c - 30);
-            ctx.lineTo(c, c);
-            ctx.lineTo(c + 26, c + 14);
-            ctx.stroke();
-            break;
-        }
-        case 'playlists': {
-            for (const offset of [-32, 0, 32]) {
-                ctx.beginPath();
-                ctx.moveTo(c - 34, c + offset);
-                ctx.lineTo(c + 52, c + offset);
-                ctx.stroke();
-                ctx.beginPath();
-                ctx.arc(c - 58, c + offset, 7, 0, Math.PI * 2);
-                ctx.fill();
-            }
-            break;
-        }
-        case 'search': {
-            ctx.beginPath();
-            ctx.arc(c - 12, c - 12, 38, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(c + 16, c + 16);
-            ctx.lineTo(c + 56, c + 56);
-            ctx.stroke();
-            break;
-        }
-        case 'local': {
-            ctx.beginPath();
-            ctx.moveTo(c - 64, c - 26);
-            ctx.lineTo(c - 16, c - 26);
-            ctx.lineTo(c - 2, c - 44);
-            ctx.lineTo(c + 64, c - 44);
-            ctx.lineTo(c + 64, c + 54);
-            ctx.lineTo(c - 64, c + 54);
-            ctx.closePath();
-            ctx.stroke();
-            break;
-        }
-        case 'exit': {
-            ctx.beginPath();
-            ctx.moveTo(c - 42, c - 42);
-            ctx.lineTo(c + 42, c + 42);
-            ctx.moveTo(c + 42, c - 42);
-            ctx.lineTo(c - 42, c + 42);
-            ctx.stroke();
-            break;
-        }
-    }
-
-    return textureFromCanvas(renderer, canvas);
 }
 
 /**
@@ -1145,9 +1008,10 @@ function buildAlbum(renderer: THREE.WebGLRenderer): {group: THREE.Group; coverMa
     const coverTexture = makeCoverTexture(renderer);
     const coverMaterial = new THREE.MeshStandardMaterial({
         map: coverTexture,
-        roughness: 0.82,
-        metalness: 0.02,
-        envMapIntensity: 0.35,
+        /* 封套是纸：完全哑光，不要金属反射 */
+        roughness: 0.95,
+        metalness: 0,
+        envMapIntensity: 0.1,
     });
     const sideMaterial = new THREE.MeshStandardMaterial({
         color: 0x24140f,
@@ -1184,20 +1048,24 @@ export function VinylStage({
     onTogglePlay,
     onPrev,
     onNext,
-    onRailAction,
-    railActiveKey = null,
+    overlay = null,
+    onOverlayAction,
 }: VinylStageProps) {
     const {t} = useTranslation();
     const stageRef = useRef<HTMLDivElement | null>(null);
     const onStageStateRef = useRef(onStageState);
     onStageStateRef.current = onStageState;
     /** 3D 交互只读这里的最新回调，避免因 props 变化重建整个 WebGL 场景 */
-    const actionRef = useRef({onTogglePlay, onPrev, onNext, onRailAction});
-    actionRef.current = {onTogglePlay, onPrev, onNext, onRailAction};
-    const railActiveRef = useRef<VinylRailKey | null>(railActiveKey);
-    railActiveRef.current = railActiveKey;
-    /** 场景里的功能键材质：light 效果与 active 高亮都改它，不重建场景 */
-    const keyMaterialsRef = useRef<Partial<Record<VinylRailKey, THREE.MeshStandardMaterial>>>({});
+    const actionRef = useRef({onTogglePlay, onPrev, onNext, onOverlayAction});
+    actionRef.current = {onTogglePlay, onPrev, onNext, onOverlayAction};
+    const overlayDataRef = useRef<VinylOverlayData | null>(overlay);
+    overlayDataRef.current = overlay;
+    const overlayApiRef = useRef<VinylOverlay | null>(null);
+    /** 场景里的功能栏工作灯：面板打开时亮起 */
+    const railActiveRef = useRef<VinylRailKey | null>(
+        overlay?.rail.find((item) => item.active)?.key ?? null,
+    );
+    railActiveRef.current = overlay?.rail.find((item) => item.active)?.key ?? null;
     const keyLightRef = useRef<THREE.PointLight | null>(null);
     const ledMaterialRef = useRef<THREE.MeshStandardMaterial | null>(null);
     const playingRef = useRef(playing);
@@ -1365,7 +1233,6 @@ export function VinylStage({
         hero.add(turntable.group, album.group);
         scene.add(hero);
 
-        keyMaterialsRef.current = turntable.railMaterials;
         ledMaterialRef.current = turntable.ledMaterial;
 
         /**
@@ -1431,20 +1298,17 @@ export function VinylStage({
         );
         registerHitbox(
             turntable.controls.next,
-            [0.26, 0.14, 0.26],
+            [0.3, 0.16, 0.3],
             {kind: 'transport', value: 'next'},
             highlightMaterial(turntable.controls.next),
         );
-        for (const key of Object.keys(turntable.rail) as VinylRailKey[]) {
-            const target = turntable.rail[key];
-            if (!target) continue;
-            registerHitbox(
-                target,
-                [0.24, 0.14, 0.24],
-                {kind: 'rail', value: key},
-                turntable.railMaterials[key] ?? null,
-            );
-        }
+
+        /* ---- 3D 覆盖层：歌词 / 侧栏面板 / 功能栏（全部 Billboard 画布平面） ---- */
+        const overlayLayer = createOverlay();
+        scene.add(overlayLayer.group);
+        overlayApiRef.current = overlayLayer;
+        overlayLayer.setData(overlayDataRef.current);
+        for (const interactive of overlayLayer.interactives) interactives.push(interactive);
 
         /* 把「可换封面的两个材质」暴露给外部 effect（切歌时只换贴图，不重建场景） */
         coverRef.current.album = album.coverMaterial;
@@ -1660,14 +1524,10 @@ export function VinylStage({
 
         const raycaster = new THREE.Raycaster();
         const pointerNdc = new THREE.Vector2();
-        let pressed:
-            | {
-                  action: {kind: 'transport'; value: 'play' | 'prev' | 'next'} | {kind: 'rail'; value: VinylRailKey};
-                  x: number;
-                  y: number;
-                  pointerId: number;
-              }
-            | null = null;
+        type PressAction =
+            | {kind: 'transport'; value: 'play' | 'prev' | 'next'}
+            | {kind: 'overlay'; action: VinylOverlayAction};
+        let pressed: {action: PressAction; x: number; y: number; pointerId: number} | null = null;
         let hoveredMaterial: THREE.MeshStandardMaterial | null = null;
         let hoverTick = 0;
 
@@ -1676,24 +1536,16 @@ export function VinylStage({
             material: THREE.MeshStandardMaterial;
             baseColor: THREE.Color;
             baseIntensity: number;
-            railKey?: VinylRailKey;
         }[] = [];
-        const trackMaterial = (
-            material: THREE.MeshStandardMaterial | null,
-            railKey?: VinylRailKey,
-        ) => {
+        const trackMaterial = (material: THREE.MeshStandardMaterial | null) => {
             if (!material) return;
             if (materialStates.some((state) => state.material === material)) return;
             materialStates.push({
                 material,
                 baseColor: material.emissive.clone(),
                 baseIntensity: material.emissiveIntensity,
-                railKey,
             });
         };
-        for (const key of Object.keys(turntable.railMaterials) as VinylRailKey[]) {
-            trackMaterial(turntable.railMaterials[key] ?? null, key);
-        }
         trackMaterial(highlightMaterial(turntable.controls.play));
         trackMaterial(highlightMaterial(turntable.controls.prev));
         trackMaterial(highlightMaterial(turntable.controls.next));
@@ -1723,23 +1575,26 @@ export function VinylStage({
             }
         };
 
-        const pick = (event: PointerEvent) => {
+        const pick = (event: PointerEvent): THREE.Intersection | null => {
             const rect = stage.getBoundingClientRect();
             if (rect.width < 2 || rect.height < 2) return null;
             pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
             pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
             raycaster.setFromCamera(pointerNdc, camera);
             const hits = raycaster.intersectObjects(interactives, false);
-            return hits.length > 0 ? hits[0].object : null;
+            return hits.length > 0 ? hits[0] : null;
         };
 
         const updateHover = (event: PointerEvent) => {
             const hit = pick(event);
-            hoveredMaterial = hit ? ((hit.userData.material as THREE.MeshStandardMaterial | null) ?? null) : null;
-            stage.style.cursor = hit ? 'pointer' : '';
+            const object = hit?.object ?? null;
+            hoveredMaterial = object
+                ? ((object.userData.material as THREE.MeshStandardMaterial | null) ?? null)
+                : null;
+            stage.style.cursor = object ? 'pointer' : '';
         };
 
-        const fireAction = (action: {kind: 'transport'; value: 'play' | 'prev' | 'next'} | {kind: 'rail'; value: VinylRailKey}) => {
+        const fireAction = (action: PressAction) => {
             playClick();
             if (action.kind === 'transport') {
                 if (action.value === 'play') actionRef.current.onTogglePlay?.();
@@ -1747,7 +1602,7 @@ export function VinylStage({
                 else actionRef.current.onNext?.();
                 return;
             }
-            actionRef.current.onRailAction?.(action.value);
+            actionRef.current.onOverlayAction?.(action.action);
         };
 
         const endDrag = (event: PointerEvent) => {
@@ -1770,17 +1625,27 @@ export function VinylStage({
             if (event.pointerType === 'mouse' && event.button !== 0) return;
             const hit = pick(event);
             if (hit) {
-                /* 点实体键：不启动拖拽，按下即记录，抬起才判定点击 */
-                pressed = {
-                    action: hit.userData.action as
-                        | {kind: 'transport'; value: 'play' | 'prev' | 'next'}
-                        | {kind: 'rail'; value: VinylRailKey},
-                    x: event.clientX,
-                    y: event.clientY,
-                    pointerId: event.pointerId,
-                };
-                stage.setPointerCapture(event.pointerId);
-                return;
+                /* 覆盖层：按 uv 换算成「哪一行 / 哪个按钮」；实体键：用注册好的动作 */
+                const overlayHit = overlayLayer.hit(hit);
+                const action: PressAction | null = overlayHit
+                    ? {kind: 'overlay', action: overlayHit}
+                    : hit.object.userData.action
+                      ? {
+                            kind: 'transport',
+                            value: hit.object.userData.action.value as 'play' | 'prev' | 'next',
+                        }
+                      : null;
+                if (action) {
+                    /* 点实体键 / 面板：不启动拖拽，按下即记录，抬起才判定点击 */
+                    pressed = {
+                        action,
+                        x: event.clientX,
+                        y: event.clientY,
+                        pointerId: event.pointerId,
+                    };
+                    stage.setPointerCapture(event.pointerId);
+                    return;
+                }
             }
             dragging = true;
             lastPointerX = event.clientX;
@@ -1856,24 +1721,23 @@ export function VinylStage({
             hoverX += (pointerX - hoverX) * (1 - Math.exp(-delta * 4));
             hoverY += (pointerY - hoverY) * (1 - Math.exp(-delta * 4));
 
-            if (!reduceMotion && playingRef.current) {
-                /* 唱盘严格跟随播放态：暂停/未播放时停在当前角度（预备接口，
-                   后续接主播放器时不需要再改场景）。速度比旧版更快，标签与
-                   贴纸的偏心才看得出来。 */
-                turntable.record.rotation.y = (turntable.record.rotation.y - delta * 1.05) % (Math.PI * 2);
+            /* 唱盘严格跟随播放态（33⅓ RPM ≈ 3.49 rad/s）。**不受 reduced-motion 影响**：
+               转动是「正在播放」的核心表达，不是装饰动画；被它关掉会看起来像死模型。 */
+            if (playingRef.current) {
+                /* 33⅓ RPM ≈ 3.49 rad/s：以前写 1.05（≈10 RPM），看起来像没转 */
+                turntable.record.rotation.y = (turntable.record.rotation.y - delta * 3.49) % (Math.PI * 2);
                 dust.rotation.y += delta * 0.008;
             }
 
-            /* ---- 开关驱动建模：材质自发光 / 功能键工作灯 / 唱机 LED ----
-               目标值全部来自页面（`railActiveKey`）或指针悬停，3D 自己不存状态；
+            /* ---- 开关驱动建模：实体键自发光 / 工作灯 / 唱机 LED ----
+               目标值全部来自页面（`overlay.rail` 的 active）或指针悬停，3D 自己不存状态；
                这里只做阻尼逼近，`prefers-reduced-motion` 时直接到位。 */
             const activeKey = railActiveRef.current;
             const ease = reduceMotion ? 1 : 1 - Math.exp(-delta * 10);
             for (const state of materialStates) {
-                const active = !!state.railKey && state.railKey === activeKey;
                 const hovered = hoveredMaterial === state.material;
-                const targetIntensity = active ? 1.15 : hovered ? 0.85 : state.baseIntensity;
-                emissiveScratch.setHex(active || hovered ? 0x6b4eff : state.baseColor.getHex());
+                const targetIntensity = hovered ? 0.9 : state.baseIntensity;
+                emissiveScratch.setHex(hovered ? 0x6b4eff : state.baseColor.getHex());
                 state.material.emissive.lerp(emissiveScratch, ease);
                 state.material.emissiveIntensity +=
                     (targetIntensity - state.material.emissiveIntensity) * ease;
@@ -1897,12 +1761,17 @@ export function VinylStage({
             camera.lookAt(lookTarget);
             camera.updateMatrixWorld();
 
+            /* 覆盖层每帧贴到相机前方（固定距离 + 朝向相机）：视角转动时大小不变 */
+            overlayLayer.update(camera);
+
             renderer.render(scene, camera);
         });
 
         return () => {
             disposed = true;
             renderer.setAnimationLoop(null);
+            overlayApiRef.current = null;
+            overlayLayer.dispose();
             resizeObserver.disconnect();
             window.removeEventListener('resize', resize);
             motionQuery.removeEventListener('change', onMotionChange);
@@ -2035,6 +1904,11 @@ export function VinylStage({
             if (applyCoverRef.current === apply) applyCoverRef.current = null;
         };
     }, [coverUrl]);
+
+    /* 覆盖层数据变化 → 重画画布贴图（场景不重建） */
+    useEffect(() => {
+        overlayApiRef.current?.setData(overlay);
+    }, [overlay]);
 
     return (
         <section

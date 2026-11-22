@@ -168,6 +168,89 @@
     will-change: transform;
 }
 
+/* ---------- 搜索面板的隐藏输入（唯一 HTML 输入面） ---------- */
+
+.hiddenInput {
+    position: absolute;
+    left: 50%;
+    bottom: 12%;
+    z-index: 8;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0.01;
+    background: transparent;
+    color: transparent;
+    caret-color: transparent;
+    pointer-events: auto;
+}
+
+/* ---------- WebGL 失败兜底 ---------- */
+
+.fallbackLyrics {
+    position: absolute;
+    inset: calc(var(--immersion-topbar-height) + var(--space-6)) 35% 20% var(--immersion-lyrics-padding-x);
+    z-index: 3;
+    display: flex;
+    min-height: 0;
+}
+
+.fallbackPanel {
+    position: absolute;
+    top: 10%;
+    right: calc(var(--immersion-rail-button-size) + var(--space-5));
+    bottom: 10%;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    width: min(320px, 40vw);
+    padding: var(--space-3);
+    border: 1px solid var(--immersion-rail-button-border);
+    border-radius: var(--radius-lg);
+    background: var(--immersion-drawer-bg);
+    overflow-y: auto;
+}
+
+.fallbackPanelHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--immersion-text-muted);
+    font-size: var(--font-size-xs);
+    letter-spacing: var(--table-header-spacing);
+    text-transform: uppercase;
+}
+
+.fallbackList {
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.fallbackList li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--space-2);
+    color: var(--immersion-text);
+    font-size: var(--font-size-sm);
+    text-align: center;
+}
+
+.fallbackList small {
+    color: var(--immersion-text-muted);
+    font-size: var(--font-size-xs);
+}
+
+.fallbackEmpty {
+    margin: 0;
+    padding: var(--space-6) var(--space-2);
+    color: var(--immersion-text-muted);
+    font-size: var(--font-size-sm);
+    text-align: center;
+}
+
 /* ---------- 无障碍 / WebGL 失败兜底（平时不可见、不挡事件） ---------- */
 
 .fallbackTransport,
