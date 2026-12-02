@@ -58,9 +58,8 @@ interface DonePayload {
 /** 订阅一个核心事件；返回退订函数。无核心时是安全的空操作。 */
 async function listenCore<T>(event: string, handler: (payload: T) => void): Promise<() => void> {
     if (!coreAvailable()) return () => undefined;
-    const {listen} = await import('@tauri-apps/api/event');
-    const unlisten = await listen<T>(event, (message) => handler(message.payload));
-    return unlisten;
+    const {listenHostEvent} = await import('./host');
+    return listenHostEvent<T>(event, (message) => handler(message.payload));
 }
 
 /**

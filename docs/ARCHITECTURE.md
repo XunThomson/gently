@@ -785,11 +785,28 @@ OpenAPI-over-HTTP 代码生成、Postgres/Redis/BullMQ/Docker。**新增**的必
 （切片里写了调用只说明 store 有这个能力，没有视图用那个 action 就等于摸不到）。
 白名单 `DELIBERATE` 只放产品取舍并写理由，每次运行都会打印，接了界面会提示移除。
 
-## 12. 与 Tauri 的边界
+## 12. 宿主边界（Tauri / Electron）
 
+- **两个桌面宿主共用同一份渲染层**：`services/host/**` 把命令（`invokeHostEntry`）、
+  事件（`listenHostEvent` / `emitHostEvent`）与窗口能力（`HostWindow`）收敛成一组抽象；
+  `isHost()` 是「有任一桌面宿主」的唯一判据。`src-tauri` 与 `src-electron` 都只是薄适配层，
+  业务逻辑仍然只在 `core` / `pet-core`（单一实现，不因宿主复制）。
 - `services/window.service.ts` 封装最小化 / 最大化 / 关闭 / 置顶 / 小窗；
-  浏览器环境为安全空操作，仅在 Tauri 宿主动态 `import('@tauri-apps/api/window')`。
-- 后续本地文件、下载落盘、插件运行时等能力同样从 `services/` 进入，视图不直接调用 Tauri API。
+  浏览器环境为安全空操作，Tauri 分支只在 `services/host/window.ts` 里动态
+  `import('@tauri-apps/api/window')`。
+- **Electron 宿主（`src-electron`）**：
+  - 核心走 sidecar：`daemon` crate（`gently-core-daemon`）把同一份 `gently_core::dispatch` /
+    `pet_core::dispatch` 以 JSON-Lines over stdio 暴露（**stdout 只走协议**，日志走 stderr）；
+    主进程按行收发，`{type:'event'}` 行广播到全部窗口——与 Tauri `emit` 同义。核心是同步的
+    SQLite / QuickJS，必须独立进程，不能塞进主进程事件循环。
+  - 窗口：`WindowManager` 一一对应四个窗口（main / desktop-lyrics / pet / pet-panel）；
+    坐标全程 DIP（适配层 `scaleFactor()` 固定回报 1，前端「CSS × scaleFactor」换算成为恒等）。
+  - 生产形态走自定义标准协议 `gently://app/`（映射 `dist/`，深链接回退 index.html）——
+    与 Tauri 的 `tauri://localhost` 同义；开发形态用 Vite（1420）+ `?window=<label>` 路由辅助窗口。
+  - 宠物宿主能力：`src-electron/pet-watch.ts` 对应 `src-tauri/src/pet_watch.rs`（60ms 轮询、
+    16 向看向、热区点击穿透、走动门控读 `pet.tick` 的 motion），不新增契约。
+  - 入口：`pnpm electron:dev`（daemon + Vite + esbuild watch）/ `pnpm electron:start`（打包后的 `dist/`）。
+- 后续本地文件、下载落盘、插件运行时等能力同样从 `services/` 进入，视图不直接调用宿主 API。
 - **数据目录（R87）**：根目录由 `core/src/paths.rs::resolve_data_paths` 裁决，
   优先级 `GENTLY_DATA_DIR` 环境变量 > 迁移指针文件 > 便携版（exe 同目录有 `portable.txt`
   → `<exe>/data`）> 系统默认（`app_data_dir`）。`src-tauri/src/lib.rs` 只负责把

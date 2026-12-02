@@ -1,4 +1,4 @@
-import {isTauri} from './window.service';
+import {hostOpenExternal, hostRevealPath} from './host';
 
 /**
  * 「在文件夹中显示」在哪些形态下成立（纯谓词，冒烟直接钉）。
@@ -13,18 +13,12 @@ export function revealInDirAvailable(mobile: boolean): boolean {
 
 /**
  * 文件系统 / 系统集成能力封装。
- * 浏览器 / `vite dev` 下为安全空操作，仅在 Tauri 宿主内调用原生能力。
+ * 浏览器 / `vite dev` 下为安全空操作，仅在桌面宿主内调用原生能力。
  */
 export const fileService = {
     /** 在系统文件管理器中定位文件 */
     async revealInDir(path: string): Promise<void> {
-        if (!isTauri()) return;
-        try {
-            const {revealItemInDir} = await import('@tauri-apps/plugin-opener');
-            await revealItemInDir(path);
-        } catch (err) {
-            console.warn('[file] 定位文件失败', err);
-        }
+        await hostRevealPath(path);
     },
 
     /**
@@ -34,14 +28,6 @@ export const fileService = {
      * 假装成功会让回调监听白等到超时。浏览器预览下返回 `false`（没有宿主能力）。
      */
     async openExternal(url: string): Promise<boolean> {
-        if (!isTauri()) return false;
-        try {
-            const {openUrl} = await import('@tauri-apps/plugin-opener');
-            await openUrl(url);
-            return true;
-        } catch (err) {
-            console.warn('[file] 打开外部地址失败', err);
-            return false;
-        }
+        return hostOpenExternal(url);
     },
 };

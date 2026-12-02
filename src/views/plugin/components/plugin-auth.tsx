@@ -6,7 +6,7 @@ import {Button} from '../../../components/ui/button';
 import {BadgeCell, TextCell} from '../../../components/ui/data-table';
 import {useConfirm} from '../../../hooks/useConfirm';
 import {errorText} from '../../../i18n/errors';
-import {isTauri} from '../../../services';
+import {isHost} from '../../../services';
 import {oauthBegin, oauthCancel, oauthListen, oauthSignOut, oauthStatus} from '../../../services/core.oauth';
 import styles from '../plugin.module.css';
 
@@ -150,7 +150,7 @@ export function PluginAuth({plugin}: {plugin: PluginInfo}) {
                         <Button
                             size="sm"
                             variant={authorized ? 'ghost' : 'primary'}
-                            disabled={busy || !isTauri()}
+                            disabled={busy || !isHost()}
                             onClick={() => void authorize()}
                         >
                             {authorized ? t('page.plugin.authReauthorize') : t('page.plugin.authAuthorize')}
@@ -170,7 +170,7 @@ export function PluginAuth({plugin}: {plugin: PluginInfo}) {
                 {t(persistent === false ? 'page.plugin.authRestartHint' : 'page.plugin.authStoredHint')}
             </p>
             {!declared.pkce && <p className={styles.hint}>{t('page.plugin.authNoPkceHint')}</p>}
-            {!isTauri() && <p className={styles.hint}>{t('page.plugin.authDesktopOnly')}</p>}
+            {!isHost() && <p className={styles.hint}>{t('page.plugin.authDesktopOnly')}</p>}
             {error && <TextCell tone="danger">{error}</TextCell>}
         </div>
     );

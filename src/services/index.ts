@@ -20,9 +20,9 @@ export type {
     BackgroundSaveResult,
     WebSaveResult,
 } from './background.service';
+export {isHost, isTauriHost, isElectronHost} from './host';
 export {
     windowService,
-    isTauri,
     desktopWindowActionsAvailable,
     DESKTOP_LYRICS_LABEL,
     DESKTOP_LYRICS_EVENTS,

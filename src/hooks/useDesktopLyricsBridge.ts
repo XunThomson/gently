@@ -1,7 +1,8 @@
 import {useEffect, useRef} from 'react';
 import {activeLyricIndex} from '../utils/lyrics';
 import {isMobilePlatform} from '../utils/platform';
-import {DESKTOP_LYRICS_EVENTS, isTauri} from '../services';
+import {DESKTOP_LYRICS_EVENTS, isHost} from '../services';
+import {emitHostEvent, listenHostEvent} from '../services/host';
 import {useActions, usePlayerState, useSelect} from '../store';
 import type {PlayerState} from '../store/types';
 import type {ThemeMode} from '../theme';
@@ -12,9 +13,6 @@ import {
     subscribeLyricsWindowSettings,
     type LyricsWindowSettings,
 } from '../utils/lyricsWindowSettings';
-
-let eventApi: Promise<typeof import('@tauri-apps/api/event')> | null = null;
-const events = () => (eventApi ??= import('@tauri-apps/api/event'));
 
 /** 没有「下一行」时，当前行按 4 秒唱完算（逐字展开的兜底长度） */
 const LAST_LINE_SECONDS = 4;
@@ -72,23 +70,22 @@ export function useDesktopLyricsBridge(): void {
 
     useEffect(() => {
         /* 手机端没有「第二个透明置顶窗口」（P4 才谈通知栏/悬浮窗替代），桥一律不挂 */
-        if (!isTauri() || isMobilePlatform()) return;
+        if (!isHost() || isMobilePlatform()) return;
         let disposed = false;
 
         const push = () => {
-            void events().then(({emit}) => {
-                if (!disposed) void emit(DESKTOP_LYRICS_EVENTS.update, payloadRef.current);
-            });
+            if (!disposed) void emitHostEvent(DESKTOP_LYRICS_EVENTS.update, payloadRef.current);
         };
 
         push();
         const timer = window.setInterval(push, 1000);
 
         let unlisten: (() => void) | undefined;
-        void events().then(async ({listen}) => {
-            unlisten = await listen(DESKTOP_LYRICS_EVENTS.closed, () => {
-                setDesktopLyricsOpen(false);
-            });
+        void listenHostEvent(DESKTOP_LYRICS_EVENTS.closed, () => {
+            setDesktopLyricsOpen(false);
+        }).then((stop) => {
+            if (disposed) stop();
+            else unlisten = stop;
         });
 
         /* 显示设置（背景 / 逐字展开）在设置页改完要**立刻**生效，不等 1s 心跳：
@@ -110,10 +107,8 @@ export function useDesktopLyricsBridge(): void {
        偏移也算：暂停时调偏移，`active` 可能不变，但桌上那行必须马上跟着挪（否则要等 1s 心跳，
        用户会以为「校正没生效」）。 */
     useEffect(() => {
-        if (!isTauri() || isMobilePlatform()) return;
-        void events().then(({emit}) => {
-            void emit(DESKTOP_LYRICS_EVENTS.update, payloadRef.current);
-        });
+        if (!isHost() || isMobilePlatform()) return;
+        void emitHostEvent(DESKTOP_LYRICS_EVENTS.update, payloadRef.current);
     }, [
         currentId,
         active,

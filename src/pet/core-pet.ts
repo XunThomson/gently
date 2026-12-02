@@ -27,6 +27,8 @@ import {
     PET_WALK_EVENT,
     windowService,
 } from '../services/window.service';
+import {emitHostEvent, listenHostEvent} from '../services/host';
+import {availableMonitors, getCurrentWindow} from '../services/host/window';
 import {
     PET_SIZE_MAX,
     PET_SIZE_MIN,
@@ -566,8 +568,7 @@ export function createCorePet(): PetDefinition {
             const measureAnchor = async (): Promise<Point | null> => {
                 if (!inPetWindow) return null;
                 try {
-                    const {getCurrentWindow} = await import('@tauri-apps/api/window');
-                    const win = getCurrentWindow();
+                    const win = await getCurrentWindow();
                     const [origin, scale] = await Promise.all([win.outerPosition(), win.scaleFactor()]);
                     return {
                         x: Math.round(origin.x + anchorOffset.x * scale),
@@ -589,8 +590,7 @@ export function createCorePet(): PetDefinition {
                    把**当前脚底锚点**写进 localStorage（两个窗口同源共享）。 */
                 void (async () => {
                     try {
-                        const {getCurrentWindow} = await import('@tauri-apps/api/window');
-                        const win = getCurrentWindow();
+                        const win = await getCurrentWindow();
                         let saveTimer: number | null = null;
                         const saveAnchor = () => {
                             if (saveTimer !== null) window.clearTimeout(saveTimer);
@@ -632,9 +632,7 @@ export function createCorePet(): PetDefinition {
                 updateOverlays();
                 const open = isPetSurfaceOpen(surface);
                 if (open === wasOpen) return;
-                void import('@tauri-apps/api/event')
-                    .then(({emit}) => emit(PET_MENU_EVENT, {open}))
-                    .catch(() => undefined);
+                void emitHostEvent(PET_MENU_EVENT, {open}).catch(() => undefined);
             };
 
             const dismissSurface = () => setSurface('none');
@@ -948,22 +946,21 @@ export function createCorePet(): PetDefinition {
 
             void (async () => {
                 try {
-                    const {listen} = await import('@tauri-apps/api/event');
                     const listeners = await Promise.all([
-                        listen<number>(PET_LOOK_EVENT, (event) => {
+                        listenHostEvent<number>(PET_LOOK_EVENT, (event) => {
                             if (typeof event.payload === 'number') lookDir = event.payload;
                         }),
-                        listen<number>(PET_WALK_EVENT, (event) => {
+                        listenHostEvent<number>(PET_WALK_EVENT, (event) => {
                             if (typeof event.payload === 'number') walkDir = event.payload === 0 ? null : event.payload;
                         }),
-                        listen<{size: string}>(PET_SIZE_EVENT, (event) => {
+                        listenHostEvent<{size: string}>(PET_SIZE_EVENT, (event) => {
                             applySize(parsePetSize(event.payload?.size));
                         }),
-                        listen<{enabled: boolean}>(PET_ROAM_EVENT, (event) => {
+                        listenHostEvent<{enabled: boolean}>(PET_ROAM_EVENT, (event) => {
                             roam = event.payload.enabled;
                             updateStatus();
                         }),
-                        listen(PET_PROFILE_EVENT, () => void refreshProfile()),
+                        listenHostEvent(PET_PROFILE_EVENT, () => void refreshProfile()),
                     ]);
                     if (disposed) for (const unlisten of listeners) unlisten();
                     else subscriptions.push(...listeners);
@@ -1015,9 +1012,7 @@ export function createCorePet(): PetDefinition {
                 if (dragging === next) return;
                 dragging = next;
                 body.classList.toggle(styles.dragging, next);
-                void import('@tauri-apps/api/event')
-                    .then(({emit}) => emit(PET_DRAGGING_EVENT, {dragging: next}))
-                    .catch(() => undefined);
+                void emitHostEvent(PET_DRAGGING_EVENT, {dragging: next}).catch(() => undefined);
             };
             const flushMove = () => {
                 if (moveFrame !== null) window.cancelAnimationFrame(moveFrame);
@@ -1045,12 +1040,9 @@ export function createCorePet(): PetDefinition {
                 }
                 void (async () => {
                     try {
-                        const {availableMonitors, getCurrentWindow, PhysicalPosition} =
-                            await import('@tauri-apps/api/window');
-                        const handle = getCurrentWindow();
+                        const handle = await getCurrentWindow();
                         windowHandle = {
-                            setPosition: (position) =>
-                                handle.setPosition(new PhysicalPosition(Math.round(position.x), Math.round(position.y))),
+                            setPosition: (position) => handle.setPosition(position),
                         };
                         const [origin, size, scale, monitors] = await Promise.all([
                             handle.outerPosition(),
@@ -1304,14 +1296,10 @@ export function createCorePet(): PetDefinition {
                     if (swallowTimer !== null) window.clearTimeout(swallowTimer);
                     if (moveFrame !== null) window.cancelAnimationFrame(moveFrame);
                     if (surface !== 'none') {
-                        void import('@tauri-apps/api/event')
-                            .then(({emit}) => emit(PET_MENU_EVENT, {open: false}))
-                            .catch(() => undefined);
+                        void emitHostEvent(PET_MENU_EVENT, {open: false}).catch(() => undefined);
                     }
                     if (dragging) {
-                        void import('@tauri-apps/api/event')
-                            .then(({emit}) => emit(PET_DRAGGING_EVENT, {dragging: false}))
-                            .catch(() => undefined);
+                        void emitHostEvent(PET_DRAGGING_EVENT, {dragging: false}).catch(() => undefined);
                     }
                     unsubscribe();
                     for (const unlisten of subscriptions) unlisten();

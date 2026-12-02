@@ -102,15 +102,18 @@
 
 ```bash
 pnpm typecheck   # tsc --noEmit（只读）
+pnpm typecheck:electron  # Electron 主进程 / 预加载类型（独立 tsconfig）
 pnpm smoke       # 冒烟测试：状态层断言 + 全部组件可渲染 + i18n/CSS token 守卫 + 假宿主下的桌面端分支（643 项）
 pnpm check:contract  # 契约守卫：文档 ↔ Rust 命令/事件清单 ↔ 前端服务层与事件常量（含事件名字符集，双向）
 pnpm check:reachability  # 界面可达性守卫：每条契约能力是否真能从界面走到（有封装却没人调用 → 失败）
 pnpm check:pet    # 宠物域：独立性（无 gently-core / 无 tauri / 无仓内相对依赖）+ 契约表 ↔ 清单
 pnpm docs:index  # 从条目元数据生成三层索引（README 路由、分册目录、AGENTS 高频段）
 pnpm docs:check  # 文档守卫：元数据/地图/条目/链接/锚点/预算/漂移/真实日志检索
-pnpm verify      # 一次跑完：docs:check + typecheck + smoke + 契约 + 可达性 + cargo test（两个 core + 宿主）+ check:pet
+pnpm verify      # 一次跑完：docs:check + typecheck（含 Electron）+ smoke + 契约 + 可达性 + cargo test（两个 core + 宿主 + sidecar）+ check:pet
 pnpm dev / pnpm build  # 开发 / 构建（tsc && vite build）
-pnpm tauri dev   # 桌面端
+pnpm tauri dev   # Tauri 桌面端
+pnpm electron:dev   # Electron 宿主开发：构建 sidecar + Vite(1420) + esbuild watch + electron
+pnpm electron:build # 打包主进程 / 预加载 → dist-electron/（esbuild，CJS）；electron:start 运行生产形态
 pnpm package:portable          # 离线打包便携版 zip（release/，含 SHA256）；只出 exe 用 pnpm tauri build --no-bundle
 pnpm build:android             # 安卓一键构建（debug APK → release/，含 SHA256）；-Check 只检查环境
                                # 参数直接追加：pnpm build:android -Release / -SkipWeb / -Target universal

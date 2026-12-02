@@ -3,7 +3,7 @@ import {registerMusicSource} from './registry';
 import type {MusicSourcePlugin} from './types';
 
 /**
- * 内置**演示源**（`mock` / `bilibili` / `netease`）：只在**没有 Tauri 宿主**时存在。
+ * 内置**演示源**（`mock` / `bilibili` / `netease`）：只在**没有桌面宿主**时存在。
  *
  * 为什么要在模块加载时就判定：这三个源的数据来自 `src/mock/**`，其中还捆着一份
  * 真音频当「可播放地址」——桌面上它们**不是**用户的数据，混在插件列表里就是
@@ -11,7 +11,8 @@ import type {MusicSourcePlugin} from './types';
  *
  * 这里**不能** import `src/services/**` 的 `coreAvailable()` 来判定：`src/services/**`
  * 反过来要 import 本模块（`catalog.service` / `library.service`），模块环会让
- * 「谁先求值」变得不可预测。判定条件与 `window.service` 的 `isTauri()` 保持一致，
+ * 「谁先求值」变得不可预测。判定条件与 `src/services/host` 的 `isHost()` 保持一致
+ * （Tauri 看 `__TAURI_INTERNALS__`，Electron 看预加载桥 `gentlyHost`），
  * 是一行运行时常量，重复一份的代价远小于一个环。
  *
  * 判定放在模块顶层是有意的：动态 `import()` 只在浏览器预览真的执行，
@@ -20,7 +21,10 @@ import type {MusicSourcePlugin} from './types';
  * 注册的**完成时机是异步的**（`demoSourcesReady`）：视图拿不到「注册还没跑完」的中间态，
  * 因为第一帧渲染远晚于一次微任务；测试要立刻读注册表时 await 那个 Promise。
  */
-const hostPresent = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+const hostPresent =
+    typeof window !== 'undefined' &&
+    ('__TAURI_INTERNALS__' in window ||
+        (window as Window & {gentlyHost?: {kind?: string}}).gentlyHost?.kind === 'electron');
 
 /** 演示源是否可用：**只有浏览器预览**（没有核心）才是 `true`。 */
 export const demoSourcesEnabled: boolean = !hostPresent;

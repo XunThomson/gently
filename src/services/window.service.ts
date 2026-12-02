@@ -25,9 +25,13 @@ import {
     type PetSize,
 } from '../utils/petPresentation';
 import {isMobilePlatform} from '../utils/platform';
-
-export const isTauri = (): boolean =>
-    typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+import {emitHostEvent, isHost} from './host';
+import {
+    availableMonitors,
+    getCurrentWindow,
+    getWindowByLabel,
+    type HostWindow,
+} from './host/window';
 
 /** 桌面歌词窗口（`tauri.conf.json` 里的 label；启动时隐藏，按需显示） */
 export const DESKTOP_LYRICS_LABEL = 'desktop-lyrics';
@@ -55,18 +59,22 @@ export const DESKTOP_LYRICS_EVENTS = {
     closed: 'gently:lyrics:closed',
 } as const;
 
-async function currentWindow() {
-    const {getCurrentWindow} = await import('@tauri-apps/api/window');
+async function currentWindow(): Promise<HostWindow> {
     return getCurrentWindow();
 }
 
-async function run(action: (win: Awaited<ReturnType<typeof currentWindow>>) => Promise<unknown>) {
-    if (!isTauri()) return;
+async function run(action: (win: HostWindow) => Promise<unknown>) {
+    if (!isHost()) return;
     try {
         await action(await currentWindow());
     } catch (err) {
         console.warn('[window] 原生窗口操作失败', err);
     }
+}
+
+/** 窗口间事件：无宿主时静默丢弃（事件只用于同步，失败不该影响本地状态）。 */
+function fireHostEvent(event: string, payload?: unknown): void {
+    void emitHostEvent(event, payload).catch(() => undefined);
 }
 
 /**
@@ -78,30 +86,25 @@ async function run(action: (win: Awaited<ReturnType<typeof currentWindow>>) => P
  * 看起来像 bug，其实是调用了一个不该存在的入口）。
  */
 export function desktopWindowActionsAvailable(
-    tauri: boolean = isTauri(),
+    host: boolean = isHost(),
     mobile: boolean = isMobilePlatform(),
 ): boolean {
-    return tauri && !mobile;
+    return host && !mobile;
 }
 
-async function runDesktop(
-    action: (win: Awaited<ReturnType<typeof currentWindow>>) => Promise<unknown>,
-) {
+async function runDesktop(action: (win: HostWindow) => Promise<unknown>) {
     if (!desktopWindowActionsAvailable()) return;
     await run(action);
 }
 
-type NativeWindow = Awaited<ReturnType<typeof currentWindow>>;
-
 /** 统一「改尺寸 + 置顶 + 可选居中」的顺序，避免两个入口各写一遍 */
 async function applyWindowSize(
-    win: NativeWindow,
+    win: HostWindow,
     size: {width: number; height: number},
     options: {alwaysOnTop: boolean; center?: boolean},
 ): Promise<void> {
-    const {LogicalSize} = await import('@tauri-apps/api/window');
     await win.setAlwaysOnTop(options.alwaysOnTop);
-    await win.setSize(new LogicalSize(size.width, size.height));
+    await win.setSize(size);
     if (options.center) await win.center();
 }
 
@@ -129,7 +132,7 @@ export const windowService = {
      * 浏览器 / `vite dev` 没有原生窗口，恒为 `false`（调用方据此渲染「最大化」图标）。
      */
     isMaximized: async (): Promise<boolean> => {
-        if (!isTauri() || isMobilePlatform()) return false;
+        if (!isHost() || isMobilePlatform()) return false;
         try {
             return await (await currentWindow()).isMaximized();
         } catch (err) {
@@ -146,7 +149,7 @@ export const windowService = {
      * 标题栏重新挂载时据此恢复按钮的按下态，而不是默认成未置顶。
      */
     isAlwaysOnTop: async (): Promise<boolean> => {
-        if (!isTauri() || isMobilePlatform()) return false;
+        if (!isHost() || isMobilePlatform()) return false;
         try {
             return await (await currentWindow()).isAlwaysOnTop();
         } catch (err) {
@@ -164,7 +167,7 @@ export const windowService = {
      */
     onResized: async (listener: () => void): Promise<() => void> => {
         /* 手机上没有可拖动的窗口边框：外壳宽度不随 resize 变化（形态只看平台），订阅没有意义 */
-        if (!isTauri() || isMobilePlatform()) return () => undefined;
+        if (!isHost() || isMobilePlatform()) return () => undefined;
         try {
             return await (await currentWindow()).onResized(() => listener());
         } catch (err) {
@@ -199,7 +202,7 @@ export const windowService = {
 
     /** 桌面歌词窗口当前是否可见；浏览器 / 没有该窗口时 `false` */
     desktopLyricsVisible: async (): Promise<boolean> => {
-        if (!isTauri()) return false;
+        if (!isHost()) return false;
         try {
             const win = await lyricsWindow();
             return win ? await win.isVisible() : false;
@@ -214,7 +217,7 @@ export const windowService = {
      * 返回切换后的可见状态；`null` 表示没有 Tauri 宿主（浏览器预览）。
      */
     toggleDesktopLyrics: async (): Promise<boolean | null> => {
-        if (!isTauri()) return null;
+        if (!isHost()) return null;
         try {
             const win = await lyricsWindow();
             if (!win) return null;
@@ -245,7 +248,7 @@ export const windowService = {
      */
     setDesktopLyricsLocked: async (locked: boolean): Promise<boolean> => {
         writeLyricsLocked(locked);
-        if (!isTauri()) return locked;
+        if (!isHost()) return locked;
         try {
             const win = await lyricsWindow();
             if (win) await win.setIgnoreCursorEvents(locked);
@@ -257,7 +260,7 @@ export const windowService = {
 
     /** 隐藏桌面歌词窗口（歌词窗口自己的关闭按钮也用它） */
     hideDesktopLyrics: async (): Promise<void> => {
-        if (!isTauri()) return;
+        if (!isHost()) return;
         try {
             const win = await lyricsWindow();
             if (win) {
@@ -279,7 +282,7 @@ export const windowService = {
      * 自己关闭，宠物窗口继续只负责本体。
      */
     showPetPanel: async (): Promise<boolean> => {
-        if (!isTauri()) return false;
+        if (!isHost()) return false;
         try {
             const win = await petPanelWindow();
             if (!win) return false;
@@ -294,7 +297,7 @@ export const windowService = {
     },
 
     hidePetPanel: async (): Promise<void> => {
-        if (!isTauri()) return;
+        if (!isHost()) return;
         try {
             const win = await petPanelWindow();
             if (win) await win.hide();
@@ -304,7 +307,7 @@ export const windowService = {
     },
 
     petPanelVisible: async (): Promise<boolean> => {
-        if (!isTauri()) return false;
+        if (!isHost()) return false;
         try {
             const win = await petPanelWindow();
             return win ? await win.isVisible() : false;
@@ -321,7 +324,7 @@ export const windowService = {
      * 位置也不再受主窗口边界限制。
      */
     showPetWindow: async (): Promise<boolean> => {
-        if (!isTauri()) return false;
+        if (!isHost()) return false;
         try {
             const win = await petWindow();
             if (!win) return false;
@@ -338,7 +341,6 @@ export const windowService = {
             ]);
             /* 位置在屏幕外（拔掉副屏 / 改分辨率）时也重摆。Tauri 的 WebviewWindow
                没有 currentMonitor，这里用 outerPosition 与 availableMonitors 判断。 */
-            const {availableMonitors} = await import('@tauri-apps/api/window');
             const [position, monitors] = await Promise.all([
                 win.outerPosition().catch(() => null),
                 availableMonitors().catch(() => []),
@@ -372,11 +374,9 @@ export const windowService = {
             /* 锁定状态是持久化的：每次显示都重新同步一次（窗口重建后不会「自己解锁」） */
             const locked = windowService.petLocked();
             await win.setIgnoreCursorEvents(true);
-            void import('@tauri-apps/api/event').then(({emit}) => emit(PET_LOCK_EVENT, {locked}));
+            fireHostEvent(PET_LOCK_EVENT, {locked});
             /* 走动开关也要同步：宿主那边是常驻轮询，不知道前端存了什么 */
-            void import('@tauri-apps/api/event').then(({emit}) =>
-                emit(PET_ROAM_EVENT, {enabled: windowService.petRoam()}),
-            );
+            fireHostEvent(PET_ROAM_EVENT, {enabled: windowService.petRoam()});
             /* 宠物总是置顶窗口，show() 后可能抢走焦点；把主窗口重新拿回来，
                避免「进入软件先得点一下宠物才能操作」的锁死感（R145）。 */
             await (await currentWindow()).setFocus().catch(() => undefined);
@@ -394,7 +394,7 @@ export const windowService = {
      * 这里不再读窗口坐标——窗口坐标会随 HUD 上下翻转而变，拿它当位置会让宠物跳动。
      */
     hidePetWindow: async (): Promise<void> => {
-        if (!isTauri()) return;
+        if (!isHost()) return;
         try {
             const win = await petWindow();
             if (win) await win.hide();
@@ -406,7 +406,7 @@ export const windowService = {
 
     /** 宠物窗口当前是否可见（读取失败按「可见」处理，避免心跳每 5s 重摆窗口） */
     petWindowVisible: async (): Promise<boolean> => {
-        if (!isTauri()) return false;
+        if (!isHost()) return false;
         try {
             const win = await petWindow();
             return win ? await win.isVisible() : false;
@@ -425,9 +425,7 @@ export const windowService = {
         } catch {
             /* 存储被禁用：本次生效，重启后不记忆 */
         }
-        void import('@tauri-apps/api/event')
-            .then(({emit}) => emit(PET_SIZE_EVENT, {size: clamped}))
-            .catch(() => undefined);
+        fireHostEvent(PET_SIZE_EVENT, {size: clamped});
     },
 
     /**
@@ -440,7 +438,7 @@ export const windowService = {
         content: {width: number; height: number},
         anchor?: Point,
     ): Promise<PetWindowLayoutState | null> => {
-        if (!isTauri()) return null;
+        if (!isHost()) return null;
         try {
             const win = await petWindow();
             return win ? await resizePetWindowToContent(win, content, anchor ?? readPetAnchor()) : null;
@@ -463,9 +461,7 @@ export const windowService = {
         } catch {
             /* 存储被禁用：本次生效，重启后不记忆 */
         }
-        void import('@tauri-apps/api/event')
-            .then(({emit}) => emit(PET_ROAM_EVENT, {enabled}))
-            .catch(() => undefined);
+        fireHostEvent(PET_ROAM_EVENT, {enabled});
     },
 
     /**
@@ -481,12 +477,11 @@ export const windowService = {
         } catch {
             /* 存储被禁用：本次生效，重启后不记忆 */
         }
-        if (!isTauri()) return locked;
+        if (!isHost()) return locked;
         /* 锁定状态要告诉宿主：宠物窗口的穿透是宿主按「光标在不在精灵上」自动切的，
            手动锁定必须优先，否则会被自动判定覆盖掉。 */
         try {
-            const {emit} = await import('@tauri-apps/api/event');
-            await emit(PET_LOCK_EVENT, {locked});
+            await emitHostEvent(PET_LOCK_EVENT, {locked});
             const win = await petWindow();
             if (win) await win.setIgnoreCursorEvents(locked);
         } catch (err) {
@@ -510,14 +505,12 @@ export const windowService = {
     },
 
     notifyPetProfileChanged: (): void => {
-        void import('@tauri-apps/api/event')
-            .then(({emit}) => emit(PET_PROFILE_EVENT))
-            .catch(() => undefined);
+        fireHostEvent(PET_PROFILE_EVENT);
     },
 
     /** 宠物窗口请求关闭时通知主窗口（主窗口据此把开关关掉） */
     notifyPetWindowClosed: (): void => {
-        void import('@tauri-apps/api/event').then(({emit}) => emit(PET_WINDOW_EVENTS.closed));
+        fireHostEvent(PET_WINDOW_EVENTS.closed);
     },
 };
 
@@ -574,17 +567,15 @@ export const PET_WINDOW_EVENTS = {
     closed: 'gently:pet:closed',
 } as const;
 
-async function petWindow() {
-    const {WebviewWindow} = await import('@tauri-apps/api/webviewWindow');
-    return WebviewWindow.getByLabel(PET_WINDOW_LABEL);
+async function petWindow(): Promise<HostWindow | null> {
+    return getWindowByLabel(PET_WINDOW_LABEL);
 }
 
-async function petPanelWindow() {
-    const {WebviewWindow} = await import('@tauri-apps/api/webviewWindow');
-    return WebviewWindow.getByLabel(PET_PANEL_LABEL);
+async function petPanelWindow(): Promise<HostWindow | null> {
+    return getWindowByLabel(PET_PANEL_LABEL);
 }
 
-type PetWin = NonNullable<Awaited<ReturnType<typeof petWindow>>>;
+type PetWin = HostWindow;
 
 /** 缩放某个「CSS 像素尺寸」到物理像素 */
 function physicalSize(size: {width: number; height: number}, scale: number): {width: number; height: number} {
@@ -607,9 +598,7 @@ function petHudSpec(scale: number): PetHudSpec {
 }
 
 async function resizePetWindowForSize(win: PetWin, size: PetSize): Promise<void> {
-    const {LogicalSize} = await import('@tauri-apps/api/window');
-    const logical = petWindowDimensions(petBodyForSize(size));
-    await win.setSize(new LogicalSize(logical.width, logical.height));
+    await win.setSize(petWindowDimensions(petBodyForSize(size)));
 }
 
 async function resizePetWindowToContent(
@@ -617,11 +606,10 @@ async function resizePetWindowToContent(
     content: {width: number; height: number},
     anchor: Point | null,
 ): Promise<PetWindowLayoutState> {
-    const {LogicalSize, PhysicalPosition, availableMonitors} = await import('@tauri-apps/api/window');
     const logical = petWindowDimensions(content);
     const [scale, monitors] = await Promise.all([win.scaleFactor(), availableMonitors()]);
     const nextSize = physicalSize(logical, scale);
-    await win.setSize(new LogicalSize(logical.width, logical.height));
+    await win.setSize(logical);
 
     const body = physicalSize(content, scale);
     const hud = petHudSpec(scale);
@@ -629,7 +617,7 @@ async function resizePetWindowToContent(
     const layout = anchor
         ? layoutPetWindow(anchor, body, hud, nextSize, rects)
         : placePet(readPetAnchor(), rects, body, hud, nextSize);
-    await win.setPosition(new PhysicalPosition(layout.window.x, layout.window.y));
+    await win.setPosition(layout.window);
 
     return {
         anchor: {x: layout.anchor.x / scale, y: layout.anchor.y / scale},
@@ -647,7 +635,6 @@ async function resizePetWindowToContent(
 /** 摆放宠物窗口：用户拖动过就尊重，否则主屏右下角（判断在纯函数里） */
 async function placePetWindow(win: PetWin, size: PetSize): Promise<void> {
     try {
-        const {availableMonitors, PhysicalPosition} = await import('@tauri-apps/api/window');
         const [monitors, windowSize, scale] = await Promise.all([
             availableMonitors(),
             win.innerSize(),
@@ -661,7 +648,7 @@ async function placePetWindow(win: PetWin, size: PetSize): Promise<void> {
             petHudSpec(scale),
             windowSize,
         );
-        await win.setPosition(new PhysicalPosition(layout.window.x, layout.window.y));
+        await win.setPosition(layout.window);
     } catch (err) {
         console.warn('[window] 摆放宠物窗口失败（保持默认位置）', err);
     }
@@ -683,12 +670,11 @@ export function readPetAnchor(): Point | null {
     }
 }
 
-async function lyricsWindow() {
-    const {WebviewWindow} = await import('@tauri-apps/api/webviewWindow');
-    return WebviewWindow.getByLabel(DESKTOP_LYRICS_LABEL);
+async function lyricsWindow(): Promise<HostWindow | null> {
+    return getWindowByLabel(DESKTOP_LYRICS_LABEL);
 }
 
-type LyricsWindow = NonNullable<Awaited<ReturnType<typeof lyricsWindow>>>;
+type LyricsWindow = HostWindow;
 
 /**
  * 摆放歌词窗口：**优先用用户上次拖动后的位置**，没记过 / 不可见才回到底部居中。
@@ -698,14 +684,13 @@ type LyricsWindow = NonNullable<Awaited<ReturnType<typeof lyricsWindow>>>;
  */
 async function placeLyricsWindow(win: LyricsWindow): Promise<void> {
     try {
-        const {availableMonitors, PhysicalPosition} = await import('@tauri-apps/api/window');
         const [monitors, size] = await Promise.all([availableMonitors(), win.outerSize()]);
         const rects = monitors.map((monitor) => ({
             position: monitor.position,
             size: monitor.size,
         }));
         const position = placeLyrics(readLyricsPosition(), rects, size);
-        await win.setPosition(new PhysicalPosition(position.x, position.y));
+        await win.setPosition(position);
     } catch (err) {
         console.warn('[window] 摆放桌面歌词窗口失败（保持默认位置）', err);
     }

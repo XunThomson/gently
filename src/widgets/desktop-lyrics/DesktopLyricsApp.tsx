@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {IconClose} from '../../components/ui/icon';
-import {DESKTOP_LYRICS_EVENTS, isTauri, windowService} from '../../services';
+import {DESKTOP_LYRICS_EVENTS, isHost, windowService} from '../../services';
+import {emitHostEvent, listenHostEvent} from '../../services/host';
 import {useTheme} from '../../theme';
 import {lyricLineProgress} from '../../utils/lyrics';
 import type {DesktopLyricsPayload} from './types';
@@ -49,13 +50,12 @@ export function DesktopLyricsApp() {
     }, [payload?.themeMode, mode, setMode]);
 
     useEffect(() => {
-        if (!isTauri()) return;
+        if (!isHost()) return;
         let disposed = false;
         let unlisten: (() => void) | undefined;
 
         void (async () => {
-            const {listen} = await import('@tauri-apps/api/event');
-            unlisten = await listen<DesktopLyricsPayload>(
+            unlisten = await listenHostEvent<DesktopLyricsPayload>(
                 DESKTOP_LYRICS_EVENTS.update,
                 (event) => {
                     if (disposed) return;
@@ -106,9 +106,8 @@ export function DesktopLyricsApp() {
 
     const close = async () => {
         await windowService.hideDesktopLyrics();
-        if (!isTauri()) return;
-        const {emit} = await import('@tauri-apps/api/event');
-        await emit(DESKTOP_LYRICS_EVENTS.closed);
+        if (!isHost()) return;
+        await emitHostEvent(DESKTOP_LYRICS_EVENTS.closed);
     };
 
     const empty = !payload || payload.empty;

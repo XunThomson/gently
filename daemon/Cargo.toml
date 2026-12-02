@@ -1,0 +1,23 @@
+[package]
+name = "gently-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "gently 本机核心 sidecar：JSON-Lines over stdio（Electron 宿主的 core_invoke / pet_invoke 对端）"
+
+# 这个 crate 是**宿主侧的组合层**：它同时依赖两个引擎，把「一条协议入口」映射到
+# `gently_core::dispatch` / `pet_core::dispatch`。两个引擎本身仍然互不依赖
+# （独立性由 `pnpm check:pet` 机械校验），依赖方向是单向的：
+#   gently-daemon → gently-core / pet-core
+# 也正因如此，daemon 不放进任一引擎 crate——那会造出 core → pet 的假依赖。
+
+[[bin]]
+name = "gently-core-daemon"
+path = "src/main.rs"
+
+[dependencies]
+gently-core = { path = "../core" }
+pet-core = { path = "../pet-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }

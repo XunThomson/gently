@@ -2,7 +2,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import {useActions, useSelect} from '../../../store';
-import {catalogService, coreAvailable, isTauri, windowService} from '../../../services';
+import {catalogService, coreAvailable, isHost, windowService} from '../../../services';
 import {HOT_SEARCH_WORDS} from '../../../mock/search.mock';
 import {useTheme} from '../../../theme';
 import {SearchBox, type SearchSuggestion} from '../../ui/search-box';
@@ -47,7 +47,7 @@ export function TitleBar({compact = false}: {compact?: boolean}) {
 
     /* 最大化状态以**真实窗口**为准：按钮、双击拖动区、系统快捷键都会改它 */
     useEffect(() => {
-        if (!isTauri()) return;
+        if (!isHost()) return;
         let active = true;
         let unlisten: (() => void) | undefined;
 
@@ -98,7 +98,7 @@ export function TitleBar({compact = false}: {compact?: boolean}) {
     }, [setDesktopLyricsOpen]);
 
     useEffect(() => {
-        if (!isTauri()) return;
+        if (!isHost()) return;
         let active = true;
         void windowService.desktopLyricsVisible().then((visible) => {
             if (active) setDesktopLyricsOpen(visible);
@@ -147,7 +147,7 @@ export function TitleBar({compact = false}: {compact?: boolean}) {
             <Toolbar
                 scheme={scheme}
                 compact={pipActive}
-                windowControlsEnabled={isTauri()}
+                windowControlsEnabled={isHost()}
                 maximized={maximized}
                 onSchemeToggle={toggleScheme}
                 onThemeMarketClick={() => navigate('/theme')}

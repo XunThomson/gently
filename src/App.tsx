@@ -20,7 +20,7 @@ import {useSleepTimer} from "./hooks/useSleepTimer";
 import {useShellMode} from "./hooks/useShellMode";
 import {useClampedShell} from "./hooks/useClampedShell";
 import {useActions, store, useSelect} from "./store";
-import {isTauri, probeCore, windowService} from "./services";
+import {isHost, probeCore, windowService} from "./services";
 import {rememberLastRoute} from "./utils/lastRoute";
 import {writeLastPlayback} from "./utils/lastPlayback";
 import {useTheme} from "./theme";
@@ -169,7 +169,7 @@ export default function App() {
 
     const restoreFull = () => {
         void windowService.restoreFromMini();
-        if (!isTauri()) setForceRegular(true);
+        if (!isHost()) setForceRegular(true);
     };
 
     if (mode === "mobile") {

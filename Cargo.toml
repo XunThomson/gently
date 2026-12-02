@@ -5,7 +5,7 @@
 # 形态与边界见 docs/ROADMAP.md、docs/adr/0002-backend-language.md。
 
 [workspace]
-members = ["core", "pet-core", "src-tauri"]
+members = ["core", "pet-core", "src-tauri", "daemon"]
 # `vendor/` 是给 Android 交叉编译补一个绑定文件的上游快照（不是工作区成员，也不参与构建其它平台）
 exclude = ["vendor"]
 resolver = "2"

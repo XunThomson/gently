@@ -8,6 +8,7 @@
  *   调用方据此不渲染宠物，而不是拿假数据冒充。
  */
 import {coreAvailable} from './core.bridge';
+import {invokeHostEntry} from './host';
 
 /** 宠物域信封（形状与音乐核心一致；错误码是 `pet.*`） */
 export interface PetEnvelope<T> {
@@ -170,8 +171,7 @@ export async function petInvoke<T>(
 ): Promise<PetEnvelope<T>> {
     if (!coreAvailable()) return petUnavailable<T>();
     try {
-        const {invoke} = await import('@tauri-apps/api/core');
-        const result = await invoke<PetEnvelope<T>>('pet_invoke', {command, params});
+        const result = await invokeHostEntry<PetEnvelope<T>>('pet_invoke', {command, params});
         if (result && typeof result === 'object' && 'ok' in result) return result;
         return {
             ok: false,

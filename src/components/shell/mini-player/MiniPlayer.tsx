@@ -1,6 +1,6 @@
 import {useTranslation} from 'react-i18next';
 import {useActions, usePlayerState} from '../../../store';
-import {isTauri, windowService} from '../../../services';
+import {isHost, windowService} from '../../../services';
 import {useTheme} from '../../../theme';
 import {fmt} from '../../../utils/helpers';
 import {playbackFailureText} from '../../../utils/playbackFailure';
@@ -79,7 +79,7 @@ export function MiniPlayer({onExpand}: MiniPlayerProps) {
                     >
                         <IconMaximize size={14}/>
                     </button>
-                    {isTauri() && (
+                    {isHost() && (
                         <>
                             <button
                                 type="button"

@@ -9,7 +9,7 @@ import {IconTrash} from '../../components/ui/icon';
 import {useConfirm} from '../../hooks/useConfirm';
 import {useSkinBackground} from '../../hooks/useSkinBackground';
 import {errorText} from '../../i18n/errors';
-import {coreSystem, isTauri, skinService} from '../../services';
+import {coreSystem, isHost, skinService} from '../../services';
 import {useTheme} from '../../theme';
 import type {ThemeSkin} from '../../theme';
 import {copyText} from '../../utils/clipboard';
@@ -227,7 +227,7 @@ export default function ThemeView() {
         const json = await exportSkin();
 
         /* 浏览器预览没有核心：锚点下载在浏览器里是可行的，保留这条路 */
-        if (!isTauri()) {
+        if (!isHost()) {
             const url = URL.createObjectURL(new Blob([json], {type: 'application/json'}));
             const link = document.createElement('a');
             link.href = url;

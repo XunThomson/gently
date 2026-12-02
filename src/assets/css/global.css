@@ -238,3 +238,23 @@ html[data-window='pet'] body {
     background: transparent;
     overflow: hidden;
 }
+
+/* ----- Electron 宿主：无边框窗口的拖动区 -----
+   Tauri 认得 `data-tauri-drag-region`，Electron 只认 `-webkit-app-region`。
+   预加载脚本给 <html> 打上 `data-host="electron"`，这里用同一批标记补齐能力；
+   拖动区里的交互元素必须显式 `no-drag`，否则点击会被窗口拖动吃掉。 */
+html[data-host='electron'] [data-tauri-drag-region] {
+    -webkit-app-region: drag;
+}
+
+html[data-host='electron'] [data-tauri-drag-region] :is(
+        button,
+        a,
+        input,
+        select,
+        textarea,
+        [role='button'],
+        [data-no-drag]
+    ) {
+    -webkit-app-region: no-drag;
+}

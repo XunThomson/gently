@@ -1,7 +1,7 @@
 ---
 status: active
 kind: state
-last_verified: 2026-11-22
+last_verified: 2026-12-02
 owner: gently
 scope: 当前迭代状态仪表盘（当前轮 + 最近三轮摘要；逐轮正文在 archive/rounds/）
 tldr: 当前 R146：路径选择改为「应用内目录浏览器优先 + 手输折叠兜底」（核心新增 system.browse/pathCheck/pathCreate，契约 79 条）；表格与组件补齐空间不足兜底（列优先级 + 行尾竖向 ⋯）；新增整页 Three.js 沉浸页（左歌词 / 右唱盘，右侧竖向图标栏 + 抽屉）。typecheck / smoke 643 / 契约 / 可达性 / cargo 单测通过；lx 兼容只做了调研，实现待下一轮。
@@ -16,6 +16,7 @@ tldr: 当前 R146：路径选择改为「应用内目录浏览器优先 + 手输
 - 桌面端完整：契约 **79 条命令** / 9 类事件全部由本机核心（Rust）实现——SQLite 本机库、插件沙箱、皮肤、下载、订阅；无服务器（ADR 0003）。
 - 安卓 P0–P4 已落地并真机验证（9 路由走查，无溢出 / 无报错）；构建用 `pnpm build:android`（debug APK → `release/`，带 SHA256）。
 - 宠物 Beta 1.0：独立 crate（`pet-core`）/ 独立库 / 独立窗口；控制面板已拆成独立的 `pet-panel` 窗口（R145）。
+- **Electron 宿主（分支 `feat/electron-host`）**：`src-electron` + `daemon` sidecar 与 Tauri 共用同一份核心与渲染层（`services/host/**` 抽象）；四窗口在 `gently://app/` 打包形态下渲染、跨窗口事件与窗口调用、sidecar 命令/事件转发均已实测；`pnpm verify` 已纳入 Electron 类型检查与 sidecar 编译。
 - **路径选择（R146）**：桌面 / 移动统一走应用内目录浏览器（`system.browse`），手输折叠为「高级」兜底并逐行校验；下载目录、数据目录迁移、本地扫描、插件目录包都已接入。系统原生对话框仍未接（离线 crate 缓存没有 `tauri-plugin-dialog`），作为后续增强。
 - **空间不足兜底（R146）**：表格按容器实测宽度收列（`priority` + `minWidth`），放不下的列值与动作一起进**行尾竖向 ⋯**（`OverflowMenu`）；操作列不再 `flex-wrap`，行高与基线对齐。工具条 / 设置行 / 播放条也按同一原则补齐（换行或省略，不再越界）。
 - **沉浸页（R146）**：`/immersion` 独占窗口、整页 Three.js（唱盘 + 唱片盒，`composition="right"`），左侧歌词浮层带透视/渐隐，右侧竖向图标栏（收藏 / 最近 / 歌单 / 搜索 / 本地 + 退出）；抽屉从竖栏左侧滑出、不改舞台尺寸；歌词页右上角有入口。
@@ -58,3 +59,4 @@ tldr: 当前 R146：路径选择改为「应用内目录浏览器优先 + 手输
 3. 沉浸页真机/打包版视觉复核（浅色主题、窄窗口、无封面、长歌词、抽屉五类内容）与播放中切歌的封面替换实测。
 4. 安卓余项：[`ANDROID-PLAN.md`](ANDROID-PLAN.md) §8 的 `ACTION_SEEK_TO` / `POST_NOTIFICATIONS` / 音乐目录导出。
 5. 工程债：gotchas 已 94 条（入口 [`gotchas/README.md`](gotchas/README.md)）；截图证据改 seeded 基线；注入式输入验证不了的交互补人工验收清单。
+6. Electron 宿主余项：宠物启用状态下的看向 / 热区 / 拖拽与歌词窗拖动走查；打包分发（electron-builder 等）未接入。

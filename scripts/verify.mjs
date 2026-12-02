@@ -3,10 +3,11 @@
  *
  *   1. `node scripts/check-docs.mjs`  —— 文档索引/链接/预算/检索验收
  *   2. `tsc --noEmit`               —— 前端类型
- *   3. `node scripts/run-smoke.mjs` —— 冒烟（状态层 / 组件渲染 / i18n / CSS token 守卫）
- *   4. `node scripts/check-commands.mjs` —— 契约守卫（文档 ↔ Rust ↔ 前端服务层）
- *   5. `node scripts/check-reachability.mjs` —— 界面可达性守卫（契约能力能不能从界面走到）
- *   6. `cargo test -p gently-core`  —— 核心单测
+ *   3. `tsc -p tsconfig.electron.json --noEmit` —— Electron 主进程类型
+ *   4. `node scripts/run-smoke.mjs` —— 冒烟（状态层 / 组件渲染 / i18n / CSS token 守卫）
+ *   5. `node scripts/check-commands.mjs` —— 契约守卫（文档 ↔ Rust ↔ 前端服务层）
+ *   6. `node scripts/check-reachability.mjs` —— 界面可达性守卫（契约能力能不能从界面走到）
+ *   7. `cargo test -p gently-core`  —— 核心单测
  *
  * 用法：`pnpm verify`。
  *
@@ -25,10 +26,13 @@ const cargoArgs = ['test', '-p', 'gently-core'];
 const petArgs = ['test', '-p', 'pet-core'];
 /** 宿主（src-tauri）自己的单测：窗口/光标相关的纯函数都在这儿（R100 起纳入关卡） */
 const hostArgs = ['test', '-p', 'gently'];
+/** Electron 宿主的 sidecar（编译 + 零单测：真正的大头是它能编过） */
+const daemonArgs = ['test', '-p', 'gently-daemon'];
 if (!online) {
     cargoArgs.push('--offline');
     petArgs.push('--offline');
     hostArgs.push('--offline');
+    daemonArgs.push('--offline');
 }
 
 if (!online && !process.env.CARGO_HOME) {
@@ -40,6 +44,7 @@ if (!online && !process.env.CARGO_HOME) {
 const steps = [
     {name: '文档索引守卫', command: 'pnpm', args: ['run', 'docs:check']},
     {name: '前端类型检查', command: 'pnpm', args: ['run', 'typecheck']},
+    {name: 'Electron 主进程类型检查', command: 'pnpm', args: ['run', 'typecheck:electron']},
     {name: '冒烟测试', command: 'pnpm', args: ['run', 'smoke']},
     {name: '契约守卫', command: 'pnpm', args: ['run', 'check:contract']},
     {name: '界面可达性守卫', command: 'pnpm', args: ['run', 'check:reachability']},
@@ -48,6 +53,7 @@ const steps = [
     {name: '宠物核心独立性守卫', command: 'pnpm', args: ['run', 'check:pet']},
     {name: '宠物核心单测', command: 'cargo', args: petArgs},
     {name: '宿主单测（窗口/光标）', command: 'cargo', args: hostArgs},
+    {name: 'sidecar 守护进程编译', command: 'cargo', args: daemonArgs},
 ];
 
 const failed = [];
@@ -71,5 +77,5 @@ if (failed.length > 0) {
     process.stderr.write(`\n验证失败：${failed.join('、')}\n`);
     process.exit(1);
 }
-process.stdout.write('\n全部验证通过 ✓（文档 / 类型 / 冒烟 / 契约 / 可达性 / 核心单测 / 宠物独立性 / 宠物核心单测 / 宿主单测）\n');
+process.stdout.write('\n全部验证通过 ✓（文档 / 类型 / Electron 类型 / 冒烟 / 契约 / 可达性 / 核心单测 / 宠物独立性 / 宠物核心单测 / 宿主单测 / sidecar 编译）\n');
 

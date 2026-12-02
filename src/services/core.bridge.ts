@@ -33,13 +33,13 @@ import type {
     SystemStatusDto,
     WebLoginResult,
 } from '../api';
-import {isTauri} from './window.service';
+import {invokeHostEntry, isHost} from './host';
 
-/** Tauri 侧唯一注册的命令名 */
+/** 唯一入口命令名（Tauri 命令 / Electron sidecar 的 entry 都用它） */
 const ENTRY = 'core_invoke';
 
-/** 是否运行在 Tauri 宿主里（浏览器为 false，此时所有命令都不可用）。 */
-export const coreAvailable = (): boolean => isTauri();
+/** 是否运行在桌面宿主里（Tauri / Electron；浏览器为 false，此时所有命令都不可用）。 */
+export const coreAvailable = (): boolean => isHost();
 
 function fail(code: CoreErrorCode, message: string, traceId = 'client'): CoreResult<never> {
     return {ok: false, error: {code, message}, traceId};
@@ -60,8 +60,7 @@ export async function invokeCore<T>(
     }
 
     try {
-        const {invoke} = await import('@tauri-apps/api/core');
-        const result = await invoke<CoreResult<T>>(ENTRY, {command, params});
+        const result = await invokeHostEntry<CoreResult<T>>(ENTRY, {command, params});
 
         // 核心保证返回信封；这里再挡一次，避免调用方拿到 undefined 才炸（版本不匹配时会发生）
         if (result && typeof result === 'object' && 'ok' in result) {
@@ -113,8 +112,7 @@ export const coreSystem = {
 export async function hostRestartApp(): Promise<void> {
     if (!coreAvailable()) return;
     try {
-        const {invoke} = await import('@tauri-apps/api/core');
-        await invoke('app_restart');
+        await invokeHostEntry('app_restart');
     } catch (err) {
         console.warn('[core] 重启应用失败', err);
     }
@@ -131,8 +129,7 @@ async function invokeHost<T>(entry: string, args: Record<string, unknown>): Prom
         return fail('common.unsupported_platform', '当前不在桌面宿主中，浏览器预览不支持该操作');
     }
     try {
-        const {invoke} = await import('@tauri-apps/api/core');
-        const result = await invoke<CoreResult<T>>(entry, args);
+        const result = await invokeHostEntry<CoreResult<T>>(entry, args);
         if (result && typeof result === 'object' && 'ok' in result) return result;
         return fail('common.internal', `宿主命令 ${entry} 未返回契约信封`);
     } catch (err) {

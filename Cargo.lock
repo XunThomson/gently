@@ -1379,6 +1379,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "gently-daemon"
+version = "0.1.0"
+dependencies = [
+ "gently-core",
+ "pet-core",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"

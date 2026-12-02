@@ -159,8 +159,8 @@ export async function coreListenScanProgress(
 ): Promise<() => void> {
     if (!coreAvailable()) return () => undefined;
     try {
-        const {listen} = await import('@tauri-apps/api/event');
-        return await listen<{dir: string; found: number; percent?: number}>(
+        const {listenHostEvent} = await import('./host');
+        return await listenHostEvent<{dir: string; found: number; percent?: number}>(
             CORE_EVENTS['library:scan:progress'],
             (message) => handler(message.payload),
         );

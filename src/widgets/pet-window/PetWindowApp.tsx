@@ -1,6 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
 import {PetHost, registerCorePet} from '../../pet';
-import {PET_WINDOW_EVENTS, isTauri, windowService} from '../../services';
+import {PET_WINDOW_EVENTS, isHost, windowService} from '../../services';
+import {emitHostEvent, listenHostEvent} from '../../services/host';
+import {getCurrentWindow} from '../../services/host/window';
 import {publishPetWindowPayload, petWindowContext} from './pet-window-context';
 import {EMPTY_PET_PAYLOAD, type PetWindowPayload} from './types';
 import styles from './pet-window.module.css';
@@ -22,12 +24,11 @@ export function PetWindowApp() {
     const [control, setControl] = useState({active: EMPTY_PET_PAYLOAD.active, revision: EMPTY_PET_PAYLOAD.revision});
 
     useEffect(() => {
-        if (!isTauri()) return;
+        if (!isHost()) return;
         let disposed = false;
         let unlisten: (() => void) | undefined;
         void (async () => {
-            const {listen, emit} = await import('@tauri-apps/api/event');
-            const off = await listen<PetWindowPayload>(PET_WINDOW_EVENTS.update, (event) => {
+            const off = await listenHostEvent<PetWindowPayload>(PET_WINDOW_EVENTS.update, (event) => {
                 if (disposed || !event.payload) return;
                 publishPetWindowPayload(event.payload);
                 const {active, revision} = event.payload;
@@ -37,7 +38,7 @@ export function PetWindowApp() {
             });
             if (disposed) off();
             else unlisten = off;
-            void emit(PET_WINDOW_EVENTS.ready);
+            void emitHostEvent(PET_WINDOW_EVENTS.ready);
         })();
         return () => {
             disposed = true;
@@ -59,7 +60,7 @@ export function PetWindowApp() {
      */
     const reloading = useRef(false);
     useEffect(() => {
-        if (!control.active || !isTauri()) return;
+        if (!control.active || !isHost()) return;
         const timer = window.setInterval(() => {
             if (reloading.current) return;
             if (document.querySelector('[data-pet-host]')) return;
@@ -73,12 +74,12 @@ export function PetWindowApp() {
     /* 用户把宠物窗口关掉时，通知主窗口把开关也关掉
        （否则会出现「设置里说开着、窗口却不见了」这种自相矛盾的状态） */
     useEffect(() => {
-        if (!isTauri()) return;
+        if (!isHost()) return;
         let disposed = false;
         let unlisten: (() => void) | undefined;
         void (async () => {
-            const {getCurrentWindow} = await import('@tauri-apps/api/window');
-            unlisten = await getCurrentWindow().onCloseRequested(() => {
+            const win = await getCurrentWindow();
+            unlisten = await win.onCloseRequested(() => {
                 if (!disposed) windowService.notifyPetWindowClosed();
             });
         })();

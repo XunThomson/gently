@@ -13,6 +13,7 @@
  */
 
 import {PET_HITBOX_EVENT} from '../services/window.service';
+import {emitHostEvent} from '../services/host';
 
 /** 本体（精灵）的可交互区域 id：宿主还用它当「看向哪里 / 走动的基准」 */
 export const BODY_HIT_AREA_ID = 'sprite';
@@ -111,9 +112,7 @@ export function publishHitAreas(empty = false): void {
         if (key === lastKey) return;
         lastKey = key;
         const payload = hitAreaPayload(rects, body);
-        void import('@tauri-apps/api/event')
-            .then(({emit}) => emit(PET_HITBOX_EVENT, payload))
-            .catch(() => undefined);
+        void emitHostEvent(PET_HITBOX_EVENT, payload).catch(() => undefined);
     });
 }
 

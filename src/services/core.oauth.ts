@@ -32,8 +32,8 @@ export async function oauthListen(
     handler: (payload: OAuthChangedPayload) => void,
 ): Promise<() => void> {
     if (!coreAvailable()) return () => undefined;
-    const {listen} = await import('@tauri-apps/api/event');
-    return listen<OAuthChangedPayload>(CORE_EVENTS['auth:changed'], (message) =>
+    const {listenHostEvent} = await import('./host');
+    return listenHostEvent<OAuthChangedPayload>(CORE_EVENTS['auth:changed'], (message) =>
         handler(message.payload),
     );
 }

@@ -25,8 +25,23 @@ pub const KEEP_DAYS: u64 = 7;
 /// 级别优先级：`RUST_LOG` 环境变量 > `level` 参数 > `info`。
 /// 重复调用（测试里常见）返回 Ok，不 panic。
 pub fn init(level: &str, log_dir: Option<&Path>) -> Result<Option<WorkerGuard>, Box<dyn Error>> {
+    init_with_console(level, log_dir, false)
+}
+
+/// 同 [`init`]，但控制台层写 **stderr**。
+///
+/// 守护进程（`gently-core-daemon`）的 stdout 是 JSON-Lines 协议通道：
+/// 任何日志混进去都会把一条请求/响应帧弄坏，所以日志必须走 stderr。
+pub fn init_to_stderr(level: &str, log_dir: Option<&Path>) -> Result<Option<WorkerGuard>, Box<dyn Error>> {
+    init_with_console(level, log_dir, true)
+}
+
+fn init_with_console(
+    level: &str,
+    log_dir: Option<&Path>,
+    console_to_stderr: bool,
+) -> Result<Option<WorkerGuard>, Box<dyn Error>> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(level));
-    let console = tracing_subscriber::fmt::layer().with_target(false);
 
     let (file_layer, guard) = match log_dir {
         Some(dir) => match std::fs::create_dir_all(dir) {
@@ -57,6 +72,18 @@ pub fn init(level: &str, log_dir: Option<&Path>) -> Result<Option<WorkerGuard>, 
         },
         None => (None, None),
     };
+
+    /* 控制台层只建一次：writer 在**运行时**选 stdout / stderr。
+       写成 if 两个分支会让 `file_layer` 的类型被第一支固定（泛型 S 不同），编译不过。 */
+    let console = tracing_subscriber::fmt::layer()
+        .with_target(false)
+        .with_writer(move || -> Box<dyn std::io::Write + Send> {
+            if console_to_stderr {
+                Box::new(std::io::stderr())
+            } else {
+                Box::new(std::io::stdout())
+            }
+        });
 
     let result = tracing_subscriber::registry()
         .with(filter)

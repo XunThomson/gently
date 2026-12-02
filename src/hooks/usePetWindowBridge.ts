@@ -1,12 +1,10 @@
 import {useEffect, useRef} from 'react';
 import {activeLyricIndex} from '../utils/lyrics';
-import {PET_WINDOW_EVENTS, isTauri} from '../services';
+import {PET_WINDOW_EVENTS, isHost} from '../services';
+import {emitHostEvent, listenHostEvent} from '../services/host';
 import {windowService} from '../services/window.service';
 import {store, useActions, usePlayerState, useSelect} from '../store';
 import type {PetWindowPayload} from '../widgets/pet-window/types';
-
-let eventApi: Promise<typeof import('@tauri-apps/api/event')> | null = null;
-const events = () => (eventApi ??= import('@tauri-apps/api/event'));
 
 /**
  * 主窗口 → 宠物窗口的桥，以及「开关 ↔ 窗口可见性」的对齐。
@@ -50,7 +48,7 @@ export function usePetWindowBridge(enabled: boolean, revision: number): void {
 
     /* 开关 ↔ 窗口：打开就显示（幂等），关掉就隐藏。窗口自己关掉时主窗口把开关关掉。 */
     useEffect(() => {
-        if (!isTauri()) return;
+        if (!isHost()) return;
         void (async () => {
             if (enabled) await windowService.showPetWindow();
             else await windowService.hidePetWindow();
@@ -63,7 +61,7 @@ export function usePetWindowBridge(enabled: boolean, revision: number): void {
      * 不可见就重新 show；窗口被真正销毁时 show 会失败，至少日志能说明原因。
      */
     useEffect(() => {
-        if (!isTauri() || !enabled) return;
+        if (!isHost() || !enabled) return;
         let disposed = false;
         let checking = false;
         const check = async () => {
@@ -85,35 +83,30 @@ export function usePetWindowBridge(enabled: boolean, revision: number): void {
 
     /* 宠物被安装 / 切换 / 卸载：推一次，宠物窗口据此重挂渲染器 */
     useEffect(() => {
-        if (!isTauri()) return;
-        void events().then(({emit}) => {
-            void emit(PET_WINDOW_EVENTS.update, payloadRef.current);
-        });
+        if (!isHost()) return;
+        void emitHostEvent(PET_WINDOW_EVENTS.update, payloadRef.current);
     }, [revision]);
 
     /* 开关 / 播放态 / 曲目 / 歌词行 变化时立即推，不等心跳 */
     useEffect(() => {
-        if (!isTauri()) return;
-        void events().then(({emit}) => {
-            void emit(PET_WINDOW_EVENTS.update, payloadRef.current);
-        });
+        if (!isHost()) return;
+        void emitHostEvent(PET_WINDOW_EVENTS.update, payloadRef.current);
     }, [enabled, playing, currentId, lyricActive, scheme]);
 
     /* 心跳 + 握手：**事件不排队**——宠物窗口比主窗口晚起来，第一次推送会丢
        （丢了就永远 active=false，窗口是透明的，看起来像「宠物没出现」）。
        所以：宠物窗口起来时发一次 `ready`，主窗口立刻补发；另外 2s 心跳兜底。 */
     useEffect(() => {
-        if (!isTauri()) return;
+        if (!isHost()) return;
         let disposed = false;
         const push = () => {
-            void events().then(({emit}) => {
-                if (!disposed) void emit(PET_WINDOW_EVENTS.update, payloadRef.current);
-            });
+            if (!disposed) void emitHostEvent(PET_WINDOW_EVENTS.update, payloadRef.current);
         };
         const timer = window.setInterval(push, 2000);
         let unlisten: (() => void) | undefined;
-        void events().then(async ({listen}) => {
-            unlisten = await listen(PET_WINDOW_EVENTS.ready, push);
+        void listenHostEvent(PET_WINDOW_EVENTS.ready, push).then((stop) => {
+            if (disposed) stop();
+            else unlisten = stop;
         });
         return () => {
             disposed = true;
@@ -124,14 +117,15 @@ export function usePetWindowBridge(enabled: boolean, revision: number): void {
 
     /* 宠物窗口自己关掉（比如用户把它关了）→ 把开关也关掉，避免界面与真实状态不一致 */
     useEffect(() => {
-        if (!isTauri()) return;
+        if (!isHost()) return;
         let disposed = false;
         let unlisten: (() => void) | undefined;
-        void events().then(async ({listen}) => {
-            unlisten = await listen(PET_WINDOW_EVENTS.closed, () => {
-                if (disposed) return;
-                if (store.getState().ui.petEnabled) uiActions.setPetEnabled(false);
-            });
+        void listenHostEvent(PET_WINDOW_EVENTS.closed, () => {
+            if (disposed) return;
+            if (store.getState().ui.petEnabled) uiActions.setPetEnabled(false);
+        }).then((stop) => {
+            if (disposed) stop();
+            else unlisten = stop;
         });
         return () => {
             disposed = true;
