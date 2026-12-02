@@ -2,6 +2,7 @@ import {useEffect, useId, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import * as THREE from 'three';
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js';
+import {RectAreaLightUniformsLib} from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import {createOverlay, type VinylOverlay, type VinylOverlayAction, type VinylOverlayData} from './overlay';
 import styles from './VinylStage.module.css';
 
@@ -84,7 +85,7 @@ const COLOR = {
     vinyl: 0x08080a,
     vinylEdge: 0x2b2a29,
     wall: 0x1a100c,
-    tableTint: 0x4a3226,
+    tableTint: 0x5a3e2e,
     keyLight: 0xffb374,
     rimLight: 0xff6a36,
     edgeLight: 0x6d7cff,
@@ -334,7 +335,7 @@ function makeLabelFromImage(image: CanvasImageSource): THREE.CanvasTexture {
     return texture;
 }
 
-/** 黑胶盘面：细密同心纹 + 两道柔和的弧形反光。 */
+/** 黑胶盘面：细密同心纹 + 极淡的径向不均（真实高光交给法线与环境反射）。 */
 function makeGrooveTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
     const size = 1024;
     const {canvas, ctx} = createCanvas(size, size);
@@ -348,63 +349,191 @@ function makeGrooveTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
         ctx.arc(center, center, radius, 0, Math.PI * 2);
         ctx.strokeStyle =
             index % 11 === 0
-                ? 'rgba(255, 235, 210, 0.12)'
+                ? 'rgba(255, 235, 210, 0.1)'
                 : index % 4 === 0
-                  ? 'rgba(255, 255, 255, 0.045)'
+                  ? 'rgba(255, 255, 255, 0.04)'
                   : 'rgba(0, 0, 0, 0.3)';
         ctx.lineWidth = index % 7 === 0 ? 1.6 : 1;
         ctx.stroke();
     }
 
-    /* 径向的细碎反光，让盘面不是纯黑 */
+    /* 径向的细碎色差：压片时沟槽深浅的轻微不均 */
     const random = seededRandom(21);
     for (let i = 0; i < 54; i += 1) {
         const angle = random() * Math.PI * 2;
         ctx.beginPath();
         ctx.moveTo(center + Math.cos(angle) * 160, center + Math.sin(angle) * 160);
         ctx.lineTo(center + Math.cos(angle) * 495, center + Math.sin(angle) * 495);
-        ctx.strokeStyle = `rgba(255, 208, 160, ${0.012 + random() * 0.025})`;
+        ctx.strokeStyle = `rgba(255, 208, 160, ${0.008 + random() * 0.016})`;
         ctx.lineWidth = 1 + random() * 3;
         ctx.stroke();
     }
 
-    ctx.strokeStyle = 'rgba(255, 198, 150, 0.08)';
-    ctx.lineWidth = 42;
-    ctx.beginPath();
-    ctx.arc(center, center, 378, -2.65, -1.45);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
-    ctx.lineWidth = 88;
-    ctx.beginPath();
-    ctx.arc(center, center, 430, 0.45, 1.4);
-    ctx.stroke();
-
     return textureFromCanvas(renderer, canvas);
 }
 
-/** 转盘边缘的细密滚花：用 360 根竖线模拟一圈高光。 */
+/**
+ * 黑胶沟槽法线（切线空间）。
+ *
+ * 真实黑胶的高光不是一块平滑亮斑，而是被同心沟槽切开的细密环纹；
+ * 沟槽旋转对称，所以唱片转动时高光**不跟着转**——发光的是灯，不是盘面。
+ * 只写切线空间法线，颜色仍由 `map` 决定。
+ */
+function makeVinylNormalTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
+    const size = 1024;
+    const {canvas, ctx} = createCanvas(size, size);
+    const image = ctx.createImageData(size, size);
+    const data = image.data;
+    const center = size / 2;
+    const maxRadius = size / 2;
+
+    /* 曲目之间的空白沟：更宽、几乎无纹的环，反光时会出现分轨 */
+    const gaps: number[] = [];
+    for (let i = 0; i < 7; i += 1) gaps.push((0.32 + i * 0.095) * maxRadius);
+
+    const radiusStart = 0.29 * maxRadius;
+    const radiusEnd = 0.985 * maxRadius;
+    const waveLength = 4.6;
+
+    for (let y = 0; y < size; y += 1) {
+        for (let x = 0; x < size; x += 1) {
+            const dx = x + 0.5 - center;
+            const dy = y + 0.5 - center;
+            const radius = Math.hypot(dx, dy);
+            let nx = 0;
+            let ny = 0;
+            let nz = 1;
+            if (radius > radiusStart && radius < radiusEnd) {
+                let inGap = false;
+                for (const gap of gaps) {
+                    if (Math.abs(radius - gap) < 4) {
+                        inGap = true;
+                        break;
+                    }
+                }
+                if (!inGap) {
+                    const theta = Math.atan2(dy, dx);
+                    const wobble =
+                        Math.sin(theta * 23 + radius * 0.06) * 0.3 +
+                        Math.sin(theta * 7 - radius * 0.02) * 0.22;
+                    const slope =
+                        Math.cos(radius * (Math.PI * 2 / waveLength) + wobble) * 0.42;
+                    const radial = slope * (0.72 + 0.28 * Math.sin(theta * 41 + radius * 0.015));
+                    nx = -radial * (dx / radius);
+                    ny = -radial * (dy / radius);
+                    const length = Math.hypot(nx, ny, 1);
+                    nx /= length;
+                    ny /= length;
+                    nz = 1 / length;
+                }
+            }
+            const offset = (y * size + x) * 4;
+            data[offset] = (nx * 0.5 + 0.5) * 255;
+            data[offset + 1] = (ny * 0.5 + 0.5) * 255;
+            data[offset + 2] = (nz * 0.5 + 0.5) * 255;
+            data[offset + 3] = 255;
+        }
+    }
+    ctx.putImageData(image, 0, 0);
+    return textureFromCanvas(renderer, canvas, {srgb: false});
+}
+
+/**
+ * 金属拉丝法线：`radial` = 车床同心纹（转盘顶面 / 旋钮），
+ * `linear` = 直线拉丝（顶板）。幅度很小，只改变高光的形状，不改颜色。
+ */
+function makeBrushedNormalTexture(
+    renderer: THREE.WebGLRenderer,
+    mode: 'radial' | 'linear',
+): THREE.CanvasTexture {
+    const size = 512;
+    const {canvas, ctx} = createCanvas(size, size);
+    const image = ctx.createImageData(size, size);
+    const data = image.data;
+    const center = size / 2;
+
+    for (let y = 0; y < size; y += 1) {
+        for (let x = 0; x < size; x += 1) {
+            let nx = 0;
+            let ny = 0;
+            if (mode === 'radial') {
+                const dx = x + 0.5 - center;
+                const dy = y + 0.5 - center;
+                const radius = Math.hypot(dx, dy) || 1;
+                const theta = Math.atan2(dy, dx);
+                /* 极细的同心车纹 + 角度上的轻微抖动，模拟车床进刀 */
+                const slope =
+                    Math.cos(radius * (Math.PI * 2 / 3.6) + Math.sin(theta * 29) * 0.5) * 0.16;
+                nx = -slope * (dx / radius);
+                ny = -slope * (dy / radius);
+            } else {
+                /* 直线拉丝：细纹沿 x 方向，斜率在 y 方向 */
+                const slope =
+                    Math.cos(y * (Math.PI * 2 / 3.2) + Math.sin(x * 0.035) * 0.6) * 0.14;
+                ny = -slope;
+            }
+            const length = Math.hypot(nx, ny, 1);
+            const offset = (y * size + x) * 4;
+            data[offset] = ((nx / length) * 0.5 + 0.5) * 255;
+            data[offset + 1] = ((ny / length) * 0.5 + 0.5) * 255;
+            data[offset + 2] = (0.5 + 0.5 / length) * 255;
+            data[offset + 3] = 255;
+        }
+    }
+    ctx.putImageData(image, 0, 0);
+    return textureFromCanvas(renderer, canvas, {srgb: false});
+}
+
+/** 转盘边缘：细密滚花 + 一圈频闪点（黑胶唱机的标志性细节）。 */
 function makeKnurlTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
     const width = 2048;
-    const height = 64;
+    const height = 128;
     const {canvas, ctx} = createCanvas(width, height);
     const random = seededRandom(99);
 
-    ctx.fillStyle = '#0c0c0d';
+    /* 铝制转盘的金属底色：上亮下暗，像车出来的倒角 */
+    const base = ctx.createLinearGradient(0, 0, 0, height);
+    base.addColorStop(0, '#96958f');
+    base.addColorStop(0.34, '#5f5e5a');
+    base.addColorStop(0.72, '#3c3b38');
+    base.addColorStop(1, '#242322');
+    ctx.fillStyle = base;
     ctx.fillRect(0, 0, width, height);
 
-    for (let i = 0; i < 360; i += 1) {
-        const x = (i / 360) * width;
-        const alpha = i % 18 === 0 ? 0.55 + random() * 0.25 : 0.12 + random() * 0.3;
-        ctx.fillStyle = `rgba(214, 199, 176, ${alpha})`;
+    /* 竖向滚花：一圈细密的加工纹 */
+    for (let i = 0; i < 720; i += 1) {
+        const x = (i / 720) * width;
+        const alpha = i % 18 === 0 ? 0.24 + random() * 0.12 : 0.05 + random() * 0.18;
+        ctx.fillStyle =
+            i % 18 === 0
+                ? `rgba(255, 246, 230, ${alpha})`
+                : `rgba(0, 0, 0, ${alpha * 0.75})`;
         ctx.fillRect(x, 0, i % 18 === 0 ? 2 : 1, height);
     }
 
-    const sheen = ctx.createLinearGradient(0, 0, 0, height);
-    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
-    sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0)');
-    sheen.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
-    ctx.fillStyle = sheen;
+    /* 一圈频闪点：转起来时能看出转速，照片里也总是最亮的一排（要小而克制，
+       画大了会像电影胶片的齿孔） */
+    const dots = 72;
+    for (let i = 0; i < dots; i += 1) {
+        const x = ((i + 0.5) / dots) * width;
+        const y = height * 0.5;
+        const dot = ctx.createRadialGradient(x, y, 0, x, y, 5);
+        dot.addColorStop(0, 'rgba(255, 250, 236, 0.85)');
+        dot.addColorStop(0.55, 'rgba(255, 244, 222, 0.34)');
+        dot.addColorStop(1, 'rgba(255, 244, 222, 0)');
+        ctx.fillStyle = dot;
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    /* 上下压边：让滚花带与转盘本体之间有一道暗缝 */
+    const edge = ctx.createLinearGradient(0, 0, 0, height);
+    edge.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+    edge.addColorStop(0.12, 'rgba(0, 0, 0, 0)');
+    edge.addColorStop(0.88, 'rgba(0, 0, 0, 0)');
+    edge.addColorStop(1, 'rgba(0, 0, 0, 0.6)');
+    ctx.fillStyle = edge;
     ctx.fillRect(0, 0, width, height);
 
     return textureFromCanvas(renderer, canvas);
@@ -418,9 +547,9 @@ function makeWoodTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
     const random = seededRandom(33);
 
     const base = ctx.createLinearGradient(0, 0, 0, height);
-    base.addColorStop(0, '#2b1a12');
-    base.addColorStop(0.5, '#22140e');
-    base.addColorStop(1, '#160d09');
+    base.addColorStop(0, '#38241a');
+    base.addColorStop(0.5, '#2a1911');
+    base.addColorStop(1, '#190f0a');
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, width, height);
 
@@ -453,6 +582,56 @@ function makeWoodTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
     return textureFromCanvas(renderer, canvas, {repeat: [3, 2]});
 }
 
+/**
+ * 底座木纹：深胡桃木（近黑），长直纹 + 少量山纹。
+ *
+ * 纯黑大平面是「塑料感」最强的来源；真实的黑胶唱机底座要么是黑色钢琴漆，
+ * 要么是深色木皮 + 清漆。这里用后者：木纹只做很低的对比度（`repeat` 按世界
+ * 坐标缩放，ExtrudeGeometry 的 UV 就是形状坐标），亮面交给材质的 clearcoat。
+ */
+function makePlinthTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
+    const width = 1024;
+    const height = 512;
+    const {canvas, ctx} = createCanvas(width, height);
+    const random = seededRandom(71);
+
+    const base = ctx.createLinearGradient(0, 0, 0, height);
+    base.addColorStop(0, '#1c110a');
+    base.addColorStop(0.5, '#140c07');
+    base.addColorStop(1, '#0c0604');
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, width, height);
+
+    /* 长直纹：疏密不均的横向走线，越靠边越细 */
+    for (let i = 0; i < 240; i += 1) {
+        const y = random() * height;
+        const light = random() > 0.74;
+        ctx.strokeStyle = light
+            ? `rgba(96, 58, 34, ${0.03 + random() * 0.08})`
+            : `rgba(0, 0, 0, ${0.05 + random() * 0.12})`;
+        ctx.lineWidth = 0.6 + random() * 1.6;
+        ctx.beginPath();
+        for (let x = 0; x <= width; x += 24) {
+            const wave = Math.sin(x * 0.006 + i * 2.3) * 2.2 + Math.sin(x * 0.017 + i) * 1;
+            if (x === 0) ctx.moveTo(x, y + wave);
+            else ctx.lineTo(x, y + wave);
+        }
+        ctx.stroke();
+    }
+
+    /* 两条宽的浅色山纹：让木皮不是均匀的条纹布 */
+    for (const [centerY, thickness] of [[height * 0.32, 34], [height * 0.74, 22]] as const) {
+        const band = ctx.createLinearGradient(0, centerY - thickness, 0, centerY + thickness);
+        band.addColorStop(0, 'rgba(88, 52, 30, 0)');
+        band.addColorStop(0.5, 'rgba(88, 52, 30, 0.16)');
+        band.addColorStop(1, 'rgba(88, 52, 30, 0)');
+        ctx.fillStyle = band;
+        ctx.fillRect(0, centerY - thickness, width, thickness * 2);
+    }
+
+    return textureFromCanvas(renderer, canvas, {repeat: [0.25, 0.25]});
+}
+
 /** 接触阴影 / 环境遮蔽用的软椭圆。 */
 function makeContactTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
     const size = 256;
@@ -481,49 +660,54 @@ function makeGlowTexture(renderer: THREE.WebGLRenderer, hard = false): THREE.Can
 }
 
 /**
- * 程序化环境贴图：暖色暗房里几块柔光，作为金属 / 黑胶的反射源。
+ * 程序化环境贴图：暖色暗房 + 两块摄影棚柔光箱。
+ *
+ * 之前只有几团圆形光斑，金属和黑胶上只能看到模糊的圆点，像塑料；
+ * 真实的产品照里，唱片与金属映出的是**带软边的矩形柔光箱**。
+ * 这里改成矩形（`ctx.filter` 做模糊），PMREM 后会在盘面拉出长条高光。
  * 不依赖 HDR 文件，也不需要网络。
  */
 function makeEnvironmentTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
-    const width = 1024;
-    const height = 512;
+    const width = 2048;
+    const height = 1024;
     const {canvas, ctx} = createCanvas(width, height);
 
     const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, '#1a0e09');
-    sky.addColorStop(0.52, '#0c0705');
-    sky.addColorStop(1, '#040302');
+    sky.addColorStop(0, '#2a1a12');
+    sky.addColorStop(0.45, '#120b07');
+    sky.addColorStop(1, '#050302');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, height);
 
-    const blobs: Array<[number, number, number, string]> = [
-        [0.2, 0.56, 0.16, 'rgba(255, 186, 126, 0.88)'],
-        [0.72, 0.38, 0.11, 'rgba(255, 106, 54, 0.62)'],
-        [0.52, 0.72, 0.2, 'rgba(126, 80, 52, 0.42)'],
-        [0.9, 0.5, 0.08, 'rgba(109, 124, 255, 0.3)'],
-    ];
-    for (const [x, y, radius, color] of blobs) {
-        const gradient = ctx.createRadialGradient(
-            x * width,
-            y * height,
-            0,
-            x * width,
-            y * height,
-            radius * width,
-        );
-        gradient.addColorStop(0, color);
-        gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, 0, width, height);
-    }
+    const softBox = (x: number, y: number, w: number, h: number, blur: number, color: string) => {
+        ctx.save();
+        ctx.filter = `blur(${blur}px)`;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(x - w / 2, y - h / 2, w, h, Math.min(w, h) * 0.06);
+        ctx.fill();
+        ctx.restore();
+    };
 
-    /* 一条低低的水平亮带：在金属边缘拉出细长高光 */
-    const strip = ctx.createLinearGradient(0, height * 0.58, 0, height * 0.66);
-    strip.addColorStop(0, 'rgba(255, 206, 158, 0)');
-    strip.addColorStop(0.5, 'rgba(255, 206, 158, 0.42)');
-    strip.addColorStop(1, 'rgba(255, 206, 158, 0)');
-    ctx.fillStyle = strip;
-    ctx.fillRect(0, height * 0.58, width, height * 0.08);
+    /*
+     * 柔光箱的**方位角**要和镜头一致（相机在舞台左前方）：水平盘面只会把
+     * 与镜头同方位、略高于地平线的光反射进镜头。之前把主箱放在反方向，
+     * 唱片上就只剩一片死黑——这是「不真实」的头号原因。
+     * 纬度（画布 y）也要贴近地平线：盘面朝上，高挂的灯进不了反射。
+     */
+    softBox(width * 0.8, height * 0.5, width * 0.12, height * 0.36, 26, 'rgba(255, 224, 186, 0.95)');
+    softBox(width * 0.62, height * 0.3, width * 0.08, height * 0.26, 26, 'rgba(255, 128, 66, 0.7)');
+    /* 顶部一条长条灯：给金属件拉出细长的高光带 */
+    softBox(width * 0.45, height * 0.05, width * 0.52, height * 0.05, 12, 'rgba(255, 238, 214, 0.4)');
+    /* 另一侧冷色窄条：只做边缘分离（很淡，别把黑胶映成蓝色） */
+    softBox(width * 0.28, height * 0.52, width * 0.05, height * 0.24, 24, 'rgba(150, 156, 210, 0.2)');
+
+    /* 地面暖反弹：避免下半球纯黑，金属下沿才不会死板 */
+    const bounce = ctx.createLinearGradient(0, height * 0.64, 0, height);
+    bounce.addColorStop(0, 'rgba(96, 54, 34, 0)');
+    bounce.addColorStop(1, 'rgba(96, 54, 34, 0.55)');
+    ctx.fillStyle = bounce;
+    ctx.fillRect(0, height * 0.64, width, height * 0.36);
 
     const texture = textureFromCanvas(renderer, canvas);
     texture.mapping = THREE.EquirectangularReflectionMapping;
@@ -572,25 +756,36 @@ function cylinderBetween(
 }
 
 /** 唱机主体：底座 / 转盘 / 唱片 / 唱臂 / 控件。 */
-function buildTurntable(renderer: THREE.WebGLRenderer): {
+function buildTurntable(renderer: THREE.WebGLRenderer, envMap: THREE.Texture): {
     group: THREE.Group;
     record: THREE.Group;
     labelMaterial: THREE.MeshStandardMaterial;
     labelTexture: THREE.Texture;
     controls: {play: THREE.Object3D; prev: THREE.Object3D; next: THREE.Object3D};
     ledMaterial: THREE.MeshStandardMaterial;
+    /* 唱臂两级转轴：swing 绕立柱摆动，lift 绕横向轴承抬落 */
+    armRig: {
+        swing: THREE.Group;
+        lift: THREE.Group;
+        playSwing: number;
+        restSwing: number;
+        playLift: number;
+    };
 } {
     const group = new THREE.Group();
     const knobs: THREE.Mesh[] = [];
 
+    const plinthTexture = makePlinthTexture(renderer);
     const plinthMaterial = new THREE.MeshPhysicalMaterial({
-        color: COLOR.plinth,
-        /* 少一点清漆、多一点粗糙度：原来的高光太像注塑塑料 */
-        metalness: 0.4,
-        roughness: 0.52,
-        clearcoat: 0.1,
-        clearcoatRoughness: 0.6,
-        envMapIntensity: 0.72,
+        map: plinthTexture,
+        envMap,
+        color: 0xffffff,
+        /* 深胡桃木 + 钢琴漆：木皮负责纹理，清漆层负责那片长条高光 */
+        metalness: 0.04,
+        roughness: 0.42,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.14,
+        envMapIntensity: 1,
     });
     const plinthShape = roundedRectShape(4.35, 3.4, 0.34);
     const plinthGeometry = new THREE.ExtrudeGeometry(plinthShape, {
@@ -598,8 +793,8 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
         bevelEnabled: true,
         bevelThickness: 0.035,
         bevelSize: 0.035,
-        bevelSegments: 4,
-        curveSegments: 10,
+        bevelSegments: 6,
+        curveSegments: 14,
     });
     plinthGeometry.rotateX(-Math.PI / 2);
     plinthGeometry.computeBoundingBox();
@@ -613,22 +808,30 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
     plinth.receiveShadow = true;
     group.add(plinth);
 
-    /* 顶板接缝：给纯黑底座一点可读的层次 */
+    /* 顶板接缝：给底座一点可读的层次；直线拉丝法线让高光有方向感 */
+    const topPlateNormal = makeBrushedNormalTexture(renderer, 'linear');
+    topPlateNormal.wrapS = THREE.RepeatWrapping;
+    topPlateNormal.wrapT = THREE.RepeatWrapping;
     const topGeometry = new THREE.ExtrudeGeometry(roundedRectShape(4.02, 3.06, 0.3), {
         depth: 0.012,
         bevelEnabled: false,
-        curveSegments: 10,
+        curveSegments: 14,
     });
     topGeometry.rotateX(-Math.PI / 2);
     topGeometry.computeBoundingBox();
     if (topGeometry.boundingBox) topGeometry.translate(0, -topGeometry.boundingBox.min.y, 0);
     const topPlate = new THREE.Mesh(
         topGeometry,
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshPhysicalMaterial({
+            normalMap: topPlateNormal,
+            normalScale: new THREE.Vector2(0.35, 0.35),
+            envMap,
             color: COLOR.plinthTop,
-            metalness: 0.55,
-            roughness: 0.46,
-            envMapIntensity: 0.8,
+            metalness: 0.85,
+            roughness: 0.36,
+            clearcoat: 0.3,
+            clearcoatRoughness: 0.45,
+            envMapIntensity: 1.3,
         }),
     );
     topPlate.position.set(0, baseTop + 0.002, 0.2);
@@ -637,28 +840,31 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
     group.add(topPlate);
 
     const silver = new THREE.MeshStandardMaterial({
+        envMap,
         color: COLOR.metal,
         metalness: 1,
         roughness: 0.16,
-        envMapIntensity: 1.15,
+        envMapIntensity: 1.5,
     });
     const darkSilver = new THREE.MeshStandardMaterial({
+        envMap,
         color: 0x6d655b,
         metalness: 0.92,
         roughness: 0.28,
-        envMapIntensity: 1,
+        envMapIntensity: 1.2,
     });
 
-    /* 转盘 */
+    /* 转盘：铝制本体 + 橡胶垫（唱片真正压在垫子上） */
     const platterHeight = 0.22;
     const platterY = baseTop + platterHeight / 2;
     const platter = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.72, 1.74, platterHeight, 96),
+        new THREE.CylinderGeometry(1.72, 1.74, platterHeight, 128),
         new THREE.MeshStandardMaterial({
-            color: 0x161616,
-            metalness: 0.86,
-            roughness: 0.28,
-            envMapIntensity: 1,
+            envMap,
+            color: 0x8d8c88,
+            metalness: 1,
+            roughness: 0.32,
+            envMapIntensity: 1.4,
         }),
     );
     platter.position.set(0, platterY, 0.35);
@@ -666,11 +872,15 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
     platter.receiveShadow = true;
     group.add(platter);
 
+    const platterMatNormal = makeBrushedNormalTexture(renderer, 'radial');
     const platterTopMaterial = new THREE.MeshStandardMaterial({
-        color: 0x0e0e0f,
-        metalness: 0.6,
-        roughness: 0.38,
-        envMapIntensity: 0.8,
+        normalMap: platterMatNormal,
+        normalScale: new THREE.Vector2(0.22, 0.22),
+        envMap,
+        color: 0x141313,
+        metalness: 0,
+        roughness: 0.88,
+        envMapIntensity: 0.5,
     });
     const platterTop = new THREE.Mesh(new THREE.CircleGeometry(1.7, 96), platterTopMaterial);
     platterTop.rotation.x = -Math.PI / 2;
@@ -678,16 +888,17 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
     platterTop.receiveShadow = true;
     group.add(platterTop);
 
-    /* 转盘边缘：细密滚花 + 上下两道金属压边 */
+    /* 转盘边缘：细密滚花 + 频闪点（铝制，最亮的一圈） */
     const knurlTexture = makeKnurlTexture(renderer);
     const knurl = new THREE.Mesh(
         new THREE.CylinderGeometry(1.735, 1.735, 0.15, 160, 1, true),
         new THREE.MeshStandardMaterial({
             map: knurlTexture,
+            envMap,
             color: 0xffffff,
-            metalness: 0.95,
-            roughness: 0.24,
-            envMapIntensity: 1.2,
+            metalness: 0.96,
+            roughness: 0.3,
+            envMapIntensity: 1.6,
         }),
     );
     knurl.position.set(0, baseTop + platterHeight - 0.075, 0.35);
@@ -709,19 +920,28 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
     record.position.set(0, baseTop + platterHeight + 0.024, 0.35);
 
     const grooveTexture = makeGrooveTexture(renderer);
+    const vinylNormal = makeVinylNormalTexture(renderer);
     const vinylMaterial = new THREE.MeshPhysicalMaterial({
         map: grooveTexture,
+        normalMap: vinylNormal,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        clearcoatNormalMap: vinylNormal,
+        clearcoatNormalScale: new THREE.Vector2(0.22, 0.22),
+        envMap,
         color: 0xffffff,
-        metalness: 0.12,
-        roughness: 0.32,
+        /* 黑胶是介质不是金属：底色吃光很少，亮度几乎全来自清漆层的镜面反射 */
+        metalness: 0,
+        roughness: 0.42,
         clearcoat: 1,
-        clearcoatRoughness: 0.12,
-        envMapIntensity: 0.9,
+        clearcoatRoughness: 0.05,
+        envMapIntensity: 3.2,
     });
     const vinylSideMaterial = new THREE.MeshStandardMaterial({
+        envMap,
         color: COLOR.vinyl,
         metalness: 0.45,
         roughness: 0.34,
+        envMapIntensity: 1,
     });
     const vinyl = new THREE.Mesh(
         new THREE.CylinderGeometry(1.55, 1.55, 0.04, 128),
@@ -734,47 +954,26 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
     const labelTexture = makeLabelTexture(renderer);
     const labelMaterial = new THREE.MeshStandardMaterial({
         map: labelTexture,
-        metalness: 0.06,
-        roughness: 0.5,
+        envMap,
+        metalness: 0.02,
+        roughness: 0.62,
+        envMapIntensity: 0.3,
     });
     const label = new THREE.Mesh(new THREE.CircleGeometry(0.5, 64), labelMaterial);
     label.rotation.x = -Math.PI / 2;
     label.position.y = 0.026;
     record.add(label);
 
-    /* 标签上的偏心贴纸：黑胶的同心纹旋转几乎看不出来，这颗亮点是「在转」的视觉锚 */
-    const sticker = new THREE.Mesh(
-        new THREE.CircleGeometry(0.085, 24),
-        new THREE.MeshStandardMaterial({
-            color: 0xffe1b0,
-            emissive: 0x8a4a26,
-            emissiveIntensity: 0.7,
-            roughness: 0.55,
-        }),
-    );
-    sticker.rotation.x = -Math.PI / 2;
-    sticker.position.set(0.33, 0.031, 0.12);
-    record.add(sticker);
-
-    /* 外圈再放一颗更亮的标记：盘面与标签都偏暗时，边缘的移动更容易被眼睛捕捉 */
-    const edgeMark = new THREE.Mesh(
-        new THREE.SphereGeometry(0.055, 16, 10),
-        new THREE.MeshStandardMaterial({
-            color: 0xfff1cf,
-            emissive: 0xa65a2a,
-            emissiveIntensity: 0.8,
-            roughness: 0.4,
-        }),
-    );
-    edgeMark.position.set(1.24, 0.06, 0.35);
-    record.add(edgeMark);
+    /* 旋转的视觉锚是标签本身（封面随盘转动）；不再放发光小贴纸/小球的假标记 */
 
     const vinylEdge = new THREE.Mesh(
         new THREE.TorusGeometry(1.55, 0.012, 8, 160),
         new THREE.MeshStandardMaterial({
+            envMap,
             color: COLOR.vinylEdge,
             metalness: 0.72,
             roughness: 0.26,
+            envMapIntensity: 1.2,
         }),
     );
     vinylEdge.rotation.x = Math.PI / 2;
@@ -783,21 +982,9 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
 
     group.add(record);
 
-    /* 盘面高光：不随唱片旋转——它属于灯，而不是唱片 */
-    const sheenTexture = makeGlowTexture(renderer);
-    const sheenMaterial = new THREE.MeshBasicMaterial({
-        map: sheenTexture,
-        color: 0xffc28a,
-        transparent: true,
-        opacity: 0.34,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        toneMapped: false,
-    });
-    const sheen = new THREE.Mesh(new THREE.CircleGeometry(1.53, 96), sheenMaterial);
-    sheen.rotation.x = -Math.PI / 2;
-    sheen.position.set(0, baseTop + platterHeight + 0.048, 0.35);
-    group.add(sheen);
+    /* 盘面高光不再用贴一张加法圆斑来伪造：那层暖光斑和真实照片里的
+       柔光箱反射差别很大（整片橙色圆形）。现在由清漆层 + 沟槽法线 + 环境贴图
+       自己产生，形状随镜头变化，才是照片里的高光。 */
 
     /* 银色中轴 */
     const spindle = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.046, 0.19, 32), silver);
@@ -809,100 +996,215 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
     spindleCap.position.set(0, baseTop + platterHeight + 0.224, 0.35);
     group.add(spindleCap);
 
-    /* 唱臂：右后方立柱 → 两段臂管 → 唱头，压在唱片右半侧 */
+    /* 唱臂：和真机同构——固定总成（底座 / 立柱 / 轴承壳 / 升降杆 / 臂架）上叠两级转轴：
+       `armSwing` 绕立柱水平摆动，`armLift` 绕横向轴承抬手 / 落针。
+       暂停时抬臂摆回右侧臂架，播放时落到唱片外圈起播槽（渲染循环里驱动）。 */
     const armBase = new THREE.Vector3(1.58, baseTop, -0.92);
-    const pivot = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.24, 0.27, 0.09, 40),
-        darkSilver,
-    );
-    pivot.position.set(armBase.x, baseTop + 0.045, armBase.z);
-    pivot.castShadow = true;
-    group.add(pivot);
+    const gimbalY = baseTop + 0.45;
+    /* 落针方位（针尖 r≈1.45 的外圈起播槽）与收臂方位（右侧臂架） */
+    const ARM_PLAY_SWING = -0.12;
+    const ARM_REST_SWING = 0.3;
 
-    const pivotColumn = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.075, 0.3, 24), silver);
-    pivotColumn.position.set(armBase.x, baseTop + 0.22, armBase.z);
-    pivotColumn.castShadow = true;
-    group.add(pivotColumn);
-
-    const pivotTop = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.07, 32), darkSilver);
-    pivotTop.position.set(armBase.x, baseTop + 0.405, armBase.z);
-    pivotTop.castShadow = true;
-    group.add(pivotTop);
-
-    const armStart = new THREE.Vector3(armBase.x, baseTop + 0.45, armBase.z);
-    const armMid = new THREE.Vector3(1.16, baseTop + 0.41, -0.12);
-    const armHead = new THREE.Vector3(0.66, baseTop + 0.35, 0.58);
+    /* 臂管是缎面铝，不是镜面：全镜面时管身只映出暗室 + 冷色灯条，整根发黑发蓝；
+       留一点漫反射、把高光揉开，才像产品照里那条暖银色的管子 */
     const armMaterial = new THREE.MeshStandardMaterial({
-        color: 0x8a8175,
-        metalness: 1,
-        roughness: 0.2,
-        envMapIntensity: 1.2,
+        envMap,
+        color: 0xcdbfa8,
+        metalness: 0.78,
+        roughness: 0.3,
+        envMapIntensity: 1.15,
     });
-    const armOne = cylinderBetween(armStart, armMid, 0.03, 0.026, armMaterial, 20);
-    const armTwo = cylinderBetween(armMid, armHead, 0.026, 0.022, armMaterial, 20);
-    armOne.castShadow = true;
-    armTwo.castShadow = true;
-    group.add(armOne, armTwo);
+    /* 唱头壳是黑氧化铝：顶面朝上，主灯的镜面反射会整片糊成米色，
+       所以要高粗糙度把高光揉散、环境强度压到很低，只留一层哑光轮廓 */
+    const headShellMaterial = new THREE.MeshStandardMaterial({
+        envMap,
+        color: 0x101010,
+        metalness: 0.2,
+        roughness: 0.72,
+        envMapIntensity: 0.15,
+    });
+    /* 唱头是深酒红漆面：同样是朝上的面，粗糙度不能太低，否则顶面过曝 */
+    const cartridgeMaterial = new THREE.MeshStandardMaterial({
+        envMap,
+        color: 0x2c0e0a,
+        metalness: 0.25,
+        roughness: 0.5,
+        envMapIntensity: 0.12,
+    });
+    const counterweightMaterial = new THREE.MeshStandardMaterial({
+        envMap,
+        color: 0x1b1917,
+        metalness: 0.6,
+        roughness: 0.42,
+        envMapIntensity: 0.9,
+    });
 
-    const joint = new THREE.Mesh(new THREE.SphereGeometry(0.045, 20, 12), armMaterial);
-    joint.position.copy(armMid);
-    group.add(joint);
+    const armBasePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.05, 40), darkSilver);
+    armBasePlate.position.set(armBase.x, baseTop + 0.025, armBase.z);
+    armBasePlate.castShadow = true;
+    group.add(armBasePlate);
 
-    /* 配重 */
-    const counterweight = cylinderBetween(
-        new THREE.Vector3(armBase.x + 0.02, baseTop + 0.45, armBase.z - 0.03),
-        new THREE.Vector3(armBase.x + 0.32, baseTop + 0.45, armBase.z - 0.36),
-        0.105,
-        0.115,
-        new THREE.MeshStandardMaterial({
-            color: 0x1b1917,
-            metalness: 0.6,
-            roughness: 0.42,
-        }),
+    const armBasePad = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.03, 32), darkSilver);
+    armBasePad.position.set(armBase.x, baseTop + 0.065, armBase.z);
+    group.add(armBasePad);
+
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.092, 0.36, 28), silver);
+    pillar.position.set(armBase.x, baseTop + 0.26, armBase.z);
+    pillar.castShadow = true;
+    group.add(pillar);
+
+    /* VTA 抱箍（立柱上的锁定环） */
+    const pillarLock = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.102, 0.045, 28), darkSilver);
+    pillarLock.position.set(armBase.x, baseTop + 0.24, armBase.z);
+    group.add(pillarLock);
+
+    /* 轴承壳：竖筒 + 两片轴承耳 + 横轴盖 */
+    const bearingHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.115, 0.1, 32), darkSilver);
+    bearingHousing.position.set(armBase.x, gimbalY, armBase.z);
+    bearingHousing.castShadow = true;
+    group.add(bearingHousing);
+
+    for (const side of [-1, 1] as const) {
+        const ear = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.13, 0.12), darkSilver);
+        ear.position.set(armBase.x + side * 0.105, gimbalY, armBase.z);
+        group.add(ear);
+        const bearingCap = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.018, 20), silver);
+        bearingCap.rotation.z = Math.PI / 2;
+        bearingCap.position.set(armBase.x + side * 0.13, gimbalY, armBase.z);
+        group.add(bearingCap);
+    }
+
+    /* 升降杆（cueing lever）：立柱前的小拨杆 + 球头 */
+    const cueLever = cylinderBetween(
+        new THREE.Vector3(armBase.x + 0.09, gimbalY - 0.2, armBase.z + 0.07),
+        new THREE.Vector3(armBase.x + 0.25, gimbalY - 0.26, armBase.z + 0.21),
+        0.012,
+        0.009,
+        darkSilver,
+        10,
+    );
+    group.add(cueLever);
+    const cueKnob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 20, 14), headShellMaterial);
+    cueKnob.position.set(armBase.x + 0.26, gimbalY - 0.265, armBase.z + 0.22);
+    group.add(cueKnob);
+
+    /* 臂架：立柱右前方一根托杆，顶上 U 形托（收臂时臂管搁在这里） */
+    const armRest = new THREE.Vector3(
+        armBase.x + Math.sin(ARM_REST_SWING) * 1.02,
+        0,
+        armBase.z + Math.cos(ARM_REST_SWING) * 1.02,
+    );
+    const restPost = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.4, 14), darkSilver);
+    restPost.position.set(armRest.x, baseTop + 0.2, armRest.z);
+    restPost.castShadow = true;
+    group.add(restPost);
+    const restCradleGeometry = new THREE.TorusGeometry(0.058, 0.011, 8, 18, Math.PI);
+    /* 取环的下半段当托，开口朝上 */
+    restCradleGeometry.rotateZ(Math.PI);
+    const restCradle = new THREE.Mesh(restCradleGeometry, darkSilver);
+    restCradle.rotation.y = ARM_REST_SWING;
+    restCradle.position.set(armRest.x, gimbalY + 0.012, armRest.z);
+    group.add(restCradle);
+
+    /* ---- 两级转轴 ---- */
+    const armSwing = new THREE.Group();
+    armSwing.position.set(armBase.x, gimbalY, armBase.z);
+    group.add(armSwing);
+    const armLift = new THREE.Group();
+    armSwing.add(armLift);
+
+    /* 臂管：真机是一根直管（不再两段折线），向唱头端轻微收细 */
+    const armTube = cylinderBetween(
+        new THREE.Vector3(0, 0, 0.02),
+        new THREE.Vector3(0, 0, 1.8),
+        0.055,
+        0.042,
+        armMaterial,
         24,
     );
-    counterweight.castShadow = true;
-    group.add(counterweight);
+    armTube.castShadow = true;
+    armLift.add(armTube);
 
-    const counterweightCap = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 24), silver);
-    counterweightCap.position.set(armBase.x + 0.33, baseTop + 0.45, armBase.z - 0.37);
-    counterweightCap.quaternion.setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
-        new THREE.Vector3(0.3, 0, -0.33).normalize(),
-    );
-    group.add(counterweightCap);
+    const headCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.057, 0.07, 20), darkSilver);
+    headCollar.rotation.x = Math.PI / 2;
+    headCollar.position.set(0, 0, 1.79);
+    headCollar.castShadow = true;
+    armLift.add(headCollar);
 
-    /* 唱头：小盒 + 卡座 + 针尖 */
-    const headShell = new THREE.Mesh(
-        new THREE.BoxGeometry(0.22, 0.05, 0.17),
-        new THREE.MeshStandardMaterial({
-            color: 0x161413,
-            metalness: 0.68,
-            roughness: 0.32,
-        }),
-    );
-    headShell.position.copy(armHead);
-    headShell.rotation.y = Math.atan2(armHead.x - armMid.x, armHead.z - armMid.z);
-    headShell.castShadow = true;
-    group.add(headShell);
+    /* 唱头总成挂在臂轴末端。补偿角（offset angle ≈ 24°）让唱头斜指
+       沟槽切线——这正是真机唱头与臂管不同轴的原因，之前那版正对臂轴看着就不对。 */
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0, 1.82);
+    headGroup.rotation.y = -0.42;
+    armLift.add(headGroup);
 
-    const cartridge = new THREE.Mesh(
-        new THREE.BoxGeometry(0.15, 0.07, 0.12),
-        new THREE.MeshStandardMaterial({
-            color: 0x6d2419,
-            metalness: 0.2,
-            roughness: 0.52,
-        }),
-    );
-    cartridge.position.copy(armHead).add(new THREE.Vector3(0, -0.055, 0.015));
-    cartridge.rotation.y = headShell.rotation.y;
+    const headPlate = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.028, 0.4), headShellMaterial);
+    headPlate.position.set(0, -0.004, 0.17);
+    headPlate.castShadow = true;
+    headGroup.add(headPlate);
+
+    /* 指拨环（finger lift）：抬臂时手指拎的就是它 */
+    const fingerLift = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 8, 18), headShellMaterial);
+    fingerLift.position.set(0.15, 0.012, 0.33);
+    headGroup.add(fingerLift);
+
+    for (const offsetX of [-0.055, 0.055] as const) {
+        const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.014, 14), silver);
+        screw.position.set(offsetX, 0.017, 0.225);
+        headGroup.add(screw);
+    }
+
+    const cartridge = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.085, 0.3), cartridgeMaterial);
+    cartridge.position.set(0, -0.055, 0.16);
     cartridge.castShadow = true;
-    group.add(cartridge);
+    headGroup.add(cartridge);
 
-    const stylusTop = armHead.clone().add(new THREE.Vector3(0, -0.09, 0.035));
-    const stylusBottom = new THREE.Vector3(0.64, baseTop + platterHeight + 0.05, 0.64);
-    const stylus = cylinderBetween(stylusTop, stylusBottom, 0.008, 0.003, silver, 8);
-    group.add(stylus);
+    /* 悬臂 + 针尖：悬臂从唱头前下方斜出，针尖落到唱片面 */
+    const cantilever = cylinderBetween(
+        new THREE.Vector3(0, -0.098, 0.27),
+        new THREE.Vector3(0, -0.146, 0.311),
+        0.005,
+        0.003,
+        silver,
+        8,
+    );
+    headGroup.add(cantilever);
+    const stylusTip = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.012, 10), darkSilver);
+    stylusTip.position.set(0, -0.15, 0.314);
+    stylusTip.rotation.x = Math.PI;
+    headGroup.add(stylusTip);
+
+    /* 落针角：臂轴只比唱片面高 3mm（真机 VTA 也是这么平），针尖正好贴上记录面 */
+    const stylusHang = 0.156;
+    const stylusReach = 2.106;
+    const recordContactY = baseTop + platterHeight + 0.046;
+    const playLift = Math.asin((gimbalY - stylusHang - recordContactY) / stylusReach);
+
+    /* 配重：尾轴 + 加重块 + 刻度环，平衡针压 */
+    const counterStub = cylinderBetween(
+        new THREE.Vector3(0, 0, -0.03),
+        new THREE.Vector3(0, 0, -0.5),
+        0.026,
+        0.024,
+        armMaterial,
+        16,
+    );
+    counterStub.castShadow = true;
+    armLift.add(counterStub);
+
+    const counterweight = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.152, 0.24, 36), counterweightMaterial);
+    counterweight.rotation.x = Math.PI / 2;
+    counterweight.position.set(0, 0, -0.37);
+    counterweight.castShadow = true;
+    armLift.add(counterweight);
+
+    const weightBand = new THREE.Mesh(new THREE.TorusGeometry(0.149, 0.004, 8, 40), silver);
+    weightBand.position.set(0, 0, -0.455);
+    armLift.add(weightBand);
+    const weightCap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.02, 20), silver);
+    weightCap.rotation.x = Math.PI / 2;
+    weightCap.position.set(0, 0, -0.508);
+    armLift.add(weightCap);
 
     /* 前左侧的启动键与旋钮（材质各自克隆：悬停高亮只改这几个零件的 emissive）。
        顶面印上播放 / 上一首 / 下一首符号——它们就是控制键，不是装饰旋钮。 */
@@ -910,10 +1212,12 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
         new THREE.MeshStandardMaterial({
             map: makeTransportTexture(renderer, kind),
             emissiveMap: makeTransportTexture(renderer, kind),
+            envMap,
             emissive: 0xffffff,
-            emissiveIntensity: 0.35,
+            emissiveIntensity: 0.55,
             metalness: 0.35,
             roughness: 0.42,
+            envMapIntensity: 0.7,
         });
     const startCapMaterial = transportCap('play');
     const startSideMaterial = darkSilver.clone();
@@ -966,6 +1270,13 @@ function buildTurntable(renderer: THREE.WebGLRenderer): {
         /* 实体开关：启动键 + 两个旋钮（播放 / 上一首 / 下一首） */
         controls: {play: startButton, prev: knobs[0], next: knobs[1]},
         ledMaterial,
+        armRig: {
+            swing: armSwing,
+            lift: armLift,
+            playSwing: ARM_PLAY_SWING,
+            restSwing: ARM_REST_SWING,
+            playLift,
+        },
     };
 }
 
@@ -1011,20 +1322,23 @@ function makeTransportTexture(
 }
 
 /** 后景直立的专辑封套（前后两面共用同一张封面）。 */
-function buildAlbum(renderer: THREE.WebGLRenderer): {group: THREE.Group; coverMaterial: THREE.MeshStandardMaterial; coverTexture: THREE.Texture} {
+function buildAlbum(renderer: THREE.WebGLRenderer, envMap: THREE.Texture): {group: THREE.Group; coverMaterial: THREE.MeshStandardMaterial; coverTexture: THREE.Texture} {
     const group = new THREE.Group();
     const coverTexture = makeCoverTexture(renderer);
     const coverMaterial = new THREE.MeshStandardMaterial({
         map: coverTexture,
-        /* 封套是纸：完全哑光，不要金属反射 */
+        envMap,
+        /* 封套是纸：几乎完全哑光，不要像金属一样反射暗房 */
         roughness: 0.95,
         metalness: 0,
-        envMapIntensity: 0.1,
+        envMapIntensity: 0.08,
     });
     const sideMaterial = new THREE.MeshStandardMaterial({
+        envMap,
         color: 0x24140f,
         roughness: 0.9,
         metalness: 0.02,
+        envMapIntensity: 0.12,
     });
     const box = new THREE.Mesh(new THREE.BoxGeometry(3.0, 3.0, 0.09), [
         sideMaterial,
@@ -1135,12 +1449,12 @@ export function VinylStage({
         renderer.setClearColor(0x000000, 0);
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.15;
+        renderer.toneMappingExposure = 1.28;
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
         const scene = new THREE.Scene();
-        scene.fog = new THREE.FogExp2(0x120b08, 0.026);
+        scene.fog = new THREE.FogExp2(0x120b08, 0.022);
 
         const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 80);
 
@@ -1149,7 +1463,7 @@ export function VinylStage({
         const pmrem = new THREE.PMREMGenerator(renderer);
         const environmentTarget = pmrem.fromEquirectangular(environmentSource);
         scene.environment = environmentTarget.texture;
-        scene.environmentIntensity = 0.62;
+        scene.environmentIntensity = 0.85;
         environmentSource.dispose();
         pmrem.dispose();
 
@@ -1172,10 +1486,10 @@ export function VinylStage({
             new THREE.MeshStandardMaterial({
                 map: woodTexture,
                 color: 0xffffff,
-                roughness: 0.58,
+                roughness: 0.54,
                 metalness: 0.04,
                 transparent: true,
-                opacity: 0.4,
+                opacity: 0.52,
                 depthWrite: false,
             }),
         );
@@ -1234,8 +1548,8 @@ export function VinylStage({
         /* ---------------- 主体 ---------------- */
 
         const hero = new THREE.Group();
-        const turntable = buildTurntable(renderer);
-        const album = buildAlbum(renderer);
+        const turntable = buildTurntable(renderer, environmentTarget.texture);
+        const album = buildAlbum(renderer, environmentTarget.texture);
         /* 唱机靠左前、封套靠右后：在 16:9 的卡里拉开横向关系，避免主体缩成一条竖线 */
         turntable.group.position.x = -0.55;
         hero.add(turntable.group, album.group);
@@ -1328,61 +1642,72 @@ export function VinylStage({
 
         /* ---------------- 灯光 ---------------- */
 
-        scene.add(new THREE.HemisphereLight(0xffc59a, 0x140b07, 0.52));
-        scene.add(new THREE.AmbientLight(0x34170e, 0.42));
+        scene.add(new THREE.HemisphereLight(0xffc59a, 0x140b07, 0.62));
+        scene.add(new THREE.AmbientLight(0x34170e, 0.5));
 
-        const key = new THREE.SpotLight(COLOR.keyLight, 300, 30, 0.5, 0.88, 1.65);
+        /* 大块柔光箱：RectAreaLight 会在黑胶与金属上拉出一整片长条高光——
+           这是产品照里最像「照片」的一笔（环境贴图只有 1.0 亮度，镜面反射不够亮）。
+           它不投影，阴影仍由下面的 SpotLight 负责。 */
+        RectAreaLightUniformsLib.init();
+        const softbox = new THREE.RectAreaLight(0xffd9b8, 14, 5.2, 3.0);
+        /* 位置要**低**：唱片面朝上、镜头只比唱片高 9°，能映进镜头的只有低角度的光。
+           灯挂高了，唱片上就只剩一片死黑（这正是之前看起来假的原因）。 */
+        softbox.position.set(-3.4, 2.0, 6.0);
+        softbox.lookAt(0.2, 0.55, 0.2);
+        scene.add(softbox);
+
+        /* 后墙补光：一块朝着墙的柔光板，抹掉聚光灯在墙上留下的硬锥边。
+           不投影、不照主体（发光面朝墙），只做背景的平滑渐变。 */
+        const wallWash = new THREE.RectAreaLight(0xff9a63, 2.4, 14, 7);
+        wallWash.position.set(0.5, 5.4, -0.9);
+        wallWash.lookAt(0.5, 5.2, -4.4);
+        scene.add(wallWash);
+
+        /* 主灯：范围放宽、边缘拉软——原来的锥角会在墙上切出一条硬边 */
+        const key = new THREE.SpotLight(COLOR.keyLight, 420, 12, 0.72, 1, 1.65);
         key.position.set(-5.2, 6.8, 4.9);
         key.target.position.set(0.25, 0.75, 0.1);
         key.castShadow = true;
-        key.shadow.mapSize.set(1024, 1024);
+        key.shadow.mapSize.set(2048, 2048);
         key.shadow.camera.near = 1;
         key.shadow.camera.far = 30;
         key.shadow.bias = -0.0006;
         key.shadow.normalBias = 0.02;
-        key.shadow.radius = 3;
+        key.shadow.radius = 4;
         scene.add(key, key.target);
 
-        const rim = new THREE.PointLight(COLOR.rimLight, 18, 9, 2);
+        const rim = new THREE.PointLight(COLOR.rimLight, 22, 9, 2);
         rim.position.set(3.3, 2.2, -3.5);
         scene.add(rim);
 
         /* 冷色只做极轻的边缘分离，主调仍是暖色 */
-        const edge = new THREE.DirectionalLight(COLOR.edgeLight, 0.32);
+        const edge = new THREE.DirectionalLight(COLOR.edgeLight, 0.38);
         edge.position.set(-4, 3, -3.5);
         scene.add(edge);
 
-        /* 后景暖光晕：也让封套边缘从墙面上“浮”出来 */
+        /* 后景暖光晕：也让封套边缘从墙面上“浮”出来。
+           必须用**与墙平行的平面**而不是 Sprite：屏幕对齐的 Sprite 平面与墙平面相交，
+           深度测试会沿两平面交线在墙上切出一道硬直边（之前排查很久的「斜线」就是它）。 */
         const glowTexture = makeGlowTexture(renderer);
-        const glow = new THREE.Sprite(
-            new THREE.SpriteMaterial({
-                map: glowTexture,
-                color: COLOR.glow,
-                transparent: true,
-                opacity: 0.32,
-                depthWrite: false,
-                blending: THREE.AdditiveBlending,
-                toneMapped: false,
-            }),
-        );
-        glow.position.set(1.95, 2.4, -3.95);
-        glow.scale.set(7.4, 7.4, 1);
-        scene.add(glow);
-
-        const backGlow = new THREE.Sprite(
-            new THREE.SpriteMaterial({
-                map: glowTexture,
-                color: 0xff5a2e,
-                transparent: true,
-                opacity: 0.13,
-                depthWrite: false,
-                blending: THREE.AdditiveBlending,
-                toneMapped: false,
-            }),
-        );
-        backGlow.position.set(-3.2, 2.1, -3.8);
-        backGlow.scale.set(6.4, 6.4, 1);
-        scene.add(backGlow);
+        const addWallGlow = (color: number, opacity: number, x: number, y: number, size: number) => {
+            const mesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(size, size),
+                new THREE.MeshBasicMaterial({
+                    map: glowTexture,
+                    color,
+                    transparent: true,
+                    opacity,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                    toneMapped: false,
+                }),
+            );
+            /* 离墙 0.04，避免与墙面 z-fighting；深度测试仍能挡住封套后面的部分 */
+            mesh.position.set(x, y, -4.36);
+            scene.add(mesh);
+        };
+        addWallGlow(COLOR.glow, 0.32, 1.95, 2.4, 7.4);
+        addWallGlow(0xff5a2e, 0.13, -3.2, 2.1, 6.4);
 
         /* 灰尘：极少量、很淡，只负责空气感 */
         const dustTexture = makeGlowTexture(renderer, true);
@@ -1416,9 +1741,11 @@ export function VinylStage({
         /* ---------------- 交互状态 ---------------- */
 
         const baseTheta = -0.45;
-        /* R145：参考照片是「坐在唱机前、镜头略高于唱片」的低机位；
-           1.1 太俯（能看到整块转盘顶面），1.48 几乎与唱片平视，封套更直立、唱片更前景。 */
-        const basePhi = 1.48;        const yawLimit = 0.3;
+        /* R145：参考照片是「坐在唱机前、镜头略高于唱片」的低机位；1.48 几乎与唱片
+           平视，顶面完全看不到、底座像一堵黑墙。抬到 1.42（≈8.6° 俯角），
+           刚好能看到一点底座木纹与转盘顶面，仍然保留低机位的压迫感。 */
+        const basePhi = 1.42;
+        const yawLimit = 0.3;
         const pitchMin = -0.08;
         const pitchMax = 0.13;
         let targetYaw = 0;
@@ -1717,6 +2044,9 @@ export function VinylStage({
         const clock = new THREE.Clock();
         let disposed = false;
         const emissiveScratch = new THREE.Color();
+        /* 唱臂摆位 0..1（0 收在臂架 / 1 压在唱片上）：初值直接对齐当前播放态，挂载时不甩一下 */
+        const armRig = turntable.armRig;
+        let armCue = playingRef.current ? 1 : 0;
 
         renderer.setAnimationLoop(() => {
             if (disposed) return;
@@ -1737,6 +2067,16 @@ export function VinylStage({
                 dust.rotation.y += delta * 0.008;
             }
 
+            /* 唱臂跟随播放态：暂停 → 抬起摆回臂架；播放 → 落到唱片外圈。
+               过渡中额外叠一个 sin 半波抬臂，针尖扫过盘边时不会蹭到唱片。
+               和唱盘转动一样，这是「播放 / 暂停」的实体表达，不受 reduced-motion 影响。 */
+            armCue += ((playingRef.current ? 1 : 0) - armCue) * (1 - Math.exp(-delta * 3.2));
+            const armEased = armCue * armCue * (3 - 2 * armCue);
+            armRig.swing.rotation.y =
+                armRig.restSwing + (armRig.playSwing - armRig.restSwing) * armEased;
+            armRig.lift.rotation.x =
+                armRig.playLift * armEased - 0.05 * Math.sin(Math.PI * armEased);
+
             /* ---- 开关驱动建模：实体键自发光 / 工作灯 / 唱机 LED ----
                目标值全部来自页面（`overlay.rail` 的 active）或指针悬停，3D 自己不存状态；
                这里只做阻尼逼近，`prefers-reduced-motion` 时直接到位。 */
@@ -1751,7 +2091,7 @@ export function VinylStage({
                     (targetIntensity - state.material.emissiveIntensity) * ease;
             }
             if (keyLightRef.current) {
-                const lightTarget = activeKey ? 1.5 : hoveredMaterial ? 0.9 : 0.35;
+                const lightTarget = activeKey ? 1.8 : hoveredMaterial ? 1.2 : 0.55;
                 keyLightRef.current.intensity +=
                     (lightTarget - keyLightRef.current.intensity) * (reduceMotion ? 1 : 1 - Math.exp(-delta * 6));
             }
