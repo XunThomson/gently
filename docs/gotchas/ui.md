@@ -35,6 +35,7 @@ last_verified: 2026-11-14
 | [G89](#g89) | StrictMode 复用 canvas 会让 3D demo 整块空白 | StrictMode, canvas, WebGL, forceContextLoss |
 | [G92](#g92) | 行操作 `flex-wrap` 会把行高撑歪：空间不足要「收进竖向 ⋯」而不是换行 | 表格错位, ActionsCell, flex-wrap, 行高 |
 | [G93](#g93) | 3D 舞台贴真实封面：纹理要 CORS，失败必须保留程序化封面 | 封面, TextureLoader, CORS, WebGL |
+| [G95](#g95) | 3D 系统窗口：Raycaster 无视 `visible`，开着时窗口必须先于场景实体被拾取 | Raycaster, visible, 系统窗口, SAO |
 <!-- toc:end -->
 
 <!-- entries:start -->
@@ -389,5 +390,21 @@ last_verified: 2026-11-22
 - 根因：WebGL 纹理要求同源或带 CORS 头；`<img>` 能显示不代表能上传成纹理。核心回环代理对 `/cover/*` 与媒体流都带 `Access-Control-Allow-Origin: *`（`core/src/media.rs`），所以本地封面没问题；远端图由第三方服务器决定。
 - 规避：`TextureLoader` 设 `crossOrigin='anonymous'`，**失败回调里保留程序化封面**（不抛、不留空白）；切换封面只换 `material.map`（不重建场景）；唱片中心标签另画一张「封面 + 边缘压暗 + 中心孔」的合成纹理，避免中轴穿过时看不到孔。
 - 验证：浏览器预览用 mock 曲线（无远端图）确认程序化回退；带真实本地封面的桌面端实跑见 `release/screenshots/r146-immersion-unified.png` 同类截图。
+
+<a id="g95"></a>
+## G95 3D 系统窗口：Raycaster 无视 `visible`，开着时窗口必须先于场景实体被拾取
+
+<!-- gotcha
+area: ui
+triggers: Raycaster, visible, 系统窗口, SAO, 拾取顺序, Bloom, EffectComposer, TDZ
+platform: desktop
+source: R147
+last_verified: 2026-12-02
+-->
+
+- 现象：窗口没打开时点场景也会命中窗口平面；窗口打开后点列表行，触发的是身后唱机键帽；给窗口加 Bloom 后发现页掉帧；进沉浸页直接 `ReferenceError: Cannot access 'composer' before initialization`（路由错误边界整页黑）。
+- 根因：`Raycaster.intersectObjects` **不看 `visible`、也不看材质透明度**，透明窗口平面从创建起就能被命中，且 `hits[0]` 只是最近的命中、不保证是想要的那层；`EffectComposer` 每次 render 都过一遍全屏 pass，静止场景没必要付这份钱；composer 这类延迟初始化变量若在第一次 `resize()` 之后声明，会触发 TDZ。
+- 规避：窗口命中加双门卫（`openTarget && progress >= 0.55`，动画过半才可交互）；`pick()` 在 `isOpen()` 时先找窗口命中并直接返回；Bloom 用 `needsPost()` 条件启用（打开 / 动画 / 闪烁才走 composer），其余直渲染（发现页同样）；composer 声明放在第一次 `resize()` 调用之前。
+- 验证：CDP 逐行点中收藏 / 搜索 / 播放 / X；`sao-9-hot.png` 确认发现页无 Bloom、`anim-1-open-120ms.png` / `anim-3-close-140ms.png` 确认开合中途的故障闪烁；typecheck + smoke 642 通过。
 
 <!-- entries:end -->

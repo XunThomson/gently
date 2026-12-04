@@ -234,7 +234,6 @@ import PlaylistView from '../src/views/playlist';
 import CollectionView from '../src/views/collection';
 import NowPlayingView from '../src/views/now-playing';
 import ImmersionView from '../src/views/immersion';
-import {ImmersionDrawer} from '../src/views/immersion/components/immersion-drawer';
 import {VinylStage} from '../src/components/vinyl/VinylStage';
 import {appRoutes} from '../src/router/meta';
 import {MobileNowPlaying} from '../src/views/now-playing/mobile';
@@ -3574,7 +3573,7 @@ async function main(): Promise<void> {
     render('RankingView', <RankingView/>);
     render('HotView', <HotView/>);
 
-    /* ---------- R146：沉浸页（独立整页 + 唱盘舞台 + 收纳抽屉） ---------- */
+    /* ---------- R147：沉浸页（独立整页 + 唱盘舞台 + SAO 系统窗口） ---------- */
     {
         const immersionHtml = renderToString(
             <MemoryRouter initialEntries={['/immersion']}>
@@ -3584,7 +3583,7 @@ async function main(): Promise<void> {
             </MemoryRouter>,
         );
         check(
-            '沉浸页：独占整页（顶栏 + 歌词 + 舞台 + 传输控件都在），不是套在普通外壳里的空壳',
+            '沉浸页：独占整页（顶栏 + 舞台 + 传输兜底都在），不是套在普通外壳里的空壳',
             immersionHtml.includes(i18n.t('page.immersion.eyebrow')) &&
                 immersionHtml.includes(i18n.t('page.immersion.exit')) &&
                 immersionHtml.includes('data-discover-demo=') &&
@@ -3592,10 +3591,9 @@ async function main(): Promise<void> {
             immersionHtml.slice(0, 160),
         );
         check(
-            '沉浸页：右上角有 5 个收纳入口 + 退出（收藏/最近/歌单/搜索/本地）',
-            ['favorites', 'recent', 'playlists', 'search', 'local'].every((kind) =>
-                immersionHtml.includes(`aria-label="${i18n.t(`page.immersion.${kind}`)}"`),
-            ) && immersionHtml.includes(`aria-label="${i18n.t('page.immersion.exit')}"`),
+            '沉浸页：功能项收进 3D 系统窗口，HTML 只留无障碍兜底与 system 状态标记',
+            immersionHtml.includes('data-system="closed"') &&
+                immersionHtml.includes(`aria-label="${i18n.t('page.immersion.transportLabel')}"`),
         );
         check(
             '沉浸页：已经挂上路由（不是仅有一个无法到达的 view 文件）',
@@ -3625,21 +3623,6 @@ async function main(): Promise<void> {
                 stageImmersion.includes('data-chrome="false"') &&
                 stageDiscover.includes('artworkBackdrop') &&
                 stageDiscover.includes(i18n.t('page.discoverDemo.title')),
-        );
-
-        /* 收纳抽屉：收藏列表直接读 store（没有数据时给空态，不报错） */
-        const drawerHtml = renderToString(
-            <MemoryRouter>
-                <ThemeProvider>
-                    <ImmersionDrawer kind="favorites" onClose={() => undefined}/>
-                </ThemeProvider>
-            </MemoryRouter>,
-        );
-        check(
-            '沉浸页抽屉：收藏抽屉有标题与空态（不依赖列表非空才渲染）',
-            drawerHtml.includes(i18n.t('page.immersion.favorites')) &&
-                (drawerHtml.includes(i18n.t('page.immersion.emptyList')) || drawerHtml.includes('<ul')),
-            drawerHtml,
         );
     }
 

@@ -1,9 +1,9 @@
 /*
- * 沉浸页（R146）：**一体式**布局。
+ * 沉浸页（R147）：**全部 UI 都在 3D 里**。
  *
- * 整页是一块 Three.js 舞台（铺满视口），用户直接点唱机上的实体键；
- * HTML 只剩三样东西：曲目信息、歌词浮层、以及「无障碍 / WebGL 失败」兜底条。
- * 没有左右分栏的边框——用一层渐变压暗把歌词区从画面里过渡出来。
+ * 整页是一块 Three.js 舞台（铺满视口）：唱机、歌词、SAO 系统窗口、
+ * 左下角触发钮都是 3D 物体，HTML 只剩三样东西：
+ * 左上曲目信息、搜索用的隐藏输入、以及「无障碍 / WebGL 失败」兜底条。
  *
  * 沉浸页固定为**暗色舞台**：叠层颜色取 `components.immersion` 的 token，
  * 不随主题明暗翻转（浅色主题下浅色歌词会消失在暗房里）。
@@ -30,24 +30,25 @@
     height: 100%;
 }
 
-/* 渐变压暗：左侧给歌词、底部给兜底控制；中间完全透出舞台 */
+/* 只压暗左上角：给曲目信息垫底，同时不遮住左下角的 3D 触发钮与舞台主光区。
+   系统窗口打开时整层淡出（窗口自带玻璃底，再叠一层只会发灰）。 */
 .scrim {
     position: absolute;
     inset: 0;
     z-index: 1;
     pointer-events: none;
-    background:
-        linear-gradient(
-            90deg,
-            var(--immersion-scrim) 0%,
-            color-mix(in srgb, var(--immersion-scrim) 72%, transparent) 36%,
-            transparent 64%
-        ),
-        linear-gradient(
-            0deg,
-            color-mix(in srgb, var(--immersion-scrim) 88%, transparent) 0%,
-            transparent 26%
-        );
+    background: radial-gradient(
+        130% 96% at 0% 0%,
+        color-mix(in srgb, var(--immersion-scrim) 72%, transparent) 0%,
+        color-mix(in srgb, var(--immersion-scrim) 26%, transparent) 36%,
+        transparent 62%
+    );
+    opacity: 1;
+    transition: opacity var(--motion-base);
+}
+
+.page[data-system='open'] .scrim {
+    opacity: 0;
 }
 
 /* ---------- 曲目信息（左上，叠在舞台上） ---------- */
@@ -59,9 +60,15 @@
     z-index: 3;
     display: flex;
     flex-direction: column;
-    max-width: calc(100% - var(--immersion-rail-button-size) - var(--space-6) - var(--immersion-padding-x));
+    max-width: calc(100% - var(--space-8));
     min-width: 0;
     pointer-events: none;
+    opacity: 1;
+    transition: opacity var(--motion-base);
+}
+
+.page[data-system='open'] .meta {
+    opacity: 0;
 }
 
 .eyebrow {
@@ -107,68 +114,7 @@
     opacity: 0.5;
 }
 
-/* ---------- 歌词（左侧浮层，不切边框） ---------- */
-
-.lyricsPane {
-    position: absolute;
-    top: calc(var(--immersion-topbar-height) + var(--space-6));
-    bottom: 0;
-    left: 0;
-    z-index: 2;
-    display: flex;
-    flex-direction: column;
-    width: min(56%, 780px);
-    min-height: 0;
-    padding: 0 0 var(--space-5) var(--immersion-lyrics-padding-x);
-    box-sizing: border-box;
-
-    /* 歌词组件消费的是主题变量：在暗色舞台上改成沉浸页的浅色文字 */
-    --lyrics-inactive-color: var(--immersion-text-muted);
-    --lyrics-active-color: var(--immersion-text);
-    --lyrics-hover-color: var(--immersion-text);
-    --text-primary: var(--immersion-text);
-    --text-secondary: var(--immersion-text-muted);
-    --text-tertiary: var(--immersion-text-muted);
-    --bg-hover: var(--immersion-hover-bg);
-    --bg-active: var(--immersion-hover-bg);
-}
-
-.lyricsScroll {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-    perspective: var(--immersion-lyrics-perspective);
-    perspective-origin: left center;
-    mask-image: linear-gradient(
-        180deg,
-        transparent 0%,
-        #000 12%,
-        #000 86%,
-        transparent 100%
-    );
-    -webkit-mask-image: linear-gradient(
-        180deg,
-        transparent 0%,
-        #000 12%,
-        #000 86%,
-        transparent 100%
-    );
-}
-
-/* 歌词平面：轻微绕 Y 轴内倾（近处大字、远处小字）+ 文字投影，制造前后层次。
-   倾角很小（默认 6°）——超过 10° 中文字形会开始发虚，读起来累。 */
-.lyricsPlane {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-    min-width: 0;
-    transform: rotateY(var(--immersion-lyrics-tilt)) translateZ(-12px);
-    transform-origin: left center;
-    text-shadow: 0 2px 20px var(--immersion-lyrics-shadow);
-    will-change: transform;
-}
-
-/* ---------- 搜索面板的隐藏输入（唯一 HTML 输入面） ---------- */
+/* ---------- 系统窗口搜索的隐藏输入（唯一 HTML 输入面） ---------- */
 
 .hiddenInput {
     position: absolute;
@@ -194,68 +140,24 @@
     z-index: 3;
     display: flex;
     min-height: 0;
-}
 
-.fallbackPanel {
-    position: absolute;
-    top: 10%;
-    right: calc(var(--immersion-rail-button-size) + var(--space-5));
-    bottom: 10%;
-    z-index: 5;
-    display: flex;
-    flex-direction: column;
-    width: min(320px, 40vw);
-    padding: var(--space-3);
-    border: 1px solid var(--immersion-rail-button-border);
-    border-radius: var(--radius-lg);
-    background: var(--immersion-drawer-bg);
-    overflow-y: auto;
-}
-
-.fallbackPanelHead {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    color: var(--immersion-text-muted);
-    font-size: var(--font-size-xs);
-    letter-spacing: var(--table-header-spacing);
-    text-transform: uppercase;
-}
-
-.fallbackList {
-    margin: var(--space-2) 0 0;
-    padding: 0;
-    list-style: none;
-}
-
-.fallbackList li {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: var(--space-2);
-    color: var(--immersion-text);
-    font-size: var(--font-size-sm);
-    text-align: center;
-}
-
-.fallbackList small {
-    color: var(--immersion-text-muted);
-    font-size: var(--font-size-xs);
-}
-
-.fallbackEmpty {
-    margin: 0;
-    padding: var(--space-6) var(--space-2);
-    color: var(--immersion-text-muted);
-    font-size: var(--font-size-sm);
-    text-align: center;
+    /* 歌词组件消费的是主题变量：在暗色舞台上改成沉浸页的浅色文字 */
+    --lyrics-inactive-color: var(--immersion-text-muted);
+    --lyrics-active-color: var(--immersion-text);
+    --lyrics-hover-color: var(--immersion-text);
+    --text-primary: var(--immersion-text);
+    --text-secondary: var(--immersion-text-muted);
+    --text-tertiary: var(--immersion-text-muted);
+    --bg-hover: var(--immersion-hover-bg);
+    --bg-active: var(--immersion-hover-bg);
 }
 
 /* ---------- 无障碍 / WebGL 失败兜底（平时不可见、不挡事件） ---------- */
 
-.fallbackTransport,
-.fallbackRail {
+.fallbackTransport {
     position: fixed;
+    left: var(--immersion-padding-x);
+    bottom: var(--space-5);
     z-index: 6;
     display: flex;
     gap: var(--space-1);
@@ -264,29 +166,14 @@
     transition: opacity var(--motion-fast);
 }
 
-.fallbackTransport {
-    left: var(--immersion-padding-x);
-    bottom: var(--space-5);
-}
-
-.fallbackRail {
-    right: var(--space-3);
-    top: 50%;
-    flex-direction: column;
-    transform: translateY(-50%);
-}
-
 /* Tab 到隐藏按钮时整组显形；WebGL 失败时直接常显 */
 .fallbackTransport:focus-within,
-.fallbackRail:focus-within,
-.fallbackTransport[data-fallback='true'],
-.fallbackRail[data-fallback='true'] {
+.fallbackTransport[data-fallback='true'] {
     opacity: 1;
     pointer-events: auto;
 }
 
-.fallbackButton,
-.fallbackRailButton {
+.fallbackButton {
     display: grid;
     place-items: center;
     width: calc(var(--immersion-rail-button-size) - 2px);
@@ -300,20 +187,14 @@
     transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
-.fallbackButton:hover,
-.fallbackRailButton:hover {
+.fallbackButton:hover {
     background: var(--immersion-hover-bg);
     color: var(--immersion-text);
 }
 
-.fallbackButton:focus-visible,
-.fallbackRailButton:focus-visible {
+.fallbackButton:focus-visible {
     outline: 2px solid var(--brand);
     outline-offset: 2px;
-}
-
-.fallbackRailButton[data-active='true'] {
-    color: var(--brand);
 }
 
 .fallbackButton:disabled {
@@ -322,52 +203,20 @@
 }
 
 /* 可见兜底才需要“这是个按钮”的边界（正常态的实体键不需要任何 HTML 边框） */
-.fallbackTransport[data-fallback='true'] .fallbackButton,
-.fallbackRail[data-fallback='true'] .fallbackRailButton {
+.fallbackTransport[data-fallback='true'] .fallbackButton {
     border: 1px solid var(--immersion-rail-button-border);
     background: color-mix(in srgb, var(--immersion-rail-button-bg) 72%, transparent);
 }
 
-/* ---------- 空间不足：整页舞台收掉，只留歌词（内容优先） ---------- */
+/* ---------- 空间不足：舞台保留（3D 内有全部控制），信息区缩一号 ---------- */
 
 @media (max-width: 760px) {
-    .stageLayer,
-    .scrim {
-        display: none;
-    }
-
-    .page {
-        background: var(--immersion-drawer-bg);
-    }
-
     .meta {
         left: var(--space-4);
-        max-width: calc(100% - var(--space-8) - var(--immersion-rail-button-size) - var(--space-6));
+        max-width: calc(100% - var(--space-8));
     }
 
     .title {
         font-size: var(--font-size-2xl);
-    }
-
-    .lyricsPane {
-        width: 100%;
-        padding: 0 var(--space-3) var(--space-4) var(--space-4);
-    }
-
-    /* 窄屏舞台被收掉：兜底控制直接常显（没有实体键可点） */
-    .fallbackTransport,
-    .fallbackRail {
-        opacity: 1;
-        pointer-events: auto;
-    }
-
-    .fallbackButton,
-    .fallbackRailButton {
-        border: 1px solid var(--immersion-rail-button-border);
-        background: color-mix(in srgb, var(--immersion-rail-button-bg) 72%, transparent);
-    }
-
-    .lyricsPlane {
-        transform: none;
     }
 }

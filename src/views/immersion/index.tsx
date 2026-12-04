@@ -1,10 +1,17 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
-import {IconClock, IconClose, IconFolder, IconHeart, IconList, IconNext, IconPause, IconPlay, IconPrev, IconSearch} from '../../components/ui/icon';
+import {IconClose, IconNext, IconPause, IconPlay, IconPrev} from '../../components/ui/icon';
 import {NowPlayingLyrics} from '../../components/ui/lyrics/NowPlayingLyrics';
-import {VinylStage, type VinylRailKey} from '../../components/vinyl/VinylStage';
-import type {VinylOverlayData, VinylOverlayItem} from '../../components/vinyl/overlay';
+import {VinylStage} from '../../components/vinyl/VinylStage';
+import type {
+    VinylOverlayAction,
+    VinylOverlayData,
+    VinylOverlayItem,
+    VinylSystemData,
+    VinylSystemSection,
+} from '../../components/vinyl/overlay';
+import {SYSTEM_ITEMS_PER_SECTION} from '../../components/vinyl/systemMenu';
 import {usePlayRow} from '../../hooks/useTrackActions';
 import {catalogService} from '../../services';
 import {useActions, useCollectionState, useLibraryState, useSelect} from '../../store';
@@ -14,49 +21,15 @@ import {activeLyricIndex} from '../../utils/lyrics';
 import styles from './immersion.module.css';
 
 /**
- * 沉浸页（R146）。
+ * 沉浸页（R147）。
  *
- * 所有可见 UI 都在 3D 里：唱机（实体开关 / 唱片）、歌词（Billboard 画布平面）、
- * 侧栏（Billboard 玻璃面板）、功能栏（Billboard 竖向图标条）。
- * 页面只传**数据**（歌词行、面板条目、功能栏高亮），不画 HTML 叠层。
+ * 所有可见 UI 都在 3D 里：唱机（实体键）、歌词（Billboard 画布平面）、
+ * SAO 系统窗口（左下角白色圆钮触发）。播放控制和原来的右侧侧栏
+ * （收藏 / 最近 / 队列 / 歌单 / 本地 / 搜索）全部收进系统窗口——
+ * 页面只传数据，不画任何 HTML 叠层。
  *
- * 交互：
- * - 点唱机启动键 / 两个旋钮 → 播放暂停 / 上一首 / 下一首（raycast + 放大 hitbox）；
- * - 点右侧 3D 功能栏 → 打开对应面板；再点一次关闭；退出键离场；
- * - 点 3D 面板里的行 → 播放 / 跳歌单（命中用 raycast + uv）；
- * - 搜索面板：键盘输入的字符显示在 3D 面板的提示里（唯一的 HTML 是隐藏输入框）。
- * - HTML 只在两类场景出现：Tab 可到达的无障碍按钮、WebGL 失败时的可见兜底。
+ * HTML 只在两类场景出现：Tab 可到达的无障碍按钮、WebGL 失败时的可见兜底。
  */
-const RAIL_ITEMS: {kind: Exclude<VinylRailKey, 'exit'>; labelKey: string}[] = [
-    {kind: 'favorites', labelKey: 'page.immersion.favorites'},
-    {kind: 'recent', labelKey: 'page.immersion.recent'},
-    {kind: 'playlists', labelKey: 'page.immersion.playlists'},
-    {kind: 'search', labelKey: 'page.immersion.search'},
-    {kind: 'local', labelKey: 'page.immersion.local'},
-];
-
-function railIcon(kind: VinylRailKey) {
-    switch (kind) {
-        case 'favorites':
-            return <IconHeart size={17}/>;
-        case 'recent':
-            return <IconClock size={17}/>;
-        case 'playlists':
-            return <IconList size={17}/>;
-        case 'search':
-            return <IconSearch size={17}/>;
-        case 'local':
-            return <IconFolder size={17}/>;
-        case 'exit':
-            return <IconClose size={17}/>;
-    }
-}
-
-type DrawerKind = Exclude<VinylRailKey, 'exit'>;
-
-/** 一页最多几条（3D 面板放不下时用「更多 / 返回」分页） */
-const PAGE_SIZE = 8;
-
 export default function ImmersionView() {
     const {t} = useTranslation();
     const navigate = useNavigate();
@@ -67,6 +40,7 @@ export default function ImmersionView() {
     const duration = useSelect((s) => s.player.duration);
     const lyrics = useSelect((s) => s.player.lyrics);
     const lyricsOffset = useSelect((s) => s.player.lyricsOffset);
+    const queue = useSelect((s) => s.player.queue);
     const {toggle, next, prev, ensureLyrics} = useActions().player;
     const collection = useCollectionState();
     const library = useLibraryState();
@@ -75,11 +49,12 @@ export default function ImmersionView() {
     const playRow = usePlayRow();
     const currentId = current?.id ?? null;
 
-    const [drawer, setDrawer] = useState<DrawerKind | null>(null);
     const [stageState, setStageState] = useState<'pending' | 'ready' | 'unavailable'>('pending');
+    const [systemOpen, setSystemOpen] = useState(false);
+    const [expanded, setExpanded] = useState<string | null>(null);
     const [query, setQuery] = useState('');
-    const [pageIndex, setPageIndex] = useState(0);
     const [results, setResults] = useState<Track[]>([]);
+    const [searching, setSearching] = useState(false);
     const searchRef = useRef<HTMLInputElement | null>(null);
     const abortRef = useRef<AbortController | null>(null);
 
@@ -88,50 +63,37 @@ export default function ImmersionView() {
         ensureLyrics();
     }, [ensureLyrics]);
 
-    /* 换面板 / 换搜索词时回到第一页 */
+    /* 系统窗口打开后才按需加载列表（用户动作之前不拿数据） */
     useEffect(() => {
-        setPageIndex(0);
-    }, [drawer, query]);
+        if (!systemOpen) return;
+        void loadCollection();
+        void loadLibrary();
+    }, [systemOpen, loadCollection, loadLibrary]);
 
-    /* 面板数据按需加载（store 里可能还没加载过） */
+    /* 搜索节点展开时把键盘焦点交给隐藏输入框；收起后中止在途搜索 */
     useEffect(() => {
-        if (drawer === 'favorites' || drawer === 'playlists') void loadCollection();
-        if (drawer === 'recent' || drawer === 'local') void loadLibrary();
-    }, [drawer, loadCollection, loadLibrary]);
-
-    /* 搜索面板打开时把键盘焦点交给隐藏输入框；关闭时中止在途搜索 */
-    useEffect(() => {
-        if (drawer !== 'search') {
+        if (!systemOpen || expanded !== 'search') {
             abortRef.current?.abort();
             return;
         }
         const timer = window.setTimeout(() => searchRef.current?.focus(), 30);
         return () => window.clearTimeout(timer);
-    }, [drawer]);
+    }, [systemOpen, expanded]);
 
-    /* Esc 先收面板；退出是明确动作，不靠 Esc 顺手完成 */
+    /* Esc 收窗口；退出沉浸页是明确动作，不靠 Esc 顺手完成 */
     useEffect(() => {
+        if (!systemOpen) return;
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key !== 'Escape') return;
-            if (drawer) {
-                event.preventDefault();
-                setDrawer(null);
-            }
+            event.preventDefault();
+            setSystemOpen(false);
         };
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [drawer]);
+    }, [systemOpen]);
 
     const exit = () => navigate('/now-playing');
     const artwork = detail?.artwork ?? current?.artwork ?? '';
-
-    const onRailKey = (key: VinylRailKey) => {
-        if (key === 'exit') {
-            exit();
-            return;
-        }
-        setDrawer((prev) => (prev === key ? null : key));
-    };
 
     const runSearch = async () => {
         const keyword = query.trim();
@@ -139,112 +101,197 @@ export default function ImmersionView() {
         abortRef.current?.abort();
         const controller = new AbortController();
         abortRef.current = controller;
+        setSearching(true);
         try {
             const found = await catalogService.searchAll(keyword, controller.signal);
             if (!controller.signal.aborted) setResults(found as Track[]);
         } catch (err) {
             console.error('[immersion] 搜索失败', err);
             if (!controller.signal.aborted) setResults([]);
+        } finally {
+            if (!controller.signal.aborted) setSearching(false);
         }
     };
 
-    /* ---- 面板条目：只有数据，绘制在 3D 覆盖层里 ---- */
-    const panel = useMemo(() => {
-        if (!drawer) return null;
-        const tracksFor = (): Track[] => {
-            switch (drawer) {
-                case 'favorites':
-                    return collection.favorites;
-                case 'recent':
-                    return library.recent;
-                case 'local':
-                    return library.local;
-                case 'search':
-                    return results;
-                default:
-                    return [];
-            }
-        };
-        const toItem = (track: Track): VinylOverlayItem => ({
-            key: `track:${track.id}`,
+    /* ---- 系统窗口数据：全部来自 store，窗口只是渲染面 ---- */
+    const sections = useMemo<VinylSystemSection[]>(() => {
+        const toItem = (track: Track, section: string): VinylOverlayItem => ({
+            key: `song:${section}:${track.id}`,
             title: track.title,
             subtitle: [track.artist, track.duration].filter(Boolean).join(' · '),
             active: track.id === currentId,
         });
-        const title = t(`page.immersion.${drawer}`);
-        const allItems =
-            drawer === 'playlists'
-                ? collection.playlists.map((playlist) => ({
-                      key: `playlist:${playlist.id}`,
-                      title: playlist.name,
-                      subtitle: t('page.immersion.trackCount', {count: playlist.tracks.length}),
-                  }))
-                : tracksFor().map(toItem);
-        /* 放不下就分页（多级 card）：第一级是列表页，页脚「更多 ▸ / ◂ 返回」 */
-        return {
-            title,
-            items: allItems.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE),
-            empty:
-                drawer === 'playlists'
-                    ? t('page.immersion.emptyPlaylists')
-                    : drawer === 'search'
-                      ? t('page.immersion.emptySearch')
-                      : t('page.immersion.emptyList'),
-            hint: drawer === 'search' ? (query ? `「${query}」` : t('page.immersion.searchPlaceholder')) : undefined,
-            more: (pageIndex + 1) * PAGE_SIZE < allItems.length,
-            back: pageIndex > 0,
+        const slice = (list: Track[], section: string) => {
+            const shown = list.slice(0, SYSTEM_ITEMS_PER_SECTION).map((track) => toItem(track, section));
+            const rest = list.length - shown.length;
+            return {
+                items: shown,
+                more: rest > 0 ? t('page.immersion.moreTracks', {count: rest}) : undefined,
+            };
         };
-    }, [drawer, pageIndex, collection.favorites, collection.playlists, library.recent, library.local, results, currentId, query, t]);
+        const favoriteSlice = slice(collection.favorites, 'favorites');
+        const recentSlice = slice(library.recent, 'recent');
+        const queueSlice = slice(queue, 'queue');
+        const localSlice = slice(library.local, 'local');
+        const searchSlice = slice(results, 'search');
+        const playlistShown = collection.playlists
+            .slice(0, SYSTEM_ITEMS_PER_SECTION)
+            .map((playlist) => ({
+                key: `playlist:${playlist.id}`,
+                title: playlist.name,
+                subtitle: t('page.immersion.trackCount', {count: playlist.tracks.length}),
+            }));
+        const playlistRest = collection.playlists.length - playlistShown.length;
+        return [
+            {
+                key: 'favorites',
+                label: t('page.immersion.favorites'),
+                empty: t('page.immersion.emptyList'),
+                ...favoriteSlice,
+            },
+            {
+                key: 'recent',
+                label: t('page.immersion.recent'),
+                empty: t('page.immersion.emptyList'),
+                ...recentSlice,
+            },
+            {
+                key: 'queue',
+                label: t('page.immersion.queue'),
+                empty: t('page.immersion.emptyQueue'),
+                ...queueSlice,
+            },
+            {
+                key: 'playlists',
+                label: t('page.immersion.playlists'),
+                empty: t('page.immersion.emptyPlaylists'),
+                items: playlistShown,
+                more: playlistRest > 0 ? t('page.immersion.moreItems', {count: playlistRest}) : undefined,
+            },
+            {
+                key: 'local',
+                label: t('page.immersion.local'),
+                empty: t('page.immersion.emptyList'),
+                ...localSlice,
+            },
+            {
+                key: 'search',
+                label: t('page.immersion.search'),
+                empty: query.trim() ? t('page.immersion.noResults') : t('page.immersion.emptySearch'),
+                ...searchSlice,
+            },
+        ];
+    }, [
+        collection.favorites,
+        collection.playlists,
+        library.recent,
+        library.local,
+        queue,
+        results,
+        currentId,
+        query,
+        t,
+    ]);
+
+    const system = useMemo<VinylSystemData>(
+        () => ({
+            title: t('page.immersion.systemTitle'),
+            eyebrow: t('page.immersion.systemEyebrow'),
+            now: current
+                ? {
+                      title: current.title,
+                      artist: current.artist ?? '',
+                      album: current.album ?? '',
+                      coverUrl: artwork,
+                      elapsed: fmt(elapsed),
+                      duration: fmt(duration),
+                      progress: duration > 0 ? Math.min(1, elapsed / duration) : 0,
+                  }
+                : null,
+            emptyTrack: t('page.immersion.noTrack'),
+            sections,
+            expanded,
+            search: {placeholder: t('page.immersion.searchPlaceholder'), query, searching},
+            playing,
+            labels: {
+                now: t('page.immersion.nowPlaying'),
+                prev: t('common.prev'),
+                play: t('common.play'),
+                pause: t('common.pause'),
+                next: t('common.next'),
+                exit: t('page.immersion.exit'),
+                close: t('common.close'),
+            },
+        }),
+        [current, artwork, elapsed, duration, sections, expanded, query, searching, playing, t],
+    );
 
     const overlay: VinylOverlayData = useMemo(
         () => ({
             lyrics: lyrics.map((line) => ({text: line.text, translation: line.translation})),
             activeLyric: activeLyricIndex(lyrics, elapsed + lyricsOffset),
-            panel,
-            rail: [
-                ...RAIL_ITEMS.map((item) => ({
-                    key: item.kind,
-                    label: t(item.labelKey),
-                    active: drawer === item.kind,
-                })),
-                {key: 'exit', label: t('page.immersion.exit'), active: false},
-            ],
+            lyricsEmpty: t('desktopLyrics.noLyrics'),
+            system,
+            systemOpen,
         }),
-        [lyrics, elapsed, lyricsOffset, panel, drawer, t],
+        [lyrics, elapsed, lyricsOffset, system, systemOpen, t],
     );
 
-    /** 3D 覆盖层命中：功能栏 / 面板行 / 分页 */
-    const onOverlayAction = (action: {kind: 'panel' | 'rail'; key: string}) => {
-        if (action.kind === 'rail') {
-            onRailKey(action.key as VinylRailKey);
+    /** 3D 系统窗口命中：树节点 / 歌曲 / 播放控制 / 退出 */
+    const onOverlayAction = (action: VinylOverlayAction) => {
+        const key = action.key;
+        if (key === 'exit') {
+            exit();
             return;
         }
-        if (action.key === '__more__') {
-            setPageIndex((prev) => prev + 1);
+        if (key === 'play') {
+            toggle();
             return;
         }
-        if (action.key === '__back__') {
-            setPageIndex((prev) => Math.max(0, prev - 1));
+        if (key === 'prev') {
+            prev();
             return;
         }
-        if (action.key.startsWith('playlist:')) {
-            navigate(`/playlist/${action.key.slice('playlist:'.length)}`);
+        if (key === 'next') {
+            next();
             return;
         }
-        const list: Track[] =
-            drawer === 'favorites'
-                ? collection.favorites
-                : drawer === 'recent'
-                  ? library.recent
-                  : drawer === 'local'
-                    ? library.local
-                    : results;
-        const track = list.find((item) => `track:${item.id}` === action.key);
-        if (track) playRow(track, list);
+        if (key === 'search:focus') {
+            searchRef.current?.focus();
+            return;
+        }
+        if (key.startsWith('section:')) {
+            const section = key.slice('section:'.length);
+            setExpanded((prev) => (prev === section ? null : section));
+            return;
+        }
+        if (key.startsWith('playlist:')) {
+            navigate(`/playlist/${key.slice('playlist:'.length)}`);
+            return;
+        }
+        if (key.startsWith('song:')) {
+            const rest = key.slice('song:'.length);
+            const at = rest.indexOf(':');
+            if (at <= 0) return;
+            const section = rest.slice(0, at);
+            const id = rest.slice(at + 1);
+            const list: Track[] =
+                section === 'favorites'
+                    ? collection.favorites
+                    : section === 'recent'
+                      ? library.recent
+                      : section === 'queue'
+                        ? queue
+                        : section === 'local'
+                          ? library.local
+                          : results;
+            const track = list.find((item) => String(item.id) === id);
+            if (track) playRow(track, list);
+        }
     };
 
     return (
-        <div className={styles.page} data-drawer={drawer ? 'open' : 'closed'}>
+        <div className={styles.page} data-system={systemOpen ? 'open' : 'closed'}>
             <div className={styles.stageLayer} role="img" aria-label={t('page.immersion.stageLabel')}>
                 <VinylStage
                     coverUrl={artwork}
@@ -258,6 +305,9 @@ export default function ImmersionView() {
                     onNext={next}
                     overlay={overlay}
                     onOverlayAction={onOverlayAction}
+                    systemOpen={systemOpen}
+                    onSystemToggle={() => setSystemOpen((prev) => !prev)}
+                    onSystemClose={() => setSystemOpen(false)}
                 />
             </div>
 
@@ -281,28 +331,28 @@ export default function ImmersionView() {
                 )}
             </header>
 
-            {/* 搜索面板的键盘输入：唯一的 HTML 交互面，输入内容画在 3D 面板提示里 */}
-            {drawer === 'search' && (
+            {/* 系统窗口搜索：唯一的 HTML 交互面（键盘输入），输入内容画在 3D 窗口里 */}
+            {systemOpen && expanded === 'search' && (
                 <input
                     ref={searchRef}
                     className={styles.hiddenInput}
                     value={query}
                     aria-label={t('page.immersion.searchPlaceholder')}
-                    onChange={(event) => setQuery(event.target.value)}
+                    onChange={(event) => {
+                        setQuery(event.target.value);
+                        if (!event.target.value.trim()) setResults([]);
+                    }}
                     onKeyDown={(event) => {
                         if (event.key === 'Enter') void runSearch();
                     }}
                 />
             )}
 
-            {/* WebGL 失败时把歌词与面板放回 HTML，避免只剩一块黑屏 */}
+            {/* WebGL 失败时把歌词放回 HTML，避免只剩一块黑屏 */}
             {stageState === 'unavailable' && (
-                <>
-                    <section className={styles.fallbackLyrics} aria-label={t('page.immersion.lyricsLabel')}>
-                        <NowPlayingLyrics centered/>
-                    </section>
-                    <FallbackPanel panel={panel} onClose={() => setDrawer(null)}/>
-                </>
+                <section className={styles.fallbackLyrics} aria-label={t('page.immersion.lyricsLabel')}>
+                    <NowPlayingLyrics centered/>
+                </section>
             )}
 
             {/*
@@ -330,63 +380,10 @@ export default function ImmersionView() {
                 <button type="button" className={styles.fallbackButton} aria-label={t('common.next')} onClick={next}>
                     <IconNext size={16}/>
                 </button>
+                <button type="button" className={styles.fallbackButton} aria-label={t('page.immersion.exit')} onClick={exit}>
+                    <IconClose size={16}/>
+                </button>
             </div>
-
-            <nav
-                className={styles.fallbackRail}
-                data-fallback={stageState === 'unavailable' ? 'true' : 'false'}
-                aria-label={t('page.immersion.railLabel')}
-            >
-                <button type="button" className={styles.fallbackRailButton} aria-label={t('page.immersion.exit')} onClick={exit}>
-                    {railIcon('exit')}
-                </button>
-                {RAIL_ITEMS.map((item) => (
-                    <button
-                        key={item.kind}
-                        type="button"
-                        className={styles.fallbackRailButton}
-                        data-active={drawer === item.kind}
-                        aria-expanded={drawer === item.kind}
-                        aria-label={t(item.labelKey)}
-                        onClick={() => onRailKey(item.kind)}
-                    >
-                        {railIcon(item.kind)}
-                    </button>
-                ))}
-            </nav>
         </div>
-    );
-}
-
-/** WebGL 失败时的 HTML 面板（与 3D 面板同一份数据） */
-function FallbackPanel({
-    panel,
-    onClose,
-}: {
-    panel: {title: string; items: VinylOverlayItem[]; empty?: string; hint?: string} | null;
-    onClose: () => void;
-}) {
-    if (!panel) return null;
-    return (
-        <aside className={styles.fallbackPanel} aria-label={panel.title}>
-            <header className={styles.fallbackPanelHead}>
-                <span>{panel.title}</span>
-                <button type="button" className={styles.fallbackButton} aria-label="close" onClick={onClose}>
-                    <IconClose size={14}/>
-                </button>
-            </header>
-            {panel.items.length === 0 ? (
-                <p className={styles.fallbackEmpty}>{panel.empty}</p>
-            ) : (
-                <ul className={styles.fallbackList}>
-                    {panel.items.map((item) => (
-                        <li key={item.key}>
-                            <span>{item.title}</span>
-                            {item.subtitle && <small>{item.subtitle}</small>}
-                        </li>
-                    ))}
-                </ul>
-            )}
-        </aside>
     );
 }

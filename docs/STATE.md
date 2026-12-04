@@ -4,7 +4,7 @@ kind: state
 last_verified: 2026-12-02
 owner: gently
 scope: 当前迭代状态仪表盘（当前轮 + 最近三轮摘要；逐轮正文在 archive/rounds/）
-tldr: 当前 R146：路径选择改为「应用内目录浏览器优先 + 手输折叠兜底」（核心新增 system.browse/pathCheck/pathCreate，契约 79 条）；表格与组件补齐空间不足兜底（列优先级 + 行尾竖向 ⋯）；新增整页 Three.js 沉浸页（左歌词 / 右唱盘，右侧竖向图标栏 + 抽屉）。typecheck / smoke 643 / 契约 / 可达性 / cargo 单测通过；lx 兼容只做了调研，实现待下一轮。
+tldr: 当前 R147：沉浸页功能项全部搬进 3D SAO 系统窗口——左下角发光触发钮开合，深蓝玻璃 + 青色辉光的整块画布窗口（左专辑信息 / 右树形列表 / 底部传输四键），展开/收回有缩放 + 故障闪烁；条件 Bloom 只在窗口动时启用。删除右侧图标栏与抽屉；typecheck / smoke 642 / CDP 实拍（开合、悬停、搜索、播放、X/Esc 关闭、/hot 不受影响）通过。
 ---
 
 # STATE
@@ -19,11 +19,11 @@ tldr: 当前 R146：路径选择改为「应用内目录浏览器优先 + 手输
 - **Electron 宿主（分支 `feat/electron-host`）**：`src-electron` + `daemon` sidecar 与 Tauri 共用同一份核心与渲染层（`services/host/**` 抽象）；四窗口在 `gently://app/` 打包形态下渲染、跨窗口事件与窗口调用、sidecar 命令/事件转发均已实测；`pnpm verify` 已纳入 Electron 类型检查与 sidecar 编译。
 - **路径选择（R146）**：桌面 / 移动统一走应用内目录浏览器（`system.browse`），手输折叠为「高级」兜底并逐行校验；下载目录、数据目录迁移、本地扫描、插件目录包都已接入。系统原生对话框仍未接（离线 crate 缓存没有 `tauri-plugin-dialog`），作为后续增强。
 - **空间不足兜底（R146）**：表格按容器实测宽度收列（`priority` + `minWidth`），放不下的列值与动作一起进**行尾竖向 ⋯**（`OverflowMenu`）；操作列不再 `flex-wrap`，行高与基线对齐。工具条 / 设置行 / 播放条也按同一原则补齐（换行或省略，不再越界）。
-- **沉浸页（R146）**：`/immersion` 独占窗口、整页 Three.js（唱盘 + 唱片盒，`composition="right"`），左侧歌词浮层带透视/渐隐，右侧竖向图标栏（收藏 / 最近 / 歌单 / 搜索 / 本地 + 退出）；抽屉从竖栏左侧滑出、不改舞台尺寸；歌词页右上角有入口。
+- **沉浸页（R147）**：`/immersion` 独占窗口、整页 Three.js；歌词仍是唯一常驻 3D 叠层，所有功能项（收藏 / 最近 / 队列 / 歌单 / 本地 / 搜索 + 上一首 / 播放 / 下一首 / 退出）搬进**左下角触发钮唤起的 SAO 系统窗口**：深蓝半透明玻璃 + 青色辉光边框 + 网格 / 扫描线 / 四角括号，左专辑信息、右树形列表（父项展开成歌曲子项），底部四键传输；开合是缩放 + 淡入 + 故障闪烁，悬停 / 点击有辉光与高亮反馈；Esc / X / 再点触发钮都能关。Bloom 只在窗口打开或动画中启用（`needsPost()`），其余走直渲染省 GPU。
 - 发现页只保留 Three.js 黑胶舞台（抽成 `components/vinyl`，与沉浸页共用）；两端歌词页半透明，用户自定义背景可透出。
 - 歌词自动搜索默认关闭；开启后按候选源 id + 聚合搜索取第一份真正带词的结果，手动选词仍可覆盖。
 - 文档：入口是 [`docs/README.md`](README.md)（事实优先级 + 按任务路由）；gotchas 已拆 7 个领域分册 + 生成索引（`pnpm docs:index`）；`pnpm docs:check` 已进 `pnpm verify`。
-- 验证口径：`pnpm verify` 本轮**全绿**（文档 / 类型 / 冒烟 **643** / 契约 79 条 / 可达性 / 核心单测 / 宿主单测 / 宠物独立性）。
+- 验证口径：R147 `pnpm verify` **全绿**（文档 / 类型 / Electron 类型 / 冒烟 **642** / 契约 79 条 / 可达性 / 核心单测 / 宿主单测 / sidecar / 宠物独立性），交互用 CDP 逐项实点并截图（`release/screenshots/sao-*.png` / `probe-*.png` / `anim-*.png`）。
 - 未完成：后台唤醒重载仍未定位（Tauri #8304，只用 Web Lock + 路由/播放快照 + 隐藏启动屏降低影响，见 G90）。
 - 未完成：**LX（洛雪）源**官方 API 没有 search（只有 `musicUrl`/`lyric`/`pic`），当前在导入时**明确拒绝并说明原因**（G94），解析接入需要「外部提供平台曲目 id」的产品路径；MusicFree 侧本轮补齐 `qs` / `big-integer` 垫片（AES/SHA1/Hmac 需联网加 crate，未做）。带 JS / 多文件网页壁纸仍是 P2（仅桌面）；宠物 M4 暂缓（ADR 0010）。
 
@@ -31,9 +31,9 @@ tldr: 当前 R146：路径选择改为「应用内目录浏览器优先 + 手输
 
 | 轮次 | 主题 | 一句话结论 |
 |---|---|---|
+| [R147](archive/rounds/R146-R157.md#r147) | 沉浸页功能项搬进 3D SAO 系统窗口 | 左下触发钮 + 树形列表 + 传输四键；条件 Bloom；删除竖栏与抽屉；smoke 642。 |
 | [R146](archive/rounds/R146-R157.md#r146) | 交互式路径选择、空间不足兜底、整页 3D 沉浸页、lx 调研 | 目录浏览器优先 + 手输折叠；列优先级 + 行尾竖向 ⋯；沉浸页一体化 3D；smoke 643。 |
 | [R145](archive/rounds/R134-R145.md#r145) | 发现页合并、歌词页半透明、宠物独立面板、歌词自动搜索 | 只留 Three.js 黑胶 demo；`pet-panel` 独立窗口；自动搜索取第一份带词结果；smoke 623。 |
-| [R144](archive/rounds/R134-R145.md#r144) | 移动/桌面 UI 隔离、后台重载四层缓解、两端歌词页重排、安卓一键构建 | 歌词页拆 `desktop`/`mobile`，手机导航收进左侧抽屉，`pnpm build:android` 真机构建通过；smoke 619。 |
 
 ## 3. 历史轮次
 
@@ -56,7 +56,7 @@ tldr: 当前 R146：路径选择改为「应用内目录浏览器优先 + 手输
 
 1. **LX 解析接入（可选）**：等「外部提供平台曲目 id」的产品路径（导入带平台 id 的歌单 / 分享码）明确后再做；在那之前保持「识别 + 拒绝 + 说明」，不宣称支持。MusicFree 侧可继续补 AES / SHA1 / Hmac（需要联网加 Rust crate）。
 2. 系统原生目录对话框（`tauri-plugin-dialog`）作为增强：联网拉依赖后接到 `PathField`/`DirectoryPicker` 的同一入口，失败仍退回应用内浏览器。
-3. 沉浸页真机/打包版视觉复核（浅色主题、窄窗口、无封面、长歌词、抽屉五类内容）与播放中切歌的封面替换实测。
+3. 沉浸页 SAO 窗口真机/打包版视觉复核（浅色主题、窄窗口、无封面、长歌词、树形列表滚动、搜索键盘输入）与播放中切歌的封面替换实测；打包版 WebView2/WebKit 的 Bloom 性能实测。
 4. 安卓余项：[`ANDROID-PLAN.md`](ANDROID-PLAN.md) §8 的 `ACTION_SEEK_TO` / `POST_NOTIFICATIONS` / 音乐目录导出。
 5. 工程债：gotchas 已 94 条（入口 [`gotchas/README.md`](gotchas/README.md)）；截图证据改 seeded 基线；注入式输入验证不了的交互补人工验收清单。
 6. Electron 宿主余项：宠物启用状态下的看向 / 热区 / 拖拽与歌词窗拖动走查；打包分发（electron-builder 等）未接入。

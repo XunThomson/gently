@@ -3,7 +3,12 @@ import {useTranslation} from 'react-i18next';
 import * as THREE from 'three';
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js';
 import {RectAreaLightUniformsLib} from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
-import {createOverlay, type VinylOverlay, type VinylOverlayAction, type VinylOverlayData} from './overlay';
+import {EffectComposer} from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js';
+import {RenderPass} from 'three/examples/jsm/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import {createOverlay, type VinylOverlay, type VinylOverlayAction, type VinylOverlayData, type VinylSystemData} from './overlay';
+import {createSystemMenu, type SystemMenu} from './systemMenu';
 import styles from './VinylStage.module.css';
 
 /**
@@ -31,9 +36,6 @@ import styles from './VinylStage.module.css';
  *
  * 动效尊重 `prefers-reduced-motion`：开启后唱片不再自转。
  */
-
-/** 唱机上可用的实体按键种类（功能键）。 */
-export type VinylRailKey = 'favorites' | 'recent' | 'playlists' | 'search' | 'local' | 'exit';
 
 export interface VinylStageProps {
     className?: string;
@@ -68,12 +70,18 @@ export interface VinylStageProps {
     onPrev?: () => void;
     onNext?: () => void;
     /**
-     * 3D 覆盖层数据：歌词 / 侧栏面板 / 功能栏。**外部只传数据**，
+     * 3D 覆盖层数据：歌词 + SAO 系统窗口内容。**外部只传数据**，
      * 渲染（画布贴图 + Billboard 平面）全部在场景里完成。
      */
     overlay?: VinylOverlayData | null;
-    /** 覆盖层命中：面板行 / 功能栏按钮 */
+    /** 系统窗口命中：分类行 / 歌曲 / 播放控制 / 退出 */
     onOverlayAction?: (action: VinylOverlayAction) => void;
+    /** SAO 系统窗口是否展开（受控）：触发键与窗口都在 3D 里 */
+    systemOpen?: boolean;
+    /** 点左下角触发键（外部切换 systemOpen） */
+    onSystemToggle?: () => void;
+    /** 点窗口右上角 X（或 Esc，由调用方处理） */
+    onSystemClose?: () => void;
 }
 
 /** 3D 材质的颜色允许用十六进制（CSS 仍然只消费主题 token）。 */
@@ -1372,22 +1380,26 @@ export function VinylStage({
     onNext,
     overlay = null,
     onOverlayAction,
+    systemOpen = false,
+    onSystemToggle,
+    onSystemClose,
 }: VinylStageProps) {
     const {t} = useTranslation();
     const stageRef = useRef<HTMLDivElement | null>(null);
     const onStageStateRef = useRef(onStageState);
     onStageStateRef.current = onStageState;
     /** 3D 交互只读这里的最新回调，避免因 props 变化重建整个 WebGL 场景 */
-    const actionRef = useRef({onTogglePlay, onPrev, onNext, onOverlayAction});
-    actionRef.current = {onTogglePlay, onPrev, onNext, onOverlayAction};
+    const actionRef = useRef({onTogglePlay, onPrev, onNext, onOverlayAction, onSystemToggle, onSystemClose});
+    actionRef.current = {onTogglePlay, onPrev, onNext, onOverlayAction, onSystemToggle, onSystemClose};
     const overlayDataRef = useRef<VinylOverlayData | null>(overlay);
     overlayDataRef.current = overlay;
     const overlayApiRef = useRef<VinylOverlay | null>(null);
-    /** 场景里的功能栏工作灯：面板打开时亮起 */
-    const railActiveRef = useRef<VinylRailKey | null>(
-        overlay?.rail.find((item) => item.active)?.key ?? null,
-    );
-    railActiveRef.current = overlay?.rail.find((item) => item.active)?.key ?? null;
+    const systemApiRef = useRef<SystemMenu | null>(null);
+    /** 系统窗口内容与开合的最新值（场景 effect 只在挂载时读一次初始值） */
+    const systemDataRef = useRef<VinylSystemData | null>(overlay?.system ?? null);
+    systemDataRef.current = overlay?.system ?? null;
+    const systemOpenRef = useRef(!!systemOpen);
+    systemOpenRef.current = !!systemOpen;
     const keyLightRef = useRef<THREE.PointLight | null>(null);
     const ledMaterialRef = useRef<THREE.MeshStandardMaterial | null>(null);
     const playingRef = useRef(playing);
@@ -1592,7 +1604,7 @@ export function VinylStage({
         const registerHitbox = (
             target: THREE.Object3D,
             size: [number, number, number],
-            action: {kind: 'transport'; value: 'play' | 'prev' | 'next'} | {kind: 'rail'; value: VinylRailKey},
+            action: {kind: 'transport'; value: 'play' | 'prev' | 'next'},
             material: THREE.MeshStandardMaterial | null,
         ) => {
             /* 让 hitbox 跟着目标的世界位置摆：目标本身可能带父级偏移（唱机整体左移） */
@@ -1625,12 +1637,22 @@ export function VinylStage({
             highlightMaterial(turntable.controls.next),
         );
 
-        /* ---- 3D 覆盖层：歌词 / 侧栏面板 / 功能栏（全部 Billboard 画布平面） ---- */
+        /* ---- 3D 覆盖层：歌词（Billboard 画布平面） ---- */
         const overlayLayer = createOverlay();
         scene.add(overlayLayer.group);
         overlayApiRef.current = overlayLayer;
         overlayLayer.setData(overlayDataRef.current);
-        for (const interactive of overlayLayer.interactives) interactives.push(interactive);
+
+        /* ---- SAO 系统窗口 + 左下角触发键（只在传入 onSystemToggle 时创建） ---- */
+        let systemMenu: SystemMenu | null = null;
+        if (actionRef.current.onSystemToggle) {
+            systemMenu = createSystemMenu();
+            scene.add(systemMenu.group);
+            systemMenu.setData(systemDataRef.current);
+            systemMenu.setOpen(systemOpenRef.current);
+            systemApiRef.current = systemMenu;
+            interactives.push(systemMenu.window, systemMenu.trigger);
+        }
 
         /* 把「可换封面的两个材质」暴露给外部 effect（切歌时只换贴图，不重建场景） */
         coverRef.current.album = album.coverMaterial;
@@ -1803,6 +1825,10 @@ export function VinylStage({
             return Math.max(3.2, distance + 0.06);
         };
 
+        /* 后处理实例（系统窗口打开时才创建；`resize` 与渲染循环都要读它，
+           所以声明必须早于首次 resize 调用） */
+        let composer: EffectComposer | null = null;
+
         const resize = () => {
             const rect = stage.getBoundingClientRect();
             const width = Math.max(1, Math.round(rect.width));
@@ -1812,6 +1838,10 @@ export function VinylStage({
             const dpr = Math.min(window.devicePixelRatio || 1, 2);
             renderer.setPixelRatio(dpr);
             renderer.setSize(width, height, false);
+            if (composer) {
+                composer.setPixelRatio(Math.min(dpr, 1.5));
+                composer.setSize(width, height);
+            }
 
             camera.aspect = width / height;
             camera.updateProjectionMatrix();
@@ -1861,7 +1891,8 @@ export function VinylStage({
         const pointerNdc = new THREE.Vector2();
         type PressAction =
             | {kind: 'transport'; value: 'play' | 'prev' | 'next'}
-            | {kind: 'overlay'; action: VinylOverlayAction};
+            | {kind: 'trigger'}
+            | {kind: 'system'; key: string};
         let pressed: {action: PressAction; x: number; y: number; pointerId: number} | null = null;
         let hoveredMaterial: THREE.MeshStandardMaterial | null = null;
         let hoverTick = 0;
@@ -1917,16 +1948,25 @@ export function VinylStage({
             pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
             raycaster.setFromCamera(pointerNdc, camera);
             const hits = raycaster.intersectObjects(interactives, false);
+            /* 系统窗口在相机前方 6 个单位，比唱机实体键远；命中排序会输给键。
+               窗口开着时它就是最上层 UI：指针落在窗口矩形内一律交给窗口。 */
+            if (systemMenu?.isOpen()) {
+                const windowHit = hits.find((item) => item.object === systemMenu?.window);
+                if (windowHit) return windowHit;
+            }
             return hits.length > 0 ? hits[0] : null;
         };
 
         const updateHover = (event: PointerEvent) => {
             const hit = pick(event);
             const object = hit?.object ?? null;
-            hoveredMaterial = object
-                ? ((object.userData.material as THREE.MeshStandardMaterial | null) ?? null)
-                : null;
-            stage.style.cursor = object ? 'pointer' : '';
+            const systemHit = systemMenu?.hit(hit) ?? null;
+            systemMenu?.hover(systemHit);
+            hoveredMaterial =
+                !systemHit && object
+                    ? ((object.userData.material as THREE.MeshStandardMaterial | null) ?? null)
+                    : null;
+            stage.style.cursor = systemHit || (object && !object.userData.system) ? 'pointer' : '';
         };
 
         const fireAction = (action: PressAction) => {
@@ -1937,7 +1977,15 @@ export function VinylStage({
                 else actionRef.current.onNext?.();
                 return;
             }
-            actionRef.current.onOverlayAction?.(action.action);
+            if (action.kind === 'trigger') {
+                actionRef.current.onSystemToggle?.();
+                return;
+            }
+            if (action.key === 'close') {
+                actionRef.current.onSystemClose?.();
+                return;
+            }
+            actionRef.current.onOverlayAction?.({kind: 'system', key: action.key});
         };
 
         const endDrag = (event: PointerEvent) => {
@@ -1960,18 +2008,26 @@ export function VinylStage({
             if (event.pointerType === 'mouse' && event.button !== 0) return;
             const hit = pick(event);
             if (hit) {
-                /* 覆盖层：按 uv 换算成「哪一行 / 哪个按钮」；实体键：用注册好的动作 */
-                const overlayHit = overlayLayer.hit(hit);
-                const action: PressAction | null = overlayHit
-                    ? {kind: 'overlay', action: overlayHit}
-                    : hit.object.userData.action
-                      ? {
-                            kind: 'transport',
-                            value: hit.object.userData.action.value as 'play' | 'prev' | 'next',
-                        }
-                      : null;
+                /* 系统窗口：按 uv 换算成「哪一行 / 哪个按钮」；实体键：用注册好的动作 */
+                const systemHit = systemMenu?.hit(hit) ?? null;
+                let action: PressAction | null = null;
+                if (systemHit) {
+                    systemMenu?.press(systemHit);
+                    action =
+                        systemHit.type === 'trigger'
+                            ? {kind: 'trigger'}
+                            : {kind: 'system', key: systemHit.key};
+                } else if (hit.object.userData.system === 'window' && systemMenu?.isOpen()) {
+                    /* 点在窗口留白：吞掉事件，避免把窗口当空白区域拖动场景 */
+                    return;
+                } else if (hit.object.userData.action) {
+                    action = {
+                        kind: 'transport',
+                        value: hit.object.userData.action.value as 'play' | 'prev' | 'next',
+                    };
+                }
                 if (action) {
-                    /* 点实体键 / 面板：不启动拖拽，按下即记录，抬起才判定点击 */
+                    /* 点实体键 / 窗口：不启动拖拽，按下即记录，抬起才判定点击 */
                     pressed = {
                         action,
                         x: event.clientX,
@@ -2026,6 +2082,7 @@ export function VinylStage({
 
         const onPointerLeave = () => {
             hoveredMaterial = null;
+            systemMenu?.hover(null);
             stage.style.cursor = '';
             if (dragging) return;
             pointerX = 0;
@@ -2038,6 +2095,21 @@ export function VinylStage({
         stage.addEventListener('pointercancel', endDrag);
         stage.addEventListener('lostpointercapture', endDrag);
         stage.addEventListener('pointerleave', onPointerLeave);
+
+        /* ---------------- 后处理：Bloom（只在系统窗口可见时启用） ---------------- */
+
+        const ensureComposer = () => {
+            if (composer) return composer;
+            composer = new EffectComposer(renderer);
+            composer.setPixelRatio(Math.min(renderer.getPixelRatio(), 1.5));
+            composer.addPass(new RenderPass(scene, camera));
+            /* 阈值偏高：只让青色描边 / 白色光晕泛光，暖色底片不整片发灰 */
+            composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.6, 0.82));
+            composer.addPass(new OutputPass());
+            const rect = stage.getBoundingClientRect();
+            composer.setSize(Math.max(1, Math.round(rect.width)), Math.max(1, Math.round(rect.height)));
+            return composer;
+        };
 
         /* ---------------- 渲染循环 ---------------- */
 
@@ -2078,9 +2150,9 @@ export function VinylStage({
                 armRig.playLift * armEased - 0.05 * Math.sin(Math.PI * armEased);
 
             /* ---- 开关驱动建模：实体键自发光 / 工作灯 / 唱机 LED ----
-               目标值全部来自页面（`overlay.rail` 的 active）或指针悬停，3D 自己不存状态；
+               目标值来自指针悬停与系统窗口开关，3D 自己不存业务状态；
                这里只做阻尼逼近，`prefers-reduced-motion` 时直接到位。 */
-            const activeKey = railActiveRef.current;
+            const systemUp = systemOpenRef.current;
             const ease = reduceMotion ? 1 : 1 - Math.exp(-delta * 10);
             for (const state of materialStates) {
                 const hovered = hoveredMaterial === state.material;
@@ -2091,7 +2163,7 @@ export function VinylStage({
                     (targetIntensity - state.material.emissiveIntensity) * ease;
             }
             if (keyLightRef.current) {
-                const lightTarget = activeKey ? 1.8 : hoveredMaterial ? 1.2 : 0.55;
+                const lightTarget = systemUp ? 1.8 : hoveredMaterial ? 1.2 : 0.55;
                 keyLightRef.current.intensity +=
                     (lightTarget - keyLightRef.current.intensity) * (reduceMotion ? 1 : 1 - Math.exp(-delta * 6));
             }
@@ -2111,8 +2183,14 @@ export function VinylStage({
 
             /* 覆盖层每帧贴到相机前方（固定距离 + 朝向相机）：视角转动时大小不变 */
             overlayLayer.update(camera);
+            systemMenu?.update(camera, delta);
 
-            renderer.render(scene, camera);
+            /* 系统窗口可见时才走后处理（Bloom 是全屏 pass，常态直出省 GPU） */
+            if (systemMenu?.needsPost()) {
+                ensureComposer().render();
+            } else {
+                renderer.render(scene, camera);
+            }
         });
 
         return () => {
@@ -2120,6 +2198,9 @@ export function VinylStage({
             renderer.setAnimationLoop(null);
             overlayApiRef.current = null;
             overlayLayer.dispose();
+            systemApiRef.current = null;
+            systemMenu?.dispose();
+            composer?.dispose();
             resizeObserver.disconnect();
             window.removeEventListener('resize', resize);
             motionQuery.removeEventListener('change', onMotionChange);
@@ -2256,7 +2337,13 @@ export function VinylStage({
     /* 覆盖层数据变化 → 重画画布贴图（场景不重建） */
     useEffect(() => {
         overlayApiRef.current?.setData(overlay);
+        systemApiRef.current?.setData(overlay?.system ?? null);
     }, [overlay]);
+
+    /* 外部控制窗口开合（受控组件） */
+    useEffect(() => {
+        systemApiRef.current?.setOpen(!!systemOpen);
+    }, [systemOpen]);
 
     return (
         <section
