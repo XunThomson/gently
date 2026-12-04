@@ -522,11 +522,15 @@ async function pollLoginQr(key) {}                 // 可选 → 登录状态 {s
   | `qs` | `stringify` / `parse` / `encode` / `decode` | 默认 `indices` 数组格式（与 qs 默认一致）；深度 / `allowDots` 等高级选项不提供 |
   | `big-integer` | `modPow` / `toString(radix)` / 四则 / 比较 / 位运算 | 基于引擎原生 BigInt 的薄包装；`toArray` 等冷门 API 不提供 |
 
-> **LX（洛雪）自定义源不属于可搜索音源**：LX 官方 API 只有 `musicUrl` / `lyric` / `pic`，
-> **没有 search**（[官方文档](https://lxmusic.toside.cn/desktop/custom-source)）。没有搜索就拿不到曲目 id，
-> 源无法独立产生条目；同类实现（SPlayer-Next）也只接了「解析」。因此当前实现是：
-> 导入时**先识别 LX 并明确拒绝**（错误信息说明原因与替代方案），而不是送进沙箱后报
-> `lx is not defined`。解析接入（需要外部提供平台曲目 id）在路线图上，接入前不宣称支持。
+> **LX（洛雪）自定义源按「解析源」接入**（R148）：LX 官方 API 只有 `musicUrl` / `lyric` / `pic`，
+> **没有 search**（[官方文档](https://lxmusic.toside.cn/desktop/custom-source)）。沙箱提供 `lx` 兼容层：
+> `lx.EVENT_NAMES` / `on(event, fn)` / `send('inited', {sources})` / `request(url, opts, cb)`，
+> `lx.utils.crypto.md5`、`randomBytes`、`lx.utils.buffer`；AES / RSA / zlib 显式报错。
+> 导入时 `probe` 从 `globalThis.__lx_meta` 读源描述，合成 `lx-<hash>` 清单：
+> 能力由 `actions` 推导（`musicUrl` → `getMediaSource`，`lyric` → `getLyric`，
+> **只有扩展源声明了 `search` 才有 search**）；音质按 `qualitys` 映射到 standard/high/lossless/hires；
+> 标签为 `lx` + `resolve-only`（可搜索的扩展源是 `searchable`）。
+> **标准 LX 源不会出现在搜索里**，只作为已知平台曲目 id 的解析后端；界面必须如实标注，不得宣称「可搜索」。
 
 
 - **沙箱全局**（兼容插件依赖的另外几样，形状照抄 MusicFree）：

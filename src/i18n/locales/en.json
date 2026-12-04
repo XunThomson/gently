@@ -413,6 +413,8 @@
       "compatHint": "For CommonJS plugins without header metadata. Compatibility mode may reach any public host and is weaker than the normal plugin ABI; off by default.",
       "compatWarning": "Compatibility mode: this plugin may reach any public host (loopback and private networks are still blocked), is not limited to a host allowlist, and is weaker than the normal plugin ABI.",
       "compatBadge": "Compat",
+      "lxBadge": "LX resolver",
+      "lxSearchHint": "The official LX API has no search: this source is imported as a resolver and will not appear in search results.",
       "compatConverge": "Restrict hosts",
       "compatNoHosts": "No hosts observed yet: use the plugin once (search or play), then come back to restrict it.",
       "check": "Check",

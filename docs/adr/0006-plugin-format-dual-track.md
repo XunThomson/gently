@@ -48,12 +48,14 @@ require("axios"); require("crypto-js"); require("dayjs"); require("he");
    `qs` / `big-integer`，后四个都是子集）。
    清单之外的 `require` 立即抛出可执行错误，说明缺哪个模块、清单里有什么、该怎么移植。
 
-> **LX 生态的边界（R146 核实）**：LX（洛雪）自定义源**不是可搜索音源**——官方 API 只有
+> **LX 生态的边界（R146 核实 / R148 接入）**：LX（洛雪）自定义源**不是可搜索音源**——官方 API 只有
 > `musicUrl` / `lyric` / `pic`，没有 `search`；没有搜索就拿不到曲目 id，源无法独立产生条目。
 > 因此本 ADR 里的「兼容 MusicFree / LX」在**格式解析**层面成立，但**能力边界不同**：
 > MusicFree 插件可搜索、可播放；LX 源只能做解析，且需要外部提供平台曲目 id。
-> 当前实现对 LX 源在导入时**明确拒绝并说明原因**（避免 `lx is not defined` 这种看不出原因的失败），
-> 解析接入另行排期。不得在 UI / 文档里把 LX 源呈现为「可搜索音源」。
+> R148 起沙箱提供 `lx` 兼容层（`on/send/request` + md5/buffer），LX 源按**解析源**导入：
+> 能力从 `send('inited')` 的 `actions` 推导（`musicUrl` → `getMediaSource`，`lyric` → `getLyric`），
+> `search` 只在源**自己声明了非标准 search 动作**时开放。标准 LX 源不会出现在搜索里。
+> 不得在 UI / 文档里把 LX 源呈现为「可搜索音源」。
 
 ## 已完成（截至本 ADR）
 
@@ -79,9 +81,9 @@ require("axios"); require("crypto-js"); require("dayjs"); require("he");
   - `big-integer` 子集（R146）：基于引擎原生 BigInt 的 `modPow` / `toString(radix)` / 四则 / 比较 / 位运算
     （网易云一类插件的 RSA 链路靠它，缺了会在 `require` 处直接失败）；
   - `he` 子集：`decode` / `encode`。
-- **LX 源的识别与边界**（R146）：导入前按 `globalThis.lx` / `EVENT_NAMES.inited` / `lx.on(` / `lx.send(`
-  识别 LX 源并明确拒绝，错误里说明「LX 官方 API 没有 search」与替代方案；不把 LX 送进沙箱去撞
-  `lx is not defined`。解析接入（需要外部平台曲目 id）另行排期。
+- **LX 源的识别与接入**（R146 识别 / R148 解析）：按 `globalThis.lx` / `EVENT_NAMES.inited` / `lx.on(` / `lx.send(`
+  识别；沙箱的 `lx` 兼容层接收 `send('inited')` 并注册 `request`，`probe` 从 `__lx_meta` 读回源描述；
+  预览/安装按解析源合成清单（能力来自声明的 actions，缺失 search 时不进搜索）。解析接入（需要外部平台曲目 id）另行排期。
 - **返回形状适配**（`plugin::shape::list_items`）：兼容插件按社区协议返回包裹形状，
   统一在这里拆开——裸数组 / `{items}`（自有 ABI）、`{isEnd?, data}`（搜索、歌手作品、推荐歌单、评论）、
   `{isEnd?, musicList}`（专辑、歌单、排行榜详情）。**不猜**未在协议里出现的键名（`list`、`result` 等）；

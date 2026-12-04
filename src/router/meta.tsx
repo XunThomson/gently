@@ -1,4 +1,5 @@
 import type {AppRoute, MenuRoute} from './routes.types'
+import {devPagesEnabled} from '../config/devPages'
 import {
     IconClock,
     IconDownload,
@@ -49,7 +50,10 @@ function joinPath(parent: string, child: string): string {
  *
  * - 侧边栏主菜单 = 有 labelKey 且未 hideInMenu 的路由；
  * - 「收藏 / 歌单 / 歌曲详情」由侧边栏与播放条主动跳转，不进主菜单；
- * - 「设置」只在右上角工具栏提供入口（避免与侧边栏重复）。
+ * - 「设置」只在右上角工具栏提供入口（避免与侧边栏重复）；
+ * - **开发期页面**（发现 `/hot`、沉浸 `/immersion`）只在 `devPagesEnabled` 时注册：
+ *   生产构建里它们没有路由、没有菜单、歌词页也没有入口（见 `config/devPages.ts`
+ *   与 `docs/DEV-PLAN.md`）。
  */
 export const appRoutes: AppRoute[] = [
     {
@@ -57,11 +61,15 @@ export const appRoutes: AppRoute[] = [
         lazy: () => import('../views/ranking'),
         meta: {labelKey: 'nav.ranking', icon: <IconTrophy/>, order: 1},
     },
-    {
-        path: 'hot',
-        lazy: () => import('../views/hot'),
-        meta: {labelKey: 'nav.hot', icon: <IconFire/>, order: 2},
-    },
+    ...(devPagesEnabled
+        ? [
+              {
+                  path: 'hot',
+                  lazy: () => import('../views/hot'),
+                  meta: {labelKey: 'nav.hot', icon: <IconFire/>, order: 2},
+              } satisfies AppRoute,
+          ]
+        : []),
     {
         path: 'download',
         lazy: () => import('../views/download'),
@@ -111,12 +119,17 @@ export const appRoutes: AppRoute[] = [
         path: 'now-playing',
         lazy: () => import('../views/now-playing'),
     },
-    {
-        /* 沉浸页：歌词页右上角进入，独占整个窗口（外壳在 App 里按路由切换） */
-        path: 'immersion',
-        lazy: () => import('../views/immersion'),
-        meta: {hideInMenu: true},
-    },
+    ...(devPagesEnabled
+        ? [
+              {
+                  /* 沉浸页：歌词页右上角进入，独占整个窗口（外壳在 App 里按路由切换）。
+                     仅开发期注册：视觉仍在迭代，不进生产版本。 */
+                  path: 'immersion',
+                  lazy: () => import('../views/immersion'),
+                  meta: {hideInMenu: true},
+              } satisfies AppRoute,
+          ]
+        : []),
     {
         path: 'theme',
         lazy: () => import('../views/theme'),

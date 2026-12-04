@@ -1,5 +1,10 @@
 /// <reference types="vite/client" />
 
+interface ImportMetaEnv {
+    /** 构建「带开发期页面（/hot、/immersion）的预览包」时设为 `1`；生产构建不要设置。 */
+    readonly VITE_DEV_PAGES?: string;
+}
+
 /** 由 vite.config.ts 的 define 注入，来源是 package.json 的 version */
 declare const __APP_VERSION__: string;
 

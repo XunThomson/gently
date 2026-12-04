@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gently_core::contract::ErrorCode;
-use gently_core::plugin::{probe, HostLimits, ModuleProbe, PluginCapability};
+use gently_core::plugin::{probe, HostLimits, ModuleProbe, PluginCapability, TrackQuality};
 use gently_core::plugin::{HttpRequest, HttpResponse, HttpTransport};
 use gently_core::contract::Fallible;
 
@@ -127,23 +127,77 @@ module.exports = {
 
 /// LX（洛雪）自定义源：官方 API 只有 musicUrl / lyric / pic，没有 search。
 ///
-/// 直接把它送进沙箱只会得到 `lx is not defined`——这里必须先识别、并给出可执行的说明
-/// （否则用户会以为是插件坏了）。
-#[test]
-fn lx_sources_are_rejected_with_an_actionable_reason() {
-    let source = r#"
+/// 兼容层的约定：**按解析源导入**（能力如实标出），不假装它能搜索；
+/// 只有扩展源自己声明 `search` 动作时才暴露搜索。
+const LX_SOURCE: &str = r#"
+/**
+ * @name LX 演示解析源
+ * @version 1.0.0
+ * @author tester
+ * @description 只用于解析的演示源
+ */
 const { EVENT_NAMES, on, send } = globalThis.lx;
-on(EVENT_NAMES.request, () => Promise.resolve('https://example.com/a.mp3'));
+on(EVENT_NAMES.request, ({ action }) => {
+    if (action === 'musicUrl') return Promise.resolve('https://example.com/a.mp3');
+    if (action === 'lyric') return Promise.resolve({ lyric: '[00:00.00]测试', tlyric: '' });
+    throw new Error('不支持 ' + action);
+});
 send(EVENT_NAMES.inited, {
-    sources: {local: {name: '示例', type: 'music', actions: ['musicUrl'], qualitys: []}},
+    sources: {
+        demo: { name: '演示', type: 'music', actions: ['musicUrl', 'lyric'], qualitys: ['128k', '320k'] },
+    },
 });
 "#;
-    let error = gently_core::plugin::parse_source_compat(source, true)
-        .expect_err("LX 源应被明确拒绝，而不是在沙箱里报 lx is not defined");
-    assert_eq!(error.code, ErrorCode::InvalidArgument);
-    assert!(error.message.contains("LX"), "{}", error.message);
-    assert!(error.message.contains("没有搜索"), "{}", error.message);
-    assert!(error.message.contains("MusicFree"), "{}", error.message);
+
+#[test]
+fn lx_sources_are_accepted_as_resolve_only() {
+    let parsed = gently_core::plugin::parse_source_compat(LX_SOURCE, true)
+        .expect("LX 源应按解析源导入，而不是在沙箱里报 lx is not defined");
+    assert_eq!(parsed.manifest.name, "LX 演示解析源");
+    assert!(parsed.manifest.id.starts_with("lx-"), "{}", parsed.manifest.id);
+    assert!(parsed.manifest.capabilities.contains(&PluginCapability::GetMediaSource));
+    assert!(parsed.manifest.capabilities.contains(&PluginCapability::GetLyric));
+    assert!(
+        !parsed.manifest.capabilities.contains(&PluginCapability::Search),
+        "LX 官方 API 没有 search，能力里不能出现"
+    );
+    assert_eq!(
+        parsed.manifest.qualities,
+        vec![TrackQuality::Standard, TrackQuality::High]
+    );
+    assert!(parsed.manifest.compat);
+    assert!(parsed.manifest.tags.contains(&"lx".to_string()));
+    assert!(parsed.manifest.tags.contains(&"resolve-only".to_string()));
+    assert!(parsed.warnings.iter().any(|warning| warning.contains("解析源")));
+}
+
+#[test]
+fn lx_probe_exposes_source_metadata() {
+    let probed = probe_source(LX_SOURCE).expect("LX 源探测成功");
+    let lx = probed.lx.expect("应读到 __lx_meta");
+    assert_eq!(lx.source, "demo");
+    assert_eq!(lx.actions, vec!["musicUrl".to_string(), "lyric".to_string()]);
+    assert_eq!(lx.qualitys, vec!["128k".to_string(), "320k".to_string()]);
+    assert_eq!(lx.count, 1);
+    assert!(probed.capabilities.contains(&PluginCapability::GetMediaSource));
+    assert!(probed.capabilities.contains(&PluginCapability::GetLyric));
+}
+
+#[test]
+fn lx_extension_source_may_declare_search() {
+    let source = r#"
+const { EVENT_NAMES, on, send } = globalThis.lx;
+on(EVENT_NAMES.request, ({ action }) => {
+    if (action === 'search') return Promise.resolve({ isEnd: true, data: [] });
+    return Promise.resolve('https://example.com/a.mp3');
+});
+send(EVENT_NAMES.inited, {
+    sources: { ext: { name: '扩展源', type: 'music', actions: ['musicUrl', 'search'], qualitys: ['128k'] } },
+});
+"#;
+    let parsed = gently_core::plugin::parse_source_compat(source, true).expect("扩展源应导入");
+    assert!(parsed.manifest.capabilities.contains(&PluginCapability::Search));
+    assert!(parsed.manifest.tags.contains(&"searchable".to_string()));
 }
 
 #[test]

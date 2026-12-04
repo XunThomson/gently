@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use gently_core::contract::ErrorCode;
 use gently_core::plugin::{
-    parse_source, CredentialStore, HostLimits, HttpRequest, HttpResponse, HttpTransport,
-    MemoryCredentialStore, PluginHost,
+    parse_source, parse_source_compat, CredentialStore, HostLimits, HttpRequest, HttpResponse,
+    HttpTransport, MemoryCredentialStore, PluginHost,
 };
 use gently_core::AppPaths;
 
@@ -115,8 +115,56 @@ async function getMediaSource(track, quality) {
 "#;
 
 #[test]
-fn loads_plugin_and_detects_capabilities_from_the_runtime() {
-    let (paths, dir) = temp_paths("load");
+fn lx_source_resolves_media_and_lyric_through_the_host() {
+    const LX_PLUGIN: &str = r#"
+/**
+ * @name LX 解析测试源
+ * @version 1.0.0
+ * @author tester
+ */
+const { EVENT_NAMES, on, send } = globalThis.lx;
+on(EVENT_NAMES.request, ({ action, info }) => {
+    if (action === 'musicUrl') {
+        if (info.type !== '320k') throw new Error('期望 320k，实际 ' + info.type);
+        return Promise.resolve('https://cdn.example.com/lx-a.mp3');
+    }
+    if (action === 'lyric') return Promise.resolve({ lyric: '[00:00.00]LX 测试', tlyric: '' });
+    return Promise.reject(new Error('不支持 ' + action));
+});
+send(EVENT_NAMES.inited, {
+    sources: {
+        demo: { name: '演示', type: 'music', actions: ['musicUrl', 'lyric'], qualitys: ['128k', '320k'] },
+    },
+});
+"#;
+    let (paths, dir) = temp_paths("lx");
+    let parsed = parse_source_compat(LX_PLUGIN, true).expect("LX 源应按解析源解析");
+    let id = parsed.manifest.id.clone();
+    let plugin_dir = paths.plugins.join(&id);
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    std::fs::write(plugin_dir.join("plugin.js"), LX_PLUGIN).unwrap();
+
+    let host = host_with(
+        &paths,
+        Arc::new(MockTransport::default()),
+        Arc::new(MemoryCredentialStore::new()),
+        Duration::from_secs(5),
+    );
+    host.load(parsed.manifest).expect("加载 LX 源");
+    let media = host
+        .call(&id, "getMediaSource", r#"[{"id":"123","title":"x"}, "high"]"#)
+        .expect("musicUrl 应返回地址");
+    assert!(media.contains("cdn.example.com/lx-a.mp3"), "{media}");
+    let lyric = host
+        .call(&id, "getLyric", r#"[{"id":"123"}]"#)
+        .expect("lyric 应返回歌词");
+    assert!(lyric.contains("LX 测试"), "{lyric}");
+    host.unload(&id);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn loads_plugin_and_detects_capabilities_from_the_runtime() {    let (paths, dir) = temp_paths("load");
     let manifest = install_source(&paths, SEARCH_PLUGIN);
     let transport = MockTransport::with("https://api.example.com/search?q=%E5%A4%9C%E6%9B%B2", r#"{"items":[{"id":"1","name":"夜曲"}]}"#);
     let host = host_with(&paths, transport, Arc::new(MemoryCredentialStore::new()), Duration::from_secs(5));

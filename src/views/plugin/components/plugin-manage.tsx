@@ -48,6 +48,9 @@ export function PluginManage({
                     {t('page.plugin.manageTitle', {name: plugin.name})}
                     <TextCell tone="muted"> v{plugin.version}</TextCell>
                     {plugin.compat && <BadgeCell tone="warning">{t('page.plugin.compatBadge')}</BadgeCell>}
+                    {plugin.manifest?.tags?.includes('lx') && (
+                        <BadgeCell tone="accent">{t('page.plugin.lxBadge')}</BadgeCell>
+                    )}
                     {plugin.builtin && <BadgeCell tone="accent">{t('page.plugin.builtinTag')}</BadgeCell>}
                 </span>
                 <Button size="sm" variant="ghost" onClick={onClose}>

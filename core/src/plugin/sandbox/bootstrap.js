@@ -146,6 +146,70 @@
         const out = {};
         const exported = (globalThis.module && globalThis.module.exports) || {};
 
+        /* ---- LX（洛雪）自定义源：顶层 send('inited') 已交出源描述，request 已注册 ----
+           LX 不是 CommonJS，所以这里直接补能力；下面按名字扫描导出时若真有同名函数会覆盖，
+           但标准 LX 源没有导出（官方 API 只有 musicUrl / lyric / pic）。 */
+        const lxRuntime = globalThis.__lx;
+        if (lxRuntime && lxRuntime.inited && lxRuntime.inited.sources) {
+            const sources = lxRuntime.inited.sources;
+            const keys = Object.keys(sources || {});
+            const key = keys.length > 0 ? keys[0] : '';
+            const info = key ? (sources[key] || {}) : {};
+            const actions = Array.isArray(info.actions) ? info.actions.map(String) : ['musicUrl'];
+            const qualitys = Array.isArray(info.qualitys) ? info.qualitys.map(String) : [];
+            if (key) {
+                globalThis.__lx_meta = JSON.stringify({
+                    source: key,
+                    name: String(info.name || ''),
+                    actions,
+                    qualitys,
+                    count: keys.length,
+                });
+                const call = (action, extra) => {
+                    const handler = lxRuntime.handler;
+                    if (typeof handler !== 'function') {
+                        return Promise.reject(new Error('LX 源没有注册 request 处理器（on(EVENT_NAMES.request, ...)）'));
+                    }
+                    return Promise.resolve(handler(Object.assign({source: key, action}, extra || {})));
+                };
+                /* 官方音质档位与我们的档位同序；选「不超过请求档位的最高已声明档位」 */
+                const order = ['128k', '320k', 'flac', 'flac24bit'];
+                const levels = {standard: 0, high: 1, lossless: 2, hires: 3};
+                const pickQuality = (quality) => {
+                    const wanted = levels[String(quality)] === undefined ? 1 : levels[String(quality)];
+                    for (let i = Math.min(wanted, order.length - 1); i >= 0; i -= 1) {
+                        if (qualitys.indexOf(order[i]) >= 0) return order[i];
+                    }
+                    return qualitys[0] || order[0];
+                };
+                out.getMediaSource = async (track, quality) => {
+                    const result = await call('musicUrl', {
+                        info: {type: pickQuality(quality), musicInfo: track},
+                    });
+                    if (result === null || result === undefined) return null;
+                    if (typeof result === 'string') return {url: result};
+                    if (typeof result === 'object' && result.url) {
+                        return {url: result.url, headers: result.headers};
+                    }
+                    return null;
+                };
+                if (actions.indexOf('lyric') >= 0) {
+                    out.getLyric = async (trackOrId) => {
+                        const musicInfo = trackOrId && typeof trackOrId === 'object'
+                            ? trackOrId
+                            : {id: trackOrId};
+                        return call('lyric', {info: {musicInfo}});
+                    };
+                }
+                /* 标准 LX 源没有 search；只有扩展源显式声明了才暴露，避免搜索里出现必失败的源 */
+                if (actions.indexOf('search') >= 0) {
+                    out.search = async (keyword, page) => call('search', {
+                        info: {keyword: String(keyword || ''), page: Number(page) || 1, type: 'music'},
+                    });
+                }
+            }
+        }
+
         // 先按我们自己的 ABI 名找，找不到再试协议别名（自有 ABI 名优先）；
         // 顺便记下「这个名字是不是别名解析来的」，供 `__invoke` 决定参数形状。
         const viaAlias = {};

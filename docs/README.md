@@ -42,6 +42,8 @@ tldr: 先读 AGENTS.md §0 → 本页 → 只打开 1–2 份相关文档；逐�
 | 文档 | 作用 | 状态 |
 |---|---|---|
 | [`ANDROID-PLAN.md`](ANDROID-PLAN.md) | P0–P4 执行计划、逐步命令、真机验收 | active |
+| [`DEV-PLAN.md`](DEV-PLAN.md) | 开发期页面（/hot、/immersion）范围、开关、验收与转正清单 | active |
+| [`PLUGIN-COMPAT.md`](PLUGIN-COMPAT.md) | 插件生态兼容矩阵（自有 ABI / MusicFree / LX）、能力边界与验证 | active |
 | [`ANDROID-STORAGE.md`](ANDROID-STORAGE.md) | 数据在哪、导入副本、`content://` 取舍、删除保护 | active |
 | [`ANDROID-INFRA-ASSESSMENT.md`](ANDROID-INFRA-ASSESSMENT.md) | 早期可行性评估；P0 已跑通，保留「为什么」 | reference |
 | [`pet.md`](pet.md) | 宠物使用说明、调试面板、已知边界 | active |

@@ -28,10 +28,11 @@ use std::sync::Arc;
 
 use crate::contract::{CoreError, ErrorCode, Fallible};
 
-use super::host::{probe, HostLimits};
+use super::host::{probe, HostLimits, LxSourceProbe};
 use super::manifest::{
-    header_is_complete, is_valid_version, parse_source, required_modules, PluginManifest,
-    PluginPermission, ParsedPlugin, TrackQuality, BUILTIN_REQUIRE_MODULES, REQUIRED_CAPABILITIES,
+    header_is_complete, is_valid_version, parse_source, required_modules, PluginCapability,
+    PluginManifest, PluginPermission, ParsedPlugin, TrackQuality, BUILTIN_REQUIRE_MODULES,
+    REQUIRED_CAPABILITIES,
 };
 use super::transport::{HttpRequest, HttpResponse, HttpTransport};
 
@@ -42,28 +43,39 @@ const COMPAT_HINT: &str =
 /**
  * LX（洛雪）自定义源的识别。
  *
- * 为什么在探测**之前**就拦下：LX 脚本第一行就是 `const {EVENT_NAMES, request, on, send} = globalThis.lx`，
- * 而我们的沙箱没有 `lx` 全局对象，探测只会得到 `lx is not defined`——用户完全看不出是格式问题。
+ * LX 脚本第一行通常是 `const {EVENT_NAMES, request, on, send} = globalThis.lx`。
+ * 它不是 CommonJS（没有 `module.exports`），所以不能按 MusicFree 的路径合成；
+ * 沙箱里提供了 `lx` 兼容层（`sandbox/compat.js`），顶层 `send('inited')` 会交出源描述，
+ * `probe` 从 `globalThis.__lx_meta` 读回来。
  *
- * 为什么现在还不能「兼容」：LX 官方自定义源 API **只有 `musicUrl` / `lyric` / `pic`，
- * 没有 search**（见 https://lxmusic.toside.cn/desktop/custom-source）。没有搜索就拿不到曲目 id，
- * 源也就无法独立产生可播放条目；同类实现（SPlayer-Next）也明确只接了「解析」。
- * 因此这里先如实拒绝并指路，等解析接入（需要外部提供平台曲目 id）后再放行。
+ * **官方 API 只有 `musicUrl` / `lyric` / `pic`，没有 search**（ADR-0006 / G94）：
+ * 因此默认只作为解析源导入；只有扩展源自己声明了 `search` 动作时才暴露搜索能力。
  */
-fn lx_source_hint(source: &str) -> Option<&'static str> {
-    let looks_like_lx = source.contains("globalThis.lx")
+pub(crate) fn is_lx_source(source: &str) -> bool {
+    source.contains("globalThis.lx")
         || source.contains("EVENT_NAMES.inited")
         || source.contains("lx.on(")
-        || source.contains("lx.send(");
-    if !looks_like_lx {
-        return None;
+        || source.contains("lx.send(")
+}
+
+/// 从 LX 源头部的 JSDoc（`/** @name ... */`）里取一个字段。
+///
+/// LX 源没有我们清单要求的必填头部，但作者通常会写 `@name/@version/@author/@description`；
+/// 有就用，没有就按导出对象 / 默认值兜底。
+fn lx_header(source: &str, key: &str) -> Option<String> {
+    let needle = format!("@{key}");
+    for line in source.lines().take(80) {
+        let trimmed = line.trim().trim_start_matches('*').trim();
+        let Some(rest) = trimmed.strip_prefix(&needle) else { continue };
+        if !rest.is_empty() && !rest.starts_with(char::is_whitespace) {
+            continue; // @namespace 不应命中 @name
+        }
+        let value = rest.trim();
+        if !value.is_empty() {
+            return Some(value.to_string());
+        }
     }
-    Some(
-        "这是一个 LX（洛雪）自定义源：LX 官方 API 只提供 musicUrl / lyric / pic，**没有搜索能力**，\
-         因此它不能像 MusicFree 插件那样作为可搜索音源使用（直接加载也只会报 lx is not defined）。\
-         LX 的解析接入在路线图中；需要「搜索 + 播放」请使用 MusicFree 格式的插件，\
-         并确认你对该内容有访问权限。",
-    )
+    None
 }
 
 /// 解析单文件插件源码；`compat` 表示用户显式开启了兼容模式。
@@ -89,17 +101,6 @@ pub fn parse_source_compat(source: &str, compat: bool) -> Fallible<ParsedPlugin>
         });
     }
 
-    /* 兼容模式也救不了 LX：官方 API 没有 search（理由见 `lx_source_hint`）。 */
-    if let Some(hint) = lx_source_hint(source) {
-        return Err(CoreError::new(ErrorCode::InvalidArgument, hint).with_details(
-            serde_json::json!({
-                "format": "lx",
-                "supportedActions": ["musicUrl", "lyric", "pic"],
-                "searchable": false,
-            }),
-        ));
-    }
-
     synthesize(source, Arc::new(NoEgress))
 }
 
@@ -118,9 +119,19 @@ pub fn apply_explicit_compat(parsed: &mut ParsedPlugin) {
     );
 }
 
-/// 只读执行一次源码，从 `module.exports` 合成清单。
+/// 只读执行一次源码，从 `module.exports`（或 LX 的 `__lx_meta`）合成清单。
 fn synthesize(source: &str, transport: Arc<dyn HttpTransport>) -> Fallible<ParsedPlugin> {
     let probed = probe(source, HostLimits::default(), transport).map_err(describe_probe_failure)?;
+    if let Some(lx) = probed.lx.clone() {
+        return synthesize_lx(source, &lx, probed.capabilities);
+    }
+    if is_lx_source(source) {
+        return Err(CoreError::new(
+            ErrorCode::InvalidArgument,
+            "识别到 LX 源，但没有收到 send('inited') 的源描述：源可能在初始化时就报错了，\
+             或没有按 LX 协议注册 sources（需要 musicUrl 动作 / sources 对象）",
+        ));
+    }
     let metadata = probed.metadata;
     let field = |key: &str| -> Option<String> {
         metadata.get(key).map(|value| value.trim().to_string()).filter(|value| !value.is_empty())
@@ -219,6 +230,120 @@ fn synthesize(source: &str, transport: Arc<dyn HttpTransport>) -> Fallible<Parse
             web_login: None,
             min_core_version: None,
             tags: Vec::new(),
+            capabilities,
+            compat: true,
+        },
+        warnings,
+    })
+}
+
+/// LX 源的清单：官方 API 没有 search，默认按「解析源」导入。
+///
+/// 为什么不拒绝：LX 生态的源数量很大，用户明确要求兼容；官方 API 虽然不能搜，
+/// 但 `musicUrl` / `lyric` 仍然有价值（外部提供平台曲目 id 时可直接解析）。
+/// 我们把能力如实标出来：没有 search 的源不会出现在搜索里，避免「点了就报错」。
+/// 扩展源如果自己声明了 `search` 动作，也按扩展能力开放（非官方，失败会走正常错误）。
+fn synthesize_lx(
+    source: &str,
+    lx: &LxSourceProbe,
+    capabilities: Vec<PluginCapability>,
+) -> Fallible<ParsedPlugin> {
+    if lx.source.trim().is_empty() {
+        return Err(CoreError::new(
+            ErrorCode::InvalidArgument,
+            "LX 源没有可用的 sources 条目（send('inited') 里的 sources 为空）",
+        ));
+    }
+
+    let name = lx_header(source, "name")
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            let value = lx.name.trim().to_string();
+            (!value.is_empty()).then_some(value)
+        })
+        .unwrap_or_else(|| "LX 源".to_string());
+
+    let version = lx_header(source, "version").unwrap_or_default();
+    let mut warnings = vec![
+        "兼容模式：可访问任意公网 HTTPS 域名（本机/内网仍被拒绝），权限弱于自有 ABI".to_string(),
+    ];
+    let version = if is_valid_version(&version) {
+        version
+    } else {
+        if !version.is_empty() {
+            warnings.push(format!("源声明的版本 {version} 不是语义化版本，已按 0.0.0 记录"));
+        }
+        "0.0.0".to_string()
+    };
+
+    let mut qualities: Vec<TrackQuality> = Vec::new();
+    for quality in &lx.qualitys {
+        let mapped = match quality.as_str() {
+            "128k" => Some(TrackQuality::Standard),
+            "320k" => Some(TrackQuality::High),
+            "flac" => Some(TrackQuality::Lossless),
+            "flac24bit" => Some(TrackQuality::Hires),
+            _ => None,
+        };
+        if let Some(mapped) = mapped {
+            if !qualities.contains(&mapped) {
+                qualities.push(mapped);
+            }
+        }
+    }
+    if qualities.is_empty() {
+        qualities.push(TrackQuality::Standard);
+    }
+
+    let searchable = capabilities.contains(&PluginCapability::Search);
+    if searchable {
+        warnings.push(
+            "该 LX 源声明了扩展 search 动作：它会出现在搜索里（非官方 API，失败时按普通插件错误处理）"
+                .into(),
+        );
+    } else {
+        warnings.push(
+            "LX 官方 API 只有 musicUrl / lyric / pic，没有 search：这个源按**解析源**导入，\
+             不会出现在搜索里；要搜歌请使用 MusicFree 插件或声明了扩展 search 的 LX 源"
+                .into(),
+        );
+    }
+    if lx.count > 1 {
+        warnings.push(format!(
+            "源文件里声明了 {} 个源，当前只启用第一个（{}）；多源选择在路线图中",
+            lx.count, lx.source
+        ));
+    }
+    if !lx.actions.iter().any(|action| action == "musicUrl") {
+        warnings.push("源没有声明 musicUrl 动作：播放解析不可用".into());
+    }
+    if lx_header(source, "name").is_none() {
+        warnings.push("源头部没有 @name：插件名取 sources 里的 name 或「LX 源」".into());
+    }
+
+    let digest = super::install::sha256_hex(format!("{}:{}", lx.source, name).as_bytes());
+    let id = format!("lx-{}", &digest[..8]);
+    let mut tags = vec!["lx".to_string()];
+    tags.push(if searchable { "searchable".into() } else { "resolve-only".into() });
+
+    Ok(ParsedPlugin {
+        manifest: PluginManifest {
+            id,
+            name,
+            version,
+            author: lx_header(source, "author").unwrap_or_else(|| "未声明".to_string()),
+            description: lx_header(source, "description")
+                .unwrap_or_else(|| "LX 自定义源（解析）".to_string()),
+            homepage: lx_header(source, "homepage"),
+            entry: None,
+            qualities,
+            permissions: vec![PluginPermission::Network],
+            hosts: Vec::new(),
+            credentials: Vec::new(),
+            oauth: None,
+            web_login: None,
+            min_core_version: None,
+            tags,
             capabilities,
             compat: true,
         },

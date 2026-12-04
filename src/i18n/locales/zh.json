@@ -413,6 +413,8 @@
       "compatHint": "用于没有文件头元数据的 CommonJS 插件。兼容模式可访问任意公网地址，权限弱于普通插件，默认关闭。",
       "compatWarning": "兼容模式：该插件可访问任意公网地址（本机与内网仍会被拒绝），不受域名白名单约束，权限弱于普通插件。",
       "compatBadge": "兼容",
+      "lxBadge": "LX 解析源",
+      "lxSearchHint": "LX 官方 API 没有搜索：这个源只会作为解析源导入，不会出现在搜索结果里。",
       "compatConverge": "收敛权限",
       "compatNoHosts": "还没有观测到该插件访问的域名：先正常搜索或播放一次，再回来收敛。",
       "check": "检查",

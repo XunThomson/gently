@@ -11,6 +11,7 @@ import {Sidebar} from "./components/shell/sidebar";
 import {PlayerBar} from "./components/shell/player-bar";
 import {PetHost} from "./pet";
 import {appRoutes, buildMenuRoutes} from "./router/meta.tsx";
+import {devPagesEnabled} from "./config/devPages";
 import {usePlayerEngine} from "./hooks/usePlayerEngine";
 import {useAudioEngine} from "./hooks/useAudioEngine";
 import {useDownloadEngine} from "./hooks/useDownloadEngine";
@@ -192,7 +193,7 @@ export default function App() {
      * 它没有侧边栏 / 标题栏 / 播放条，内容区只有页面本身；页面自己提供传输控件与
      * 右上角收纳入口。放在 mini 分支之前：沉浸页即使在很窄的窗口里也不该被迷你播放器替换。
      */
-    if (location.pathname.startsWith('/immersion')) {
+    if (devPagesEnabled && location.pathname.startsWith('/immersion')) {
         return (
             <div className="app" data-shell="immersion" ref={shellRef}>
                 <div className="app__content">

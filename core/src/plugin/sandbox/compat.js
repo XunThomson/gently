@@ -860,6 +860,157 @@
         return bigInt;
     })();
 
+    // ================================================================ LX 自定义源
+    //
+    // LX（洛雪）自定义源不是 CommonJS 模块：它在顶层读 `globalThis.lx`，用
+    // `on('request', handler)` 注册解析器，用 `send('inited', {sources})` 交出源描述。
+    // 官方 API **只有 musicUrl / lyric / pic，没有 search**（ADR-0006 / G94），
+    // 所以这里把它接成「解析源」：
+    // - `getMediaSource` → musicUrl（按源声明选择最接近的音质）；
+    // - `getLyric` → lyric（仅当源声明了该动作）；
+    // - `search` 只在源**自己声明了非标准 search 动作**时才暴露（扩展源），
+    //   标准 LX 源不会出现在搜索里，避免点了就报错。
+    //
+    // 解析结果仍走宿主 fetch（域名白名单 / SSRF 保护不变），只是把回调改成 Promise。
+    const lxState = (function () {
+        const EVENT_NAMES = {inited: 'inited', request: 'request', updateAlert: 'updateAlert'};
+        const handlers = {};
+        let inited = null;
+
+        const toBytes = (value, encoding) => {
+            const enc = String(encoding || 'utf8').toLowerCase();
+            if (typeof value === 'string') {
+                if (enc === 'hex') return hexDecode(value);
+                if (enc === 'base64') return base64Decode(value);
+                return utf8Encode(value);
+            }
+            if (value instanceof Uint8Array) return Array.from(value);
+            if (Array.isArray(value)) return value.map((item) => Number(item) & 0xff);
+            return utf8Encode(String(value));
+        };
+        const fromBytes = (bytes, encoding) => {
+            const enc = String(encoding || 'utf8').toLowerCase();
+            const list = Array.from(bytes || []);
+            if (enc === 'hex') return hexEncode(list);
+            if (enc === 'base64') return base64Encode(list);
+            return utf8Decode(list);
+        };
+        const randomBytes = (size) => {
+            const length = Math.max(0, Number(size) || 0);
+            let out = '';
+            for (let i = 0; i < length; i++) out += '0123456789abcdef'[Math.floor(Math.random() * 16)];
+            return out;
+        };
+        const unsupported = (name) => () => {
+            const message = 'LX 兼容暂不支持 ' + name
+                + '（只内置 md5 / randomBytes / buffer；AES / RSA / zlib 需要原生实现）';
+            globalThis.__gentlyLoadError = message;
+            throw new Error(message);
+        };
+
+        const request = function (url, options, callback) {
+            const opts = options && typeof options === 'object' ? options : {};
+            let cancelled = false;
+            const init = {
+                method: String(opts.method || 'GET').toUpperCase(),
+                headers: opts.headers && typeof opts.headers === 'object' ? opts.headers : {},
+            };
+            if (opts.body !== undefined) {
+                init.body = typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body);
+            } else if (opts.form && typeof opts.form === 'object') {
+                const pairs = [];
+                for (const key of Object.keys(opts.form)) {
+                    const value = opts.form[key];
+                    if (value === undefined || value === null) continue;
+                    const list = Array.isArray(value) ? value : [value];
+                    for (const item of list) pairs.push(encodeURIComponent(key) + '=' + encodeURIComponent(String(item)));
+                }
+                init.body = pairs.join('&');
+                init.headers = Object.assign({'content-type': 'application/x-www-form-urlencoded'}, init.headers);
+            } else if (opts.formData !== undefined) {
+                const error = new Error('LX 兼容暂不支持 formData（请改用 form 或自己拼 multipart 字符串）');
+                if (typeof callback === 'function') callback(error);
+                return () => {};
+            }
+            Promise.resolve(globalThis.fetch(url, init))
+                .then((response) => response.text().then((body) => ({response, body})))
+                .then(({response, body}) => {
+                    if (cancelled) return;
+                    if (typeof callback === 'function') {
+                        callback(null, {
+                            statusCode: response.status,
+                            status: response.status,
+                            headers: response.headers || {},
+                            body,
+                        });
+                    }
+                })
+                .catch((err) => {
+                    if (!cancelled && typeof callback === 'function') callback(err);
+                });
+            return () => {
+                cancelled = true;
+            };
+        };
+
+        const buffer = {
+            from: (value, encoding) => {
+                const bytes = toBytes(value, encoding);
+                return {
+                    bytes,
+                    length: bytes.length,
+                    toString: (enc) => fromBytes(bytes, enc),
+                };
+            },
+            bufToString: (value, encoding) => fromBytes(value instanceof Uint8Array ? Array.from(value) : value, encoding),
+            isBuffer: (value) => !!value && Array.isArray(value.bytes),
+        };
+
+        const lx = {
+            version: 2,
+            env: 'desktop',
+            currentScriptInfo: {name: '', description: '', version: '', author: '', homepage: ''},
+            EVENT_NAMES,
+            on: (event, handler) => {
+                if (typeof handler === 'function') handlers[String(event)] = handler;
+            },
+            send: (event, payload) => {
+                if (String(event) === EVENT_NAMES.inited) {
+                    inited = payload && typeof payload === 'object' ? payload : {sources: {}};
+                    globalThis.__lx_inited = JSON.stringify(inited);
+                }
+            },
+            request,
+            utils: {
+                buffer,
+                crypto: {
+                    md5: (text) => globalThis.__hostDigest('md5', hexEncode(utf8Encode(String(text)))),
+                    randomBytes,
+                    aesEncrypt: unsupported('aesEncrypt'),
+                    rsaEncrypt: unsupported('rsaEncrypt'),
+                },
+                zlib: {
+                    inflate: unsupported('zlib.inflate'),
+                    deflate: unsupported('zlib.deflate'),
+                },
+            },
+        };
+        try {
+            globalThis.lx = lx;
+        } catch (err) {
+            /* 已存在时保留第一个（同一沙箱里只应有一个源） */
+        }
+        return {
+            get inited() {
+                return inited;
+            },
+            get handler() {
+                return handlers[EVENT_NAMES.request];
+            },
+        };
+    })();
+    globalThis.__lx = lxState;
+
     // ================================================================ require
     const modules = {
         'he': () => he,

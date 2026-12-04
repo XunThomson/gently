@@ -762,6 +762,21 @@ fn js_error(marker: &'static str, message: &str) -> rquickjs::Error {
 }
 
 /// 探测结果：CommonJS 插件的元数据 + 真实能力。
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct LxSourceProbe {
+    /// 首个源的 key（LX 里用来区分平台，例如 kw/kg/tx/wy/mg）
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub actions: Vec<String>,
+    #[serde(default)]
+    pub qualitys: Vec<String>,
+    #[serde(default)]
+    pub count: usize,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ModuleProbe {
     /// `module.exports` 里的元数据（MusicFree 风格：name/version/platform/author…）
@@ -769,6 +784,8 @@ pub struct ModuleProbe {
     /// `module.exports.userVariables`：MusicFree 风格的用户变量声明（合成凭据字段用）
     pub variables: Vec<super::manifest::CredentialField>,
     pub capabilities: Vec<PluginCapability>,
+    /// LX（洛雪）自定义源：`globalThis.__lx_meta`（非 CommonJS，单独记录）。
+    pub lx: Option<LxSourceProbe>,
 }
 
 /// 在沙箱里**只读地**跑一遍源码，读出 `module.exports` 的元数据与能力。
@@ -858,7 +875,18 @@ pub fn probe(source: &str, limits: HostLimits, transport: Arc<dyn HttpTransport>
 
     let capabilities = collect_capabilities(&context)?;
     let variables = collect_user_variables(&context)?;
-    Ok(ModuleProbe { metadata, variables, capabilities })
+    let lx = context.with(|ctx| -> Fallible<Option<LxSourceProbe>> {
+        let json: String = ctx
+            .eval("(function(){try{return globalThis.__lx_meta||''}catch(e){return ''}})()")
+            .map_err(|err| describe_js_error(&err, "读取 LX 源描述失败"))?;
+        if json.trim().is_empty() {
+            return Ok(None);
+        }
+        let parsed: LxSourceProbe = serde_json::from_str(&json)
+            .map_err(|err| CoreError::new(ErrorCode::PluginRuntimeError, format!("LX 源描述不是合法 JSON：{err}")))?;
+        Ok(Some(parsed))
+    })?;
+    Ok(ModuleProbe { metadata, variables, capabilities, lx })
 }
 
 /// 读 `module.exports.userVariables`（MusicFree 风格的**变量声明**数组）。

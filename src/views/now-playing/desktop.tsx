@@ -5,6 +5,7 @@ import {Cover} from '../../components/ui/cover';
 import {IconChevronLeft, IconClose, IconLyrics, IconMoon, IconMore, IconVinyl} from '../../components/ui/icon';
 import {ActionsPanel} from '../../components/shell/player-bar';
 import {useActions, useSelect} from '../../store';
+import {devPagesEnabled} from '../../config/devPages';
 import {NowPlayingLyrics} from '../../components/ui/lyrics/NowPlayingLyrics';
 import {LyricsTools} from './components/LyricsTools';
 import {useNowPlayingBack} from './useNowPlayingBack';
@@ -92,15 +93,17 @@ export function DesktopNowPlaying() {
 
             {/* 右上角竖排功能栏：歌词工具 / 更多 / 定时关闭 + 沉浸页入口 */}
             <nav className={styles.rail} aria-label={t('page.nowPlaying.toolTabs')}>
-                <button
-                    type="button"
-                    className={styles.railButton}
-                    title={t('page.immersion.enter')}
-                    aria-label={t('page.immersion.enter')}
-                    onClick={() => navigate('/immersion')}
-                >
-                    <IconVinyl size={18}/>
-                </button>
+                {devPagesEnabled && (
+                    <button
+                        type="button"
+                        className={styles.railButton}
+                        title={t('page.immersion.enter')}
+                        aria-label={t('page.immersion.enter')}
+                        onClick={() => navigate('/immersion')}
+                    >
+                        <IconVinyl size={18}/>
+                    </button>
+                )}
 
                 <button
                     type="button"

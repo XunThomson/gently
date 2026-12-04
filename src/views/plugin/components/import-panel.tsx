@@ -277,6 +277,10 @@ export function ImportPanel() {
                             {preview.compat && (
                                 <TextCell tone="warning">{t('page.plugin.compatWarning')}</TextCell>
                             )}
+                            {/* LX 源：官方 API 没有 search，只能按解析源导入，别让用户以为能搜 */}
+                            {preview.manifest.tags.includes('lx') && (
+                                <TextCell tone="warning">{t('page.plugin.lxSearchHint')}</TextCell>
+                            )}
 
                             <span className={styles.label}>{t('page.plugin.permissions')}</span>
                             <ul className={styles.list}>

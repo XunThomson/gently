@@ -83,6 +83,7 @@ import {
 } from '../src/utils/skinPackage';
 import {canPreview, mediaKindOf, previewWindow, PREVIEW_SECONDS} from '../src/utils/discoverMedia';
 import {appConfig} from '../src/config/app.config';
+import {devPagesEnabled} from '../src/config/devPages';
 import {resolveShellMode} from '../src/utils/shellMode';
 import {
     activeNavKey,
@@ -2781,7 +2782,12 @@ async function main(): Promise<void> {
     const menuPaths = buildMenuRoutes(appRoutes).map((item) => item.path);
     check('nav: 侧边栏不再包含 /setting（避免与右上角重复）', !menuPaths.includes('/setting'));
     check('nav: 主题市场不在侧边栏主菜单', !menuPaths.includes('/theme'));
-    check('nav: 主菜单为 6 项', menuPaths.length === 6);
+    /* 开发期页面不进生产：发现页只在 devPagesEnabled 时出现在主菜单 */
+    check(
+        'nav: 主菜单项数随开发期页面开关变化（生产 5 项 / 开发 6 项）',
+        menuPaths.length === (devPagesEnabled ? 6 : 5) &&
+            (devPagesEnabled ? menuPaths.includes('/hot') : !menuPaths.includes('/hot')),
+    );
 
     /* ---------------- 二次确认（防误操作） ---------------- */
     let confirmedCount = 0;
@@ -3596,8 +3602,11 @@ async function main(): Promise<void> {
                 immersionHtml.includes(`aria-label="${i18n.t('page.immersion.transportLabel')}"`),
         );
         check(
-            '沉浸页：已经挂上路由（不是仅有一个无法到达的 view 文件）',
-            appRoutes.some((route) => route.path === 'immersion'),
+            '开发期页面：只有 devPagesEnabled 才注册 /hot 与 /immersion（生产不含）',
+            devPagesEnabled
+                ? appRoutes.some((route) => route.path === 'hot') &&
+                      appRoutes.some((route) => route.path === 'immersion')
+                : !appRoutes.some((route) => route.path === 'hot' || route.path === 'immersion'),
         );
 
         /* 舞台：沉浸页不显示图片背板、不显示演示文案；发现页仍然要 */

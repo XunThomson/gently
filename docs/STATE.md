@@ -4,7 +4,7 @@ kind: state
 last_verified: 2026-12-02
 owner: gently
 scope: 当前迭代状态仪表盘（当前轮 + 最近三轮摘要；逐轮正文在 archive/rounds/）
-tldr: 当前 R147：沉浸页功能项全部搬进 3D SAO 系统窗口——左下角发光触发钮开合，深蓝玻璃 + 青色辉光的整块画布窗口（左专辑信息 / 右树形列表 / 底部传输四键），展开/收回有缩放 + 故障闪烁；条件 Bloom 只在窗口动时启用。删除右侧图标栏与抽屉；typecheck / smoke 642 / CDP 实拍（开合、悬停、搜索、播放、X/Esc 关闭、/hot 不受影响）通过。
+tldr: 当前 R148：生态适配——LX（洛雪）源从「导入即拒绝」改为按**解析源**接入（沙箱 lx 层 + 能力探测 + musicUrl/lyric 解析，标准源不进搜索，扩展源声明 search 才可搜），MusicFree 侧继续补垫片；发现页 `/hot` 与沉浸页 `/immersion` 移入开发期计划（`DEV-PLAN.md`），生产构建不注册路由/入口、不产出页面 chunk，本轮不再开发这两页。
 ---
 
 # STATE
@@ -19,13 +19,15 @@ tldr: 当前 R147：沉浸页功能项全部搬进 3D SAO 系统窗口——左�
 - **Electron 宿主（分支 `feat/electron-host`）**：`src-electron` + `daemon` sidecar 与 Tauri 共用同一份核心与渲染层（`services/host/**` 抽象）；四窗口在 `gently://app/` 打包形态下渲染、跨窗口事件与窗口调用、sidecar 命令/事件转发均已实测；`pnpm verify` 已纳入 Electron 类型检查与 sidecar 编译。
 - **路径选择（R146）**：桌面 / 移动统一走应用内目录浏览器（`system.browse`），手输折叠为「高级」兜底并逐行校验；下载目录、数据目录迁移、本地扫描、插件目录包都已接入。系统原生对话框仍未接（离线 crate 缓存没有 `tauri-plugin-dialog`），作为后续增强。
 - **空间不足兜底（R146）**：表格按容器实测宽度收列（`priority` + `minWidth`），放不下的列值与动作一起进**行尾竖向 ⋯**（`OverflowMenu`）；操作列不再 `flex-wrap`，行高与基线对齐。工具条 / 设置行 / 播放条也按同一原则补齐（换行或省略，不再越界）。
-- **沉浸页（R147）**：`/immersion` 独占窗口、整页 Three.js；歌词仍是唯一常驻 3D 叠层，所有功能项（收藏 / 最近 / 队列 / 歌单 / 本地 / 搜索 + 上一首 / 播放 / 下一首 / 退出）搬进**左下角触发钮唤起的 SAO 系统窗口**：深蓝半透明玻璃 + 青色辉光边框 + 网格 / 扫描线 / 四角括号，左专辑信息、右树形列表（父项展开成歌曲子项），底部四键传输；开合是缩放 + 淡入 + 故障闪烁，悬停 / 点击有辉光与高亮反馈；Esc / X / 再点触发钮都能关。Bloom 只在窗口打开或动画中启用（`needsPost()`），其余走直渲染省 GPU。
+- **沉浸页（R147，开发期页面 / 不进生产）**：`/immersion` 独占窗口、整页 Three.js；歌词仍是唯一常驻 3D 叠层，所有功能项（收藏 / 最近 / 队列 / 歌单 / 本地 / 搜索 + 上一首 / 播放 / 下一首 / 退出）搬进**左下角触发钮唤起的 SAO 系统窗口**：深蓝半透明玻璃 + 青色辉光边框 + 网格 / 扫描线 / 四角括号，左专辑信息、右树形列表（父项展开成歌曲子项），底部四键传输；开合是缩放 + 淡入 + 故障闪烁，悬停 / 点击有辉光与高亮反馈；Esc / X / 再点触发钮都能关。Bloom 只在窗口打开或动画中启用（`needsPost()`），其余走直渲染省 GPU。
+- **开发期页面隔离（R148）**：发现页 `/hot` 与沉浸页 `/immersion` 由 `src/config/devPages.ts` 在构建期裁掉（`pnpm build` 默认不含路由 / 菜单 / 歌词页入口 / 页面 chunk；`VITE_DEV_PAGES=1` 才带）；范围、验收与转正清单见 [`DEV-PLAN.md`](DEV-PLAN.md)。
+- **LX 解析源（R148）**：沙箱提供 `lx` 兼容层（`on/send/request` + md5 / randomBytes / buffer），`probe` 读 `__lx_meta`，导入按解析源合成 `lx-*` 清单：能力来自 `actions`（`musicUrl`→`getMediaSource`、`lyric`→`getLyric`），**只有扩展源声明 search 才有 Search**；音质按 `qualitys` 映射。标准 LX 源不进搜索，UI 标「LX 解析源」。`cargo test --test commonjs` / `--test host` 有单测与端到端解析测试。AES / SHA1 / Hmac 仍未做（离线 crate 不可用）。
 - 发现页只保留 Three.js 黑胶舞台（抽成 `components/vinyl`，与沉浸页共用）；两端歌词页半透明，用户自定义背景可透出。
 - 歌词自动搜索默认关闭；开启后按候选源 id + 聚合搜索取第一份真正带词的结果，手动选词仍可覆盖。
 - 文档：入口是 [`docs/README.md`](README.md)（事实优先级 + 按任务路由）；gotchas 已拆 7 个领域分册 + 生成索引（`pnpm docs:index`）；`pnpm docs:check` 已进 `pnpm verify`。
 - 验证口径：R147 `pnpm verify` **全绿**（文档 / 类型 / Electron 类型 / 冒烟 **642** / 契约 79 条 / 可达性 / 核心单测 / 宿主单测 / sidecar / 宠物独立性），交互用 CDP 逐项实点并截图（`release/screenshots/sao-*.png` / `probe-*.png` / `anim-*.png`）。
 - 未完成：后台唤醒重载仍未定位（Tauri #8304，只用 Web Lock + 路由/播放快照 + 隐藏启动屏降低影响，见 G90）。
-- 未完成：**LX（洛雪）源**官方 API 没有 search（只有 `musicUrl`/`lyric`/`pic`），当前在导入时**明确拒绝并说明原因**（G94），解析接入需要「外部提供平台曲目 id」的产品路径；MusicFree 侧本轮补齐 `qs` / `big-integer` 垫片（AES/SHA1/Hmac 需联网加 crate，未做）。带 JS / 多文件网页壁纸仍是 P2（仅桌面）；宠物 M4 暂缓（ADR 0010）。
+- 未完成：**MusicFree 垫片**仍缺 AES / SHA1 / Hmac（离线 crate 缓存没有对应依赖，未联网）；`cheerio` 明确不做，需要 HTML 解析的插件会在 require 处得到可执行错误。LX 标准源没有 search，解析源需要「外部平台曲目 id」入口（路线图）。
 
 ## 2. 最近三轮
 

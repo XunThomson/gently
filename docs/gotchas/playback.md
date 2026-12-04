@@ -280,12 +280,12 @@ area: playback
 triggers: LX, 洛雪, 自定义源, 兼容模式, search, musicUrl, lx is not defined, MusicFree
 platform: desktop
 source: R146
-last_verified: 2026-11-22
+last_verified: 2026-12-04
 -->
 
 - 现象：把 LX（洛雪）自定义源当 MusicFree 插件导入，预览/安装只得到 `lx is not defined`（顶层第一行就解构 `globalThis.lx`），或者装上了但搜任何关键词都是 0 条。
 - 根因：LX 官方自定义源 API **只有 `musicUrl` / `lyric` / `pic`，没有 search**（[官方文档](https://lxmusic.toside.cn/desktop/custom-source)）。LX 的搜索由应用自己实现，源只负责「给定平台曲目 id → 解析播放地址/歌词/封面」。我们的应用没有平台内置搜索，所以 LX 源无法独立产生曲目。
-- 规避：导入前先识别 LX（`globalThis.lx` / `EVENT_NAMES.inited` / `lx.on(` / `lx.send(`）并**明确拒绝**、给出原因与替代（MusicFree 插件可搜索）；不要在 UI 里把 LX 源标成「可搜索音源」。将来接解析时，必须由外部提供平台曲目 id，并如实标注「解析增强，不是音源」。
-- 验证：`cargo test -p gently-core --test commonjs lx_sources_are_rejected_with_an_actionable_reason`；契约 §5.4 的 LX 说明与 ADR-0006 的能力边界。
+- 规避：R148 起沙箱提供 `lx` 兼容层并按**解析源**导入（`musicUrl`→`getMediaSource`、`lyric`→`getLyric`；**只有扩展源声明了 search 才有 Search 能力**）。标准 LX 源**不会进搜索**，UI 必须标 `LX 解析源`，不得写成「可搜索音源」；要搜歌用 MusicFree 插件。将来接「平台曲目 id」入口时，仍按「解析增强，不是音源」呈现。
+- 验证：`cargo test -p gently-core --test commonjs lx_sources_are_accepted_as_resolve_only`、`lx_extension_source_may_declare_search`；`cargo test -p gently-core --test host lx_source_resolves_media_and_lyric_through_the_host`；契约 §5.4 的 LX 说明与 ADR-0006 的能力边界。
 
 <!-- entries:end -->
