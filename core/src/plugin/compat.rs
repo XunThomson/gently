@@ -309,9 +309,14 @@ fn synthesize_lx(
         );
     }
     if lx.count > 1 {
+        let names = if lx.sources.is_empty() {
+            lx.source.clone()
+        } else {
+            lx.sources.join(" / ")
+        };
         warnings.push(format!(
-            "源文件里声明了 {} 个源，当前只启用第一个（{}）；多源选择在路线图中",
-            lx.count, lx.source
+            "源文件里声明了 {} 个源（{}）：播放 / 歌词会按顺序尝试，第一个成功的生效；多源选择 UI 未做",
+            lx.count, names
         ));
     }
     if !lx.actions.iter().any(|action| action == "musicUrl") {

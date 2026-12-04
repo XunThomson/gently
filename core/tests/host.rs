@@ -164,6 +164,49 @@ send(EVENT_NAMES.inited, {
 }
 
 #[test]
+fn lx_multi_source_tries_in_order_and_unions_capabilities() {
+    const LX_MULTI: &str = r#"
+const { EVENT_NAMES, on, send } = globalThis.lx;
+on(EVENT_NAMES.request, ({ source, action }) => {
+    if (action === 'musicUrl') {
+        if (source === 'a') return Promise.reject(new Error('a 不支持这个平台'));
+        return Promise.resolve('https://cdn.example.com/b.mp3');
+    }
+    if (action === 'lyric') return Promise.resolve({ lyric: '[00:00.00]来自 B', tlyric: '' });
+    return Promise.reject(new Error('不支持 ' + action));
+});
+send(EVENT_NAMES.inited, {
+    sources: {
+        a: { name: 'A', type: 'music', actions: ['musicUrl'], qualitys: ['128k'] },
+        b: { name: 'B', type: 'music', actions: ['musicUrl', 'lyric'], qualitys: ['320k'] },
+    },
+});
+"#;
+    let (paths, dir) = temp_paths("lx-multi");
+    let parsed = parse_source_compat(LX_MULTI, true).expect("多源 LX 应解析");
+    assert!(parsed.manifest.capabilities.contains(&gently_core::plugin::PluginCapability::GetLyric));
+    let id = parsed.manifest.id.clone();
+    let plugin_dir = paths.plugins.join(&id);
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    std::fs::write(plugin_dir.join("plugin.js"), LX_MULTI).unwrap();
+    let host = host_with(
+        &paths,
+        Arc::new(MockTransport::default()),
+        Arc::new(MemoryCredentialStore::new()),
+        Duration::from_secs(5),
+    );
+    host.load(parsed.manifest).expect("加载多源 LX");
+    let media = host
+        .call(&id, "getMediaSource", r#"[{"id":"9"}, "high"]"#)
+        .expect("第一个源失败后应回退到第二个源");
+    assert!(media.contains("b.mp3"), "{media}");
+    let lyric = host.call(&id, "getLyric", r#"[{"id":"9"}]"#).expect("歌词应可用");
+    assert!(lyric.contains("来自 B"), "{lyric}");
+    host.unload(&id);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn loads_plugin_and_detects_capabilities_from_the_runtime() {    let (paths, dir) = temp_paths("load");
     let manifest = install_source(&paths, SEARCH_PLUGIN);
     let transport = MockTransport::with("https://api.example.com/search?q=%E5%A4%9C%E6%9B%B2", r#"{"items":[{"id":"1","name":"夜曲"}]}"#);
@@ -1071,7 +1114,7 @@ fn unknown_modules_fail_with_an_actionable_message() {
     assert_eq!(err.code, ErrorCode::PluginRuntimeError, "{err:?}");
     assert!(err.message.contains("lodash"), "要说清缺哪个模块：{}", err.message);
     assert!(
-        err.message.contains("he, axios, dayjs, crypto-js, qs, big-integer"),
+        err.message.contains("he, axios, dayjs, crypto-js, qs, big-integer, cheerio"),
         "要列出可用清单：{}",
         err.message
     );

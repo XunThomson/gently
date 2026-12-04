@@ -145,6 +145,14 @@
                        'getLoginQr', 'pollLoginQr'];
         const out = {};
         const exported = (globalThis.module && globalThis.module.exports) || {};
+        /* Parcel / esbuild 转译后的包常把真正导出挂在 `module.exports.default`（并带 __esModule）。
+           只扫顶层会把「明明实现了 search」的插件判成空能力（R148 实测一批插件）。 */
+        const surfaces = [exported];
+        if (exported && exported.default && (typeof exported.default === 'object' || typeof exported.default === 'function')) {
+            surfaces.push(exported.default);
+        }
+        const nested = surfaces[1] && surfaces[1].default;
+        if (nested && (typeof nested === 'object' || typeof nested === 'function')) surfaces.push(nested);
 
         /* ---- LX（洛雪）自定义源：顶层 send('inited') 已交出源描述，request 已注册 ----
            LX 不是 CommonJS，所以这里直接补能力；下面按名字扫描导出时若真有同名函数会覆盖，
@@ -153,39 +161,51 @@
         if (lxRuntime && lxRuntime.inited && lxRuntime.inited.sources) {
             const sources = lxRuntime.inited.sources;
             const keys = Object.keys(sources || {});
-            const key = keys.length > 0 ? keys[0] : '';
-            const info = key ? (sources[key] || {}) : {};
-            const actions = Array.isArray(info.actions) ? info.actions.map(String) : ['musicUrl'];
-            const qualitys = Array.isArray(info.qualitys) ? info.qualitys.map(String) : [];
-            if (key) {
+            if (keys.length > 0) {
+                const infos = keys.map((key) => sources[key] || {});
+                const union = (field, fallback) => {
+                    const values = [];
+                    for (const info of infos) {
+                        const list = Array.isArray(info[field]) ? info[field] : fallback;
+                        for (const value of list) {
+                            if (values.indexOf(value) < 0) values.push(value);
+                        }
+                    }
+                    return values;
+                };
+                const actions = union('actions', ['musicUrl']);
+                const qualitys = union('qualitys', []);
                 globalThis.__lx_meta = JSON.stringify({
-                    source: key,
-                    name: String(info.name || ''),
+                    source: keys[0],
+                    name: String(infos[0].name || ''),
                     actions,
                     qualitys,
                     count: keys.length,
+                    sources: keys,
                 });
-                const call = (action, extra) => {
+                const call = (sourceKey, action, extra) => {
                     const handler = lxRuntime.handler;
                     if (typeof handler !== 'function') {
                         return Promise.reject(new Error('LX 源没有注册 request 处理器（on(EVENT_NAMES.request, ...)）'));
                     }
-                    return Promise.resolve(handler(Object.assign({source: key, action}, extra || {})));
+                    return Promise.resolve(handler(Object.assign({source: sourceKey, action}, extra || {})));
                 };
-                /* 官方音质档位与我们的档位同序；选「不超过请求档位的最高已声明档位」 */
+                /* 官方音质档位与我们的档位同序；每个源按自己的 qualitys 选「不超过请求档位的最高档」 */
                 const order = ['128k', '320k', 'flac', 'flac24bit'];
                 const levels = {standard: 0, high: 1, lossless: 2, hires: 3};
-                const pickQuality = (quality) => {
+                const pickQuality = (declared, quality) => {
                     const wanted = levels[String(quality)] === undefined ? 1 : levels[String(quality)];
                     for (let i = Math.min(wanted, order.length - 1); i >= 0; i -= 1) {
-                        if (qualitys.indexOf(order[i]) >= 0) return order[i];
+                        if (declared.indexOf(order[i]) >= 0) return order[i];
                     }
-                    return qualitys[0] || order[0];
+                    return declared[0] || order[0];
                 };
-                out.getMediaSource = async (track, quality) => {
-                    const result = await call('musicUrl', {
-                        info: {type: pickQuality(quality), musicInfo: track},
-                    });
+                const sourceHas = (sourceKey, action) => {
+                    const info = sources[sourceKey] || {};
+                    const list = Array.isArray(info.actions) ? info.actions : ['musicUrl'];
+                    return list.indexOf(action) >= 0;
+                };
+                const normalizeMedia = (result) => {
                     if (result === null || result === undefined) return null;
                     if (typeof result === 'string') return {url: result};
                     if (typeof result === 'object' && result.url) {
@@ -193,19 +213,64 @@
                     }
                     return null;
                 };
+                out.getMediaSource = async (track, quality) => {
+                    let lastError = null;
+                    /* 一个 LX 文件里可能有多个平台源（例如「五源合一」）：依次尝试，
+                       第一个返回可播放地址的源胜出；全部失败才抛最后一个错误。 */
+                    for (const sourceKey of keys) {
+                        if (!sourceHas(sourceKey, 'musicUrl')) continue;
+                        const info = sources[sourceKey] || {};
+                        const declared = Array.isArray(info.qualitys) ? info.qualitys : [];
+                        try {
+                            const result = await call(sourceKey, 'musicUrl', {
+                                info: {type: pickQuality(declared, quality), musicInfo: track},
+                            });
+                            const media = normalizeMedia(result);
+                            if (media) return media;
+                        } catch (error) {
+                            lastError = error;
+                        }
+                    }
+                    if (lastError) throw lastError;
+                    return null;
+                };
                 if (actions.indexOf('lyric') >= 0) {
                     out.getLyric = async (trackOrId) => {
                         const musicInfo = trackOrId && typeof trackOrId === 'object'
                             ? trackOrId
                             : {id: trackOrId};
-                        return call('lyric', {info: {musicInfo}});
+                        let lastError = null;
+                        for (const sourceKey of keys) {
+                            if (!sourceHas(sourceKey, 'lyric')) continue;
+                            try {
+                                const result = await call(sourceKey, 'lyric', {info: {musicInfo}});
+                                if (result && (result.lyric || result.lrc || result.content)) return result;
+                            } catch (error) {
+                                lastError = error;
+                            }
+                        }
+                        if (lastError) throw lastError;
+                        return null;
                     };
                 }
                 /* 标准 LX 源没有 search；只有扩展源显式声明了才暴露，避免搜索里出现必失败的源 */
                 if (actions.indexOf('search') >= 0) {
-                    out.search = async (keyword, page) => call('search', {
-                        info: {keyword: String(keyword || ''), page: Number(page) || 1, type: 'music'},
-                    });
+                    out.search = async (keyword, page) => {
+                        let lastError = null;
+                        for (const sourceKey of keys) {
+                            if (!sourceHas(sourceKey, 'search')) continue;
+                            try {
+                                const result = await call(sourceKey, 'search', {
+                                    info: {keyword: String(keyword || ''), page: Number(page) || 1, type: 'music'},
+                                });
+                                if (result) return result;
+                            } catch (error) {
+                                lastError = error;
+                            }
+                        }
+                        if (lastError) throw lastError;
+                        return {isEnd: true, data: []};
+                    };
                 }
             }
         }
@@ -220,9 +285,16 @@
                 const candidate = candidates[i];
                 let fn;
                 try { fn = eval(candidate); } catch (err) { fn = undefined; }
-                // CommonJS 风格：函数挂在 module.exports 上（单文件 ABI 则是顶层声明）
-                if (typeof fn !== 'function' && typeof exported[candidate] === 'function') {
-                    fn = exported[candidate];
+                // CommonJS 风格：函数挂在 module.exports 上（单文件 ABI 则是顶层声明）；
+                // 转译产物可能在 `module.exports.default` 上，逐个 surface 找。
+                if (typeof fn !== 'function') {
+                    for (let s = 0; s < surfaces.length; s += 1) {
+                        const surface = surfaces[s];
+                        if (surface && typeof surface[candidate] === 'function') {
+                            fn = surface[candidate];
+                            break;
+                        }
+                    }
                 }
                 if (typeof fn === 'function') {
                     if (candidate !== name) viaAlias[name] = true;

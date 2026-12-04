@@ -1011,6 +1011,623 @@
     })();
     globalThis.__lx = lxState;
 
+    // ================================================================ cheerio 子集
+    //
+    // MusicFree 生态里大量插件用 cheerio 解析网页。完整移植不可能（parse5 + css-select 太大），
+    // 这里实现「够用且可审计」的子集：
+    // - HTML 片段解析（标签 / 属性 / 文本 / script/style 原样 / 实体解码）；
+    // - 常见选择器：标签、`*`、`#id`、`.class`、`[attr]` / `[attr=...]` / `*= ^= $= ~= |=`、
+    //   后代 / 子代组合、`,` 分组、`:first` / `:last` / `:eq(n)` / `:nth-child(n)` / `:contains()` / `:not()`；
+    // - 只读方法（text/html/attr/data/prop/val/find/children/parent/first/last/eq/filter/is/map/each）
+    //   与少量写操作（append/remove/empty）。
+    // 超出子集的选择器会抛可执行错误，而不是静默返回空。
+    const cheerio = (function () {
+        const VOID = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'];
+        const RAW = ['script', 'style', 'textarea', 'title'];
+        const isTag = (node) => !!node && node.type === 'tag';
+        const decode = (text) => he.decode(String(text));
+        const escapeText = (text) =>
+            String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const escapeAttr = (text) =>
+            String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+        function parseHtml(input) {
+            const root = {type: 'root', name: '#root', attribs: {}, children: [], parent: null};
+            let stack = [root];
+            const source = String(input === undefined || input === null ? '' : input);
+            let i = 0;
+            const pushText = (text, raw) => {
+                if (!text) return;
+                const parent = stack[stack.length - 1];
+                parent.children.push({type: 'text', data: raw ? text : decode(text), parent});
+            };
+            while (i < source.length) {
+                if (source.startsWith('<!--', i)) {
+                    const end = source.indexOf('-->', i + 4);
+                    i = end < 0 ? source.length : end + 3;
+                    continue;
+                }
+                if (source.startsWith('<!', i) || source.startsWith('<?', i)) {
+                    const end = source.indexOf('>', i);
+                    i = end < 0 ? source.length : end + 1;
+                    continue;
+                }
+                if (source[i] === '<' && /[a-zA-Z/]/.test(source[i + 1] || '')) {
+                    let j = i + 1;
+                    let closing = false;
+                    if (source[j] === '/') {
+                        closing = true;
+                        j += 1;
+                    }
+                    const nameStart = j;
+                    while (j < source.length && /[a-zA-Z0-9:_-]/.test(source[j])) j += 1;
+                    const name = source.slice(nameStart, j).toLowerCase();
+                    if (!name) {
+                        pushText('<');
+                        i += 1;
+                        continue;
+                    }
+                    if (closing) {
+                        const end = source.indexOf('>', j);
+                        i = end < 0 ? source.length : end + 1;
+                        for (let k = stack.length - 1; k > 0; k -= 1) {
+                            if (stack[k].name === name) {
+                                stack = stack.slice(0, k);
+                                break;
+                            }
+                        }
+                        continue;
+                    }
+                    const attribs = {};
+                    let selfClosing = false;
+                    while (j < source.length) {
+                        while (j < source.length && /\s/.test(source[j])) j += 1;
+                        if (source[j] === '>') {
+                            j += 1;
+                            break;
+                        }
+                        if (source[j] === '/' && source[j + 1] === '>') {
+                            selfClosing = true;
+                            j += 2;
+                            break;
+                        }
+                        const attrStart = j;
+                        while (j < source.length && !/[\s=>/]/.test(source[j])) j += 1;
+                        const attrName = source.slice(attrStart, j).toLowerCase();
+                        while (j < source.length && /\s/.test(source[j])) j += 1;
+                        let value = '';
+                        if (source[j] === '=') {
+                            j += 1;
+                            while (j < source.length && /\s/.test(source[j])) j += 1;
+                            const quote = source[j];
+                            if (quote === '"' || quote === "'") {
+                                const end = source.indexOf(quote, j + 1);
+                                value = source.slice(j + 1, end < 0 ? source.length : end);
+                                j = end < 0 ? source.length : end + 1;
+                            } else {
+                                const valueStart = j;
+                                while (j < source.length && !/[\s>]/.test(source[j])) j += 1;
+                                value = source.slice(valueStart, j);
+                            }
+                        }
+                        if (attrName) attribs[attrName] = decode(value);
+                    }
+                    const node = {type: 'tag', name, attribs, children: [], parent: stack[stack.length - 1]};
+                    node.parent.children.push(node);
+                    if (!selfClosing && VOID.indexOf(name) < 0) {
+                        if (RAW.indexOf(name) >= 0) {
+                            const close = source.toLowerCase().indexOf('</' + name, j);
+                            const raw = source.slice(j, close < 0 ? source.length : close);
+                            if (raw) node.children.push({type: 'text', data: raw, parent: node});
+                            const gt = source.indexOf('>', close < 0 ? source.length : close);
+                            i = gt < 0 ? source.length : gt + 1;
+                            continue;
+                        }
+                        stack.push(node);
+                    }
+                    i = j;
+                    continue;
+                }
+                const next = source.indexOf('<', i);
+                const end = next < 0 ? source.length : next;
+                pushText(source.slice(i, end));
+                i = end;
+            }
+            return root;
+        }
+
+        function serializeChildren(node) {
+            if (!node || !node.children) return '';
+            return node.children.map(serializeNode).join('');
+        }
+
+        function serializeNode(node) {
+            if (!node) return '';
+            if (node.type === 'text') return escapeText(node.data);
+            if (!isTag(node)) return '';
+            const attrs = Object.keys(node.attribs || {})
+                .map((key) => ' ' + key + '="' + escapeAttr(node.attribs[key]) + '"')
+                .join('');
+            if (VOID.indexOf(node.name) >= 0) return '<' + node.name + attrs + '/>';
+            return '<' + node.name + attrs + '>' + serializeChildren(node) + '</' + node.name + '>';
+        }
+
+        function textOf(node) {
+            if (!node) return '';
+            if (node.type === 'text') return node.data;
+            if (!node.children) return '';
+            return node.children.map(textOf).join('');
+        }
+
+        function walk(node, visit) {
+            if (!node || !node.children) return;
+            for (const child of node.children) {
+                visit(child);
+                walk(child, visit);
+            }
+        }
+
+        function hasClass(node, name) {
+            return (' ' + (node.attribs.class || '') + ' ').indexOf(' ' + name + ' ') >= 0;
+        }
+
+        function splitTop(text, separator) {
+            const out = [];
+            let depth = 0;
+            let current = '';
+            for (const char of String(text)) {
+                if (char === '[' || char === '(') depth += 1;
+                if (char === ']' || char === ')') depth = Math.max(0, depth - 1);
+                if (char === separator && depth === 0) {
+                    out.push(current);
+                    current = '';
+                } else {
+                    current += char;
+                }
+            }
+            out.push(current);
+            return out;
+        }
+
+        function parseCompound(token) {
+            const compound = {tag: '', id: '', classes: [], attrs: [], pseudos: []};
+            const colon = token.indexOf(':');
+            const base = colon < 0 ? token : token.slice(0, colon);
+            const pseudoText = colon < 0 ? '' : token.slice(colon);
+            const head = /^([a-zA-Z][a-zA-Z0-9:_-]*|\*)?/.exec(base);
+            if (head && head[1]) compound.tag = head[1].toLowerCase();
+            let rest = base.slice(head && head[1] ? head[1].length : 0);
+            while (rest.length) {
+                if (rest[0] === '#') {
+                    const match = /^#([^.#\[]+)/.exec(rest);
+                    if (!match) break;
+                    compound.id = match[1];
+                    rest = rest.slice(match[0].length);
+                } else if (rest[0] === '.') {
+                    const match = /^\.([^.#\[]+)/.exec(rest);
+                    if (!match) break;
+                    compound.classes.push(match[1]);
+                    rest = rest.slice(match[0].length);
+                } else if (rest[0] === '[') {
+                    const end = rest.indexOf(']');
+                    if (end < 0) throw new Error('cheerio 子集：属性选择器没有闭合: ' + token);
+                    const body = rest.slice(1, end).trim();
+                    const attrMatch = /^([^\s=~|^$*]+)\s*(?:([~|^$*]?=)\s*(.*))?$/.exec(body);
+                    if (!attrMatch) throw new Error('cheerio 子集：不支持的属性选择器 [' + body + ']');
+                    let value = attrMatch[3];
+                    if (value !== undefined) {
+                        value = value.trim().replace(/^["']|["']$/g, '');
+                    }
+                    compound.attrs.push({name: attrMatch[1].toLowerCase(), op: attrMatch[2] || '', value});
+                    rest = rest.slice(end + 1);
+                } else {
+                    break;
+                }
+            }
+            if (pseudoText) {
+                for (const pseudo of pseudoText.slice(1).split(':')) {
+                    if (!pseudo) continue;
+                    const match = /^([a-zA-Z-]+)(?:\((.*)\))?$/.exec(pseudo);
+                    if (!match) throw new Error('cheerio 子集：不支持的选择器 ' + token);
+                    let argument = match[2];
+                    if (argument !== undefined) argument = argument.trim().replace(/^["']|["']$/g, '');
+                    compound.pseudos.push({name: match[1].toLowerCase(), argument});
+                }
+            }
+            return compound;
+        }
+
+        function parseSelector(selector) {
+            const groups = [];
+            for (const groupText of splitTop(selector, ',')) {
+                let text = groupText.trim();
+                if (!text) continue;
+                text = text.replace(/\s*>\s*/g, ' \u0000 ');
+                const tokens = text.split(/\s+/).filter(Boolean);
+                const parts = [];
+                let pending = ' ';
+                for (const token of tokens) {
+                    if (token === '\u0000') {
+                        pending = '>';
+                        continue;
+                    }
+                    parts.push({compound: parseCompound(token), combinator: parts.length === 0 ? null : pending});
+                    pending = ' ';
+                }
+                if (parts.length) groups.push(parts);
+            }
+            return groups;
+        }
+
+        function matchAttr(node, attr) {
+            const value = node.attribs[attr.name];
+            if (value === undefined) return false;
+            if (!attr.op) return true;
+            const actual = String(value);
+            const expected = attr.value === undefined ? '' : attr.value;
+            switch (attr.op) {
+                case '=':
+                    return actual === expected;
+                case '*=':
+                    return actual.indexOf(expected) >= 0;
+                case '^=':
+                    return actual.indexOf(expected) === 0;
+                case '$=':
+                    return expected.length <= actual.length && actual.slice(actual.length - expected.length) === expected;
+                case '~=':
+                    return (' ' + actual + ' ').indexOf(' ' + expected + ' ') >= 0;
+                case '|=':
+                    return actual === expected || actual.indexOf(expected + '-') === 0;
+                default:
+                    return false;
+            }
+        }
+
+        function nthChild(node, argument) {
+            if (!node.parent || !node.parent.children) return false;
+            const siblings = node.parent.children.filter(isTag);
+            const index = siblings.indexOf(node) + 1;
+            if (argument === 'odd') return index % 2 === 1;
+            if (argument === 'even') return index % 2 === 0;
+            const value = parseInt(argument, 10);
+            return Number.isFinite(value) && index === value;
+        }
+
+        function matches(node, compound, applySetPseudos) {
+            if (!isTag(node)) return false;
+            if (compound.tag && compound.tag !== '*' && node.name !== compound.tag) return false;
+            if (compound.id && node.attribs.id !== compound.id) return false;
+            for (const cls of compound.classes) {
+                if (!hasClass(node, cls)) return false;
+            }
+            for (const attr of compound.attrs) {
+                if (!matchAttr(node, attr)) return false;
+            }
+            for (const pseudo of compound.pseudos) {
+                switch (pseudo.name) {
+                    case 'first':
+                    case 'last':
+                    case 'eq':
+                        if (!applySetPseudos) return true;
+                        break;
+                    case 'nth-child':
+                        if (!nthChild(node, pseudo.argument)) return false;
+                        break;
+                    case 'contains':
+                        if (textOf(node).indexOf(pseudo.argument || '') < 0) return false;
+                        break;
+                    case 'not': {
+                        const inner = parseCompound(pseudo.argument || '*');
+                        if (matches(node, inner, false)) return false;
+                        break;
+                    }
+                    default:
+                        throw new Error('cheerio 子集：不支持的伪类 :' + pseudo.name);
+                }
+            }
+            return true;
+        }
+
+        function matchChain(node, parts, index) {
+            if (!matches(node, parts[index].compound, false)) return false;
+            if (index === 0) return true;
+            const combinator = parts[index].combinator;
+            if (combinator === '>') {
+                return isTag(node.parent) && matchChain(node.parent, parts, index - 1);
+            }
+            let parent = node.parent;
+            while (isTag(parent)) {
+                if (matchChain(parent, parts, index - 1)) return true;
+                parent = parent.parent;
+            }
+            return false;
+        }
+
+        function applySetPseudos(nodes, compound) {
+            let out = nodes;
+            for (const pseudo of compound.pseudos) {
+                if (pseudo.name === 'first') out = out.slice(0, 1);
+                else if (pseudo.name === 'last') out = out.slice(-1);
+                else if (pseudo.name === 'eq') {
+                    const index = parseInt(pseudo.argument, 10) || 0;
+                    out = out[index] ? [out[index]] : [];
+                }
+            }
+            return out;
+        }
+
+        function selectAll(root, selector) {
+            const groups = parseSelector(selector);
+            const all = [];
+            walk(root, (node) => {
+                if (isTag(node)) all.push(node);
+            });
+            const out = [];
+            for (const parts of groups) {
+                const last = parts[parts.length - 1];
+                let matched = all.filter((node) => matchChain(node, parts, parts.length - 1));
+                matched = applySetPseudos(matched, last.compound);
+                for (const node of matched) {
+                    if (out.indexOf(node) < 0) out.push(node);
+                }
+            }
+            return out;
+        }
+
+        function unique(nodes) {
+            const out = [];
+            for (const node of nodes) if (out.indexOf(node) < 0) out.push(node);
+            return out;
+        }
+
+        function createQuery(root) {
+            const q = function (input) {
+                let nodes = [];
+                if (input === undefined || input === null) {
+                    nodes = [root];
+                } else if (typeof input === 'string') {
+                    if (/^\s*</.test(input)) {
+                        const fragment = parseHtml(input);
+                        nodes = fragment.children.filter(isTag);
+                    } else {
+                        nodes = selectAll(root, input);
+                    }
+                } else if (Array.isArray(input)) {
+                    nodes = input.filter(Boolean);
+                } else if (typeof input === 'object') {
+                    nodes = [input];
+                }
+                return makeSelection(nodes, root, q);
+            };
+            q.root = () => makeSelection([root], root, q);
+            q.load = (html) => createQuery(parseHtml(html));
+            q.html = (selector) => {
+                if (selector === undefined) return serializeChildren(root);
+                const nodes = selectAll(root, selector);
+                return nodes.length ? serializeChildren(nodes[0]) : null;
+            };
+            q.text = (selector) => {
+                if (selector === undefined) return textOf(root);
+                const nodes = selectAll(root, selector);
+                return nodes.length ? textOf(nodes[0]) : '';
+            };
+            return q;
+        }
+
+        function makeSelection(nodes, root, q) {
+            const selection = unique(nodes);
+            /* 注意：selection 是数组，下面会挂同名方法（filter/map/slice 是 cheerio API）。
+               内部再用 selection.slice(...) 会调回自己 → 无限递归（实测栈溢出）。
+               所有内部数组操作必须走 Array.prototype。 */
+            const arraySlice = (list, start, end) => Array.prototype.slice.call(list, start, end);
+            const arrayFilter = (list, fn) => Array.prototype.filter.call(list, fn);
+            const arrayMap = (list, fn) => Array.prototype.map.call(list, fn);
+            const api = {
+                root,
+                each(fn) {
+                    selection.forEach((node, index) => fn.call(node, index, node));
+                    return api;
+                },
+                map(fn) {
+                    const mapped = [];
+                    selection.forEach((node, index) => {
+                        const value = fn.call(node, index, node);
+                        if (Array.isArray(value)) mapped.push(...value);
+                        else if (value !== undefined && value !== null) mapped.push(value);
+                    });
+                    return makeSelection(mapped, root, q);
+                },
+                get(index) {
+                    if (index === undefined) return arraySlice(selection);
+                    return selection[index];
+                },
+                toArray() {
+                    return arraySlice(selection);
+                },
+                first() {
+                    return makeSelection(arraySlice(selection, 0, 1), root, q);
+                },
+                last() {
+                    return makeSelection(arraySlice(selection, -1), root, q);
+                },
+                eq(index) {
+                    const i = Number(index);
+                    return makeSelection(arraySlice(selection, i, i + 1), root, q);
+                },
+                slice(start, end) {
+                    return makeSelection(arraySlice(selection, start, end), root, q);
+                },
+                filter(selector) {
+                    const test = typeof selector === 'function'
+                        ? selector
+                        : (() => {
+                            const parts = parseSelector(selector);
+                            return (node) => parts.some((group) => matches(node, group[group.length - 1].compound, false));
+                        })();
+                    return makeSelection(arrayFilter(selection, (node, index) => test.call(node, index, node)), root, q);
+                },
+                find(selector) {
+                    const found = [];
+                    for (const node of selection) {
+                        for (const child of selectAll(node, selector)) found.push(child);
+                    }
+                    return makeSelection(found, root, q);
+                },
+                children(selector) {
+                    const found = [];
+                    for (const node of selection) {
+                        if (!node.children) continue;
+                        for (const child of node.children) if (isTag(child)) found.push(child);
+                    }
+                    return makeSelection(selector ? arrayFilter(found, (node) => selectAll(root, selector).indexOf(node) >= 0) : found, root, q);
+                },
+                parent(selector) {
+                    const found = unique(selection.map((node) => node.parent).filter(isTag));
+                    return makeSelection(selector ? arrayFilter(found, (node) => selectAll(root, selector).indexOf(node) >= 0) : found, root, q);
+                },
+                parents(selector) {
+                    const found = [];
+                    for (const node of selection) {
+                        let parent = node.parent;
+                        while (isTag(parent)) {
+                            found.push(parent);
+                            parent = parent.parent;
+                        }
+                    }
+                    const uniqueParents = unique(found);
+                    return makeSelection(selector ? arrayFilter(uniqueParents, (node) => selectAll(root, selector).indexOf(node) >= 0) : uniqueParents, root, q);
+                },
+                closest(selector) {
+                    const found = [];
+                    for (const node of selection) {
+                        let current = node;
+                        while (current && isTag(current)) {
+                            if (selectAll(root, selector).indexOf(current) >= 0) {
+                                found.push(current);
+                                break;
+                            }
+                            current = current.parent;
+                        }
+                    }
+                    return makeSelection(unique(found), root, q);
+                },
+                siblings(selector) {
+                    const found = [];
+                    for (const node of selection) {
+                        if (!node.parent) continue;
+                        for (const sibling of node.parent.children) {
+                            if (sibling !== node && isTag(sibling)) found.push(sibling);
+                        }
+                    }
+                    return makeSelection(selector ? arrayFilter(found, (node) => selectAll(root, selector).indexOf(node) >= 0) : found, root, q);
+                },
+                next(selector) {
+                    const found = [];
+                    for (const node of selection) {
+                        const siblings = node.parent ? node.parent.children.filter(isTag) : [];
+                        const next = siblings[siblings.indexOf(node) + 1];
+                        if (next) found.push(next);
+                    }
+                    return makeSelection(selector ? arrayFilter(found, (node) => selectAll(root, selector).indexOf(node) >= 0) : found, root, q);
+                },
+                prev(selector) {
+                    const found = [];
+                    for (const node of selection) {
+                        const siblings = node.parent ? node.parent.children.filter(isTag) : [];
+                        const prev = siblings[siblings.indexOf(node) - 1];
+                        if (prev) found.push(prev);
+                    }
+                    return makeSelection(selector ? arrayFilter(found, (node) => selectAll(root, selector).indexOf(node) >= 0) : found, root, q);
+                },
+                attr(name, value) {
+                    if (value === undefined) return selection.length ? selection[0].attribs[name] : undefined;
+                    for (const node of selection) node.attribs[name] = String(value);
+                    return api;
+                },
+                prop(name, value) {
+                    if (name === 'outerHTML') return selection.map(serializeNode).join('');
+                    if (name === 'innerHTML') return selection.length ? serializeChildren(selection[0]) : '';
+                    if (name === 'tagName') return selection.length ? selection[0].name : undefined;
+                    return api.attr(name, value);
+                },
+                data(name, value) {
+                    const key = 'data-' + String(name).replace(/[A-Z]/g, (char) => '-' + char.toLowerCase());
+                    return api.attr(key, value);
+                },
+                val(value) {
+                    if (value === undefined) return selection.length ? selection[0].attribs.value : undefined;
+                    for (const node of selection) node.attribs.value = String(value);
+                    return api;
+                },
+                text() {
+                    return arrayMap(selection, (node) => textOf(node)).join('');
+                },
+                html(value) {
+                    if (value === undefined) return selection.length ? serializeChildren(selection[0]) : null;
+                    for (const node of selection) {
+                        node.children = [];
+                        const fragment = parseHtml(String(value));
+                        for (const child of fragment.children) {
+                            child.parent = node;
+                            node.children.push(child);
+                        }
+                    }
+                    return api;
+                },
+                toString() {
+                    return selection.map(serializeNode).join('');
+                },
+                hasClass(name) {
+                    return selection.some((node) => hasClass(node, name));
+                },
+                is(selector) {
+                    const parts = parseSelector(selector);
+                    return selection.some((node) => parts.some((group) => matches(node, group[group.length - 1].compound, false)));
+                },
+                remove() {
+                    for (const node of selection) {
+                        if (!node.parent || !node.parent.children) continue;
+                        const index = node.parent.children.indexOf(node);
+                        if (index >= 0) node.parent.children.splice(index, 1);
+                    }
+                    return api;
+                },
+                empty() {
+                    for (const node of selection) node.children = [];
+                    return api;
+                },
+                append(content) {
+                    for (const node of selection) {
+                        const fragment = typeof content === 'string' ? parseHtml(content) : null;
+                        const children = fragment ? fragment.children : (content && content.length !== undefined ? content : [content]);
+                        for (const child of children) {
+                            if (!child) continue;
+                            child.parent = node;
+                            node.children.push(child);
+                        }
+                    }
+                    return api;
+                },
+                clone() {
+                    const cloneNode = (node) => {
+                        if (node.type === 'text') return {type: 'text', data: node.data, parent: null};
+                        const copy = {type: 'tag', name: node.name, attribs: Object.assign({}, node.attribs), children: [], parent: null};
+                        copy.children = node.children.map(cloneNode);
+                        for (const child of copy.children) child.parent = copy;
+                        return copy;
+                    };
+                    return makeSelection(selection.map(cloneNode), root, q);
+                },
+            };
+            Object.assign(selection, api);
+            return selection;
+        }
+
+        const $ = createQuery({type: 'root', name: '#root', attribs: {}, children: [], parent: null});
+        $.load = (html) => createQuery(parseHtml(html));
+        return $;
+    })();
+
     // ================================================================ require
     const modules = {
         'he': () => he,
@@ -1019,6 +1636,7 @@
         'crypto-js': () => cryptoJs,
         'qs': () => qs,
         'big-integer': () => bigInteger,
+        'cheerio': () => cheerio,
     };
     const moduleNames = Object.keys(modules);
     const cache = {};

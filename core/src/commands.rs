@@ -1105,15 +1105,17 @@ fn plugin_subscriptions_list(ctx: &CoreContext) -> Fallible<serde_json::Value> {
 /// 拉取失败不算添加失败——订阅仍然存在，只是带上 `lastError`（用户可在列表里看到并重试）。
 fn plugin_subscriptions_add(ctx: &CoreContext, params: serde_json::Value) -> Fallible<serde_json::Value> {
     let params: SubscriptionAddParams = parse_params(params)?;
-    validate_subscription_url(&params.url)?;
+    /* 用户常直接粘贴 GitHub 仓库主页：先转成它的 plugins.json 原始地址，再校验/入库。 */
+    let url = crate::plugin::normalize_subscription_url(&params.url);
+    validate_subscription_url(&url)?;
     let store = require_store(ctx)?;
 
-    let id = subscription_id_for(&params.url);
+    let id = subscription_id_for(&url);
     let name = params
         .name
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| default_subscription_name(&params.url));
-    store.add_subscription(&id, &name, &params.url)?;
+    store.add_subscription(&id, &name, &url)?;
 
     if let Err(err) = refresh_subscription(ctx, store, &id) {
         tracing::warn!(subscription = %id, %err, "订阅添加成功但首次刷新失败");
@@ -1346,6 +1348,13 @@ fn subscription_id_for(url: &str) -> String {
 }
 
 fn default_subscription_name(url: &str) -> String {
+    /* GitHub 仓库页用仓库名，而不是 `github.com` */
+    if let Some(rest) = url.trim().strip_prefix("https://github.com/") {
+        let parts: Vec<&str> = rest.trim_end_matches('/').split('/').collect();
+        if parts.len() >= 2 {
+            return parts[1].to_string();
+        }
+    }
     crate::plugin::host_of(url).unwrap_or_else(|| "订阅".to_string())
 }
 

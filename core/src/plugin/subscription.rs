@@ -75,6 +75,35 @@ impl SubscriptionIndex {
 
 /// 解析并校验索引（自有 `repository.json` 格式）。任何非法条目都会让整份索引被拒
 /// （避免「安静地少了一半条目」）。
+/// 把用户常粘贴的 **GitHub 仓库页 / 文件页**转成原始文件地址。
+///
+/// 为什么需要：用户分享的是仓库主页（`https://github.com/<owner>/<repo>`），直接拉会拿到 HTML，
+/// 订阅解析必然失败。这里只做**通用形状**转换，不内置任何具体仓库：
+/// - 仓库主页 → `.../HEAD/plugins.json`（MusicFree 社区的约定文件名）；
+/// - `blob/<ref>/<path>` → `raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>`；
+/// - 其它地址原样返回（非 GitHub 的自有 `repository.json` 不受影响）。
+pub fn normalize_subscription_url(input: &str) -> String {
+    let trimmed = input.trim();
+    let Some(rest) = trimmed.strip_prefix("https://github.com/") else {
+        return trimmed.to_string();
+    };
+    let parts: Vec<&str> = rest.trim_end_matches('/').split('/').collect();
+    if parts.len() == 2 && !parts[0].is_empty() && !parts[1].is_empty() {
+        return format!(
+            "https://raw.githubusercontent.com/{}/{}/HEAD/plugins.json",
+            parts[0], parts[1]
+        );
+    }
+    if parts.len() >= 5 && parts[2] == "blob" && !parts[3].is_empty() {
+        let path = parts[4..].join("/");
+        return format!(
+            "https://raw.githubusercontent.com/{}/{}/{}/{}",
+            parts[0], parts[1], parts[3], path
+        );
+    }
+    trimmed.to_string()
+}
+
 pub fn parse_index(json: &str) -> Fallible<SubscriptionIndex> {
     let index: SubscriptionIndex = serde_json::from_str(json).map_err(|err| {
         CoreError::new(ErrorCode::SubscriptionInvalidIndex, format!("索引不是合法 JSON：{err}"))
@@ -386,6 +415,27 @@ mod tests {
             "fileSize": 1234, "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
         }]
     }"#;
+
+    #[test]
+    fn github_repo_and_blob_urls_normalize_to_raw() {
+        assert_eq!(
+            normalize_subscription_url("https://github.com/acme/demo/"),
+            "https://raw.githubusercontent.com/acme/demo/HEAD/plugins.json"
+        );
+        assert_eq!(
+            normalize_subscription_url("https://github.com/acme/demo/blob/main/list.json"),
+            "https://raw.githubusercontent.com/acme/demo/main/list.json"
+        );
+        assert_eq!(
+            normalize_subscription_url("https://example.com/repository.json"),
+            "https://example.com/repository.json"
+        );
+        // 非仓库根 / 非 blob：不猜
+        assert_eq!(
+            normalize_subscription_url("https://github.com/acme"),
+            "https://github.com/acme"
+        );
+    }
 
     #[test]
     fn parses_a_valid_index() {

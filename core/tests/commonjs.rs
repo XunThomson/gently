@@ -4,7 +4,7 @@
 //! **不做任意模块解析**，只内置一份固定、可审计的清单（`he` / `axios` / `dayjs` /
 //! `crypto-js`，见 ADR-0006 与 `docs/contracts/local-core-api.md` §5.4）。这一层保证：
 //! - **能读**：从 `module.exports` 读出元数据与真实能力（兼容模式的元数据来源）；
-//! - **内置清单真的可用**：`axios` / `dayjs` / `crypto-js` 都能 require 并且行为正确；
+//! - **内置清单真的可用**：`axios` / `dayjs` / `crypto-js` / `qs` / `big-integer` / `cheerio` 都能 require 并且行为正确；
 //! - **失败要清楚**：清单外的 `require('lodash')` 必须给出可执行的错误，
 //!   而不是让插件在深处因为 `undefined` 莫名其妙地崩掉。
 
@@ -179,6 +179,7 @@ fn lx_probe_exposes_source_metadata() {
     assert_eq!(lx.actions, vec!["musicUrl".to_string(), "lyric".to_string()]);
     assert_eq!(lx.qualitys, vec!["128k".to_string(), "320k".to_string()]);
     assert_eq!(lx.count, 1);
+    assert_eq!(lx.sources, vec!["demo".to_string()]);
     assert!(probed.capabilities.contains(&PluginCapability::GetMediaSource));
     assert!(probed.capabilities.contains(&PluginCapability::GetLyric));
 }
@@ -198,6 +199,39 @@ send(EVENT_NAMES.inited, {
     let parsed = gently_core::plugin::parse_source_compat(source, true).expect("扩展源应导入");
     assert!(parsed.manifest.capabilities.contains(&PluginCapability::Search));
     assert!(parsed.manifest.tags.contains(&"searchable".to_string()));
+}
+
+#[test]
+fn builtin_cheerio_parses_and_selects() {
+    // 真实仓库里大量插件用 cheerio 解析网页；这里覆盖它们最常用的子集：
+    // load / text / find / children / attr / data / first / 属性选择器 / 实体解码。
+    let source = r#"
+const cheerio = require("cheerio");
+const $ = cheerio.load('<div class="a"><span id="x">A&amp;B</span><a href="/p" data-id="7">link</a></div>');
+const decoded = cheerio.load('夜曲 &amp; 组曲').text();
+module.exports = {
+    text: $('#x').text(),
+    decoded: decoded,
+    href: $('.a a').attr('href'),
+    count: String($('a').length),
+    found: $('.a').find('span').text(),
+    data: $('a').data('id'),
+    first: $('a').first().text(),
+    attrSel: $('[data-id=7]').text(),
+    html: $('.a').html(),
+    kind: 'cheerio-demo',
+};
+"#;
+    let probed = probe_source(source).expect("cheerio 垫片应可用");
+    assert_eq!(probed.metadata.get("text").map(String::as_str), Some("A&B"));
+    assert_eq!(probed.metadata.get("decoded").map(String::as_str), Some("夜曲 & 组曲"));
+    assert_eq!(probed.metadata.get("href").map(String::as_str), Some("/p"));
+    assert_eq!(probed.metadata.get("count").map(String::as_str), Some("1"));
+    assert_eq!(probed.metadata.get("found").map(String::as_str), Some("A&B"));
+    assert_eq!(probed.metadata.get("data").map(String::as_str), Some("7"));
+    assert_eq!(probed.metadata.get("first").map(String::as_str), Some("link"));
+    assert_eq!(probed.metadata.get("attrSel").map(String::as_str), Some("link"));
+    assert!(probed.metadata.get("html").map(String::as_str).unwrap_or("").contains("span"));
 }
 
 #[test]
@@ -283,7 +317,7 @@ module.exports = {platform: "needs-lodash", version: "1.0.0", name: "需要 loda
     assert_eq!(error.code, ErrorCode::PluginRuntimeError, "{error:?}");
     assert!(error.message.contains("lodash"), "错误里要点出缺哪个模块：{}", error.message);
     assert!(
-        error.message.contains("he, axios, dayjs, crypto-js, qs, big-integer"),
+        error.message.contains("he, axios, dayjs, crypto-js, qs, big-integer, cheerio"),
         "错误里要列出可用清单：{}",
         error.message
     );

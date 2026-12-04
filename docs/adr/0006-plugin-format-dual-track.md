@@ -44,8 +44,8 @@ require("axios"); require("crypto-js"); require("dayjs"); require("he");
 4. **界面必须说清代价**：兼容模式插件在预览与安装时要明确提示「可访问任意公网域名，
    权限弱于自有 ABI」，并沿用既有的显式同意闸门（`consent: true`）。
 5. **不做任意模块解析**：`require` 只内置一份**固定、可审计**的模块清单
-   （当前：`he` / `axios`（→ 我们的 `fetch`）/ `dayjs` / `crypto-js`（MD5 + SHA256）/
-   `qs` / `big-integer`，后四个都是子集）。
+   （当前：`he` / `axios`（→ 我们的 `fetch`）/ `dayjs` / `crypto-js`（MD5 + SHA256）/ `qs` /
+   `big-integer` / `cheerio`（自研 HTML 解析与选择器子集），后六个都是子集）。
    清单之外的 `require` 立即抛出可执行错误，说明缺哪个模块、清单里有什么、该怎么移植。
 
 > **LX 生态的边界（R146 核实 / R148 接入）**：LX（洛雪）自定义源**不是可搜索音源**——官方 API 只有
@@ -83,7 +83,9 @@ require("axios"); require("crypto-js"); require("dayjs"); require("he");
   - `he` 子集：`decode` / `encode`。
 - **LX 源的识别与接入**（R146 识别 / R148 解析）：按 `globalThis.lx` / `EVENT_NAMES.inited` / `lx.on(` / `lx.send(`
   识别；沙箱的 `lx` 兼容层接收 `send('inited')` 并注册 `request`，`probe` 从 `__lx_meta` 读回源描述；
-  预览/安装按解析源合成清单（能力来自声明的 actions，缺失 search 时不进搜索）。解析接入（需要外部平台曲目 id）另行排期。
+  预览/安装按解析源合成清单（能力来自声明 actions 的并集，缺失 search 时不进搜索；多源按顺序尝试）。
+- **转译导出面**（R148）：`module.exports.default`（Parcel / esbuild 的 `__esModule`）与顶层导出一起扫描，
+  否则一批插件会被判成空能力。解析接入（需要外部平台曲目 id）另行排期。
 - **返回形状适配**（`plugin::shape::list_items`）：兼容插件按社区协议返回包裹形状，
   统一在这里拆开——裸数组 / `{items}`（自有 ABI）、`{isEnd?, data}`（搜索、歌手作品、推荐歌单、评论）、
   `{isEnd?, musicList}`（专辑、歌单、排行榜详情）。**不猜**未在协议里出现的键名（`list`、`result` 等）；

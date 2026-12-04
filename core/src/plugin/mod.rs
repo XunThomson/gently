@@ -41,7 +41,8 @@ pub use manifest::{
 };
 pub use shape::list_items;
 pub use subscription::{
-    is_plain_file_name, is_private_host, parse_index, parse_index_any, CatalogEntry, Subscription,
+    is_plain_file_name, is_private_host, normalize_subscription_url, parse_index, parse_index_any,
+    CatalogEntry, Subscription,
     SubscriptionIndex, SubscriptionSourceEntry,
 };
 pub use transport::{

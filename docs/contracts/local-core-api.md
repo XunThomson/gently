@@ -521,14 +521,19 @@ async function pollLoginQr(key) {}                 // 可选 → 登录状态 {s
   | `crypto-js` | `MD5` / `SHA256` + `WordArray` + `Hex`·`Base64`·`Utf8`·`Latin1` | 摘要由宿主（sha2 / md-5）计算；AES / SHA1 / Hmac* 等显式报错（离线未引入对应 crate） |
   | `qs` | `stringify` / `parse` / `encode` / `decode` | 默认 `indices` 数组格式（与 qs 默认一致）；深度 / `allowDots` 等高级选项不提供 |
   | `big-integer` | `modPow` / `toString(radix)` / 四则 / 比较 / 位运算 | 基于引擎原生 BigInt 的薄包装；`toArray` 等冷门 API 不提供 |
+  | `cheerio` | `load` + 常见选择器 + `text` / `html` / `attr` / `data` / `find` / `children` / `parent` / `first` / `last` / `eq` / `filter` / `is` / `each` / `map` / `append` / `remove` | 自研 HTML 片段解析 + 选择器子集（标签 / `#id` / `.class` / 属性 / 后代 / 子代 / `,` / `:first` / `:eq` / `:nth-child` / `:contains` / `:not`）；复杂选择器显式报错；不支持 `cheerio/...` 子路径 |
+
+> **转译产物的导出面**：`module.exports.default`（Parcel / esbuild 的 `__esModule` 包装）会被当成
+> 第二层导出面来读元数据、`userVariables` 与能力；否则「实现了 search」的插件会被误判为空能力（R148）。
 
 > **LX（洛雪）自定义源按「解析源」接入**（R148）：LX 官方 API 只有 `musicUrl` / `lyric` / `pic`，
 > **没有 search**（[官方文档](https://lxmusic.toside.cn/desktop/custom-source)）。沙箱提供 `lx` 兼容层：
 > `lx.EVENT_NAMES` / `on(event, fn)` / `send('inited', {sources})` / `request(url, opts, cb)`，
 > `lx.utils.crypto.md5`、`randomBytes`、`lx.utils.buffer`；AES / RSA / zlib 显式报错。
 > 导入时 `probe` 从 `globalThis.__lx_meta` 读源描述，合成 `lx-<hash>` 清单：
-> 能力由 `actions` 推导（`musicUrl` → `getMediaSource`，`lyric` → `getLyric`，
-> **只有扩展源声明了 `search` 才有 search**）；音质按 `qualitys` 映射到 standard/high/lossless/hires；
+> 能力由全部源的 `actions` 并集推导（`musicUrl` → `getMediaSource`，`lyric` → `getLyric`，
+> **只有扩展源声明了 `search` 才有 search**）；音质按 `qualitys` 并集映射；
+> 一个文件里有多个源（例如「五源合一」）时，**播放 / 歌词 / 搜索按源顺序依次尝试**，第一个成功的生效。
 > 标签为 `lx` + `resolve-only`（可搜索的扩展源是 `searchable`）。
 > **标准 LX 源不会出现在搜索里**，只作为已知平台曲目 id 的解析后端；界面必须如实标注，不得宣称「可搜索」。
 
