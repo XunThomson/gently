@@ -1,8 +1,8 @@
 {
   "generatedAt": "2026-12-07T13:30:00.000Z",
   "keys": [
-    "docs/ARCHITECTURE.md|lines|883",
-    "docs/ARCHITECTURE.md|tokens|24141",
+    "docs/ARCHITECTURE.md|lines|870",
+    "docs/ARCHITECTURE.md|tokens|23747",
     "docs/adr/0001-backend-stack.md|lines|139",
     "docs/adr/0001-backend-stack.md|tokens|2677",
     "docs/adr/0002-backend-language.md|lines|101",
