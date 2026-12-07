@@ -11,8 +11,8 @@
  * 业务逻辑一条都不在这里：核心命令/事件已经收口在唯一入口，本层不新增契约。
  */
 
-import {app, ipcMain, net, protocol, shell} from 'electron';
-import {existsSync, statSync} from 'node:fs';
+import {app, BrowserWindow, dialog, ipcMain, net, protocol, shell} from 'electron';
+import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {CoreDaemon, resolveDaemonBinary} from './daemon';
@@ -46,8 +46,39 @@ const distDir = path.join(repoRoot, 'dist');
 const indexFile = path.join(distDir, 'index.html');
 const preloadFile = path.join(__dirname, 'preload.cjs');
 const devServerUrl = process.env.GENTLY_DEV_SERVER_URL?.trim() || null;
-/** 与 Tauri 的 `app_data_dir()`（`%APPDATA%/com.xun.gently`）同一个目录：两个宿主共享一份数据 */
-const dataDir = process.env.GENTLY_DATA_DIR || path.join(app.getPath('appData'), 'com.xun.gently');
+/**
+ * 数据目录（R149）：与 Tauri 共用同一套 root 语义。
+ *
+ * 打包态首次启动时，如果 exe 目录可写、默认位置还没有数据库，就把 **exe 所在目录**
+ * 记为安装根（写 `gently-root.json`），用户数据落在 `<exe>/data`；之后两宿主都按
+ * root 标记解析。开发态 / 显式 `GENTLY_DATA_DIR` / 已有 appData 数据时不改。
+ */
+function resolveElectronDataDir(): string {
+    const explicit = process.env.GENTLY_DATA_DIR?.trim();
+    if (explicit) return explicit;
+    const appDataDir = path.join(app.getPath('appData'), 'com.xun.gently');
+    if (!app.isPackaged) return appDataDir;
+
+    const exeDir = path.dirname(process.execPath);
+    const rootMarker = path.join(exeDir, 'gently-root.json');
+    try {
+        if (existsSync(rootMarker)) {
+            const parsed = JSON.parse(readFileSync(rootMarker, 'utf8')) as {root?: unknown};
+            if (typeof parsed.root === 'string' && path.isAbsolute(parsed.root)) {
+                return path.join(parsed.root, 'data');
+            }
+        }
+        if (!existsSync(path.join(appDataDir, 'gently.db'))) {
+            writeFileSync(rootMarker, JSON.stringify({root: exeDir.replace(/\\/g, '/')}, null, 2), 'utf8');
+            return path.join(exeDir, 'data');
+        }
+    } catch (err) {
+        console.warn('[host] 解析安装根目录失败，回退 appData', err);
+    }
+    return appDataDir;
+}
+
+const dataDir = resolveElectronDataDir();
 
 let manager: WindowManager | null = null;
 let daemon: CoreDaemon | null = null;
@@ -102,6 +133,18 @@ function registerIpc(): void {
             const source = String((args as {source?: unknown}).source ?? '');
             if (!source) throw new Error('web_login 缺少 source');
             return webLogin(daemon, source);
+        }
+        if (entry === 'pick_directory') {
+            const multiple = Boolean((args as {multiple?: unknown}).multiple);
+            const owner = BrowserWindow.fromWebContents(event.sender);
+            const options: Electron.OpenDialogOptions = {
+                title: '选择文件夹',
+                properties: ['openDirectory', ...(multiple ? (['multiSelections'] as const) : [])],
+            };
+            const result = owner
+                ? await dialog.showOpenDialog(owner, options)
+                : await dialog.showOpenDialog(options);
+            return result.canceled ? [] : result.filePaths;
         }
         if (!daemon) throw new Error('本机核心不可用');
         const value = await daemon.request(entry, args);

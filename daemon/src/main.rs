@@ -210,7 +210,7 @@ fn main() {
     }
 
     let _log_guard = gently_core::logging::init_to_stderr(
-        &std::env::var("GENTLY_LOG").unwrap_or_else(|_| "info".into()),
+        &std::env::var("GENTLY_LOG").unwrap_or_else(|_| gently_core::logging::default_level()),
         Some(&paths.logs),
     )
     .ok()

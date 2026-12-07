@@ -32,7 +32,13 @@ export const WINDOW_LABELS = ['main', 'desktop-lyrics', 'pet', 'pet-panel'] as c
 export type WindowLabel = (typeof WINDOW_LABELS)[number];
 
 /** 渲染层可以调的「宿主入口命令」白名单（其余一律拒绝）。 */
-export const HOST_ENTRIES = ['core_invoke', 'pet_invoke', 'app_restart', 'web_login'] as const;
+export const HOST_ENTRIES = [
+    'core_invoke',
+    'pet_invoke',
+    'app_restart',
+    'web_login',
+    'pick_directory',
+] as const;
 
 export interface InvokeMessage {
     entry: string;

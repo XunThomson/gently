@@ -14,6 +14,7 @@
  */
 
 import type {HostBridge} from './types';
+import {debugLog} from '../../utils/debugLog';
 
 export type {HostBridge} from './types';
 
@@ -57,6 +58,28 @@ export async function invokeHostEntry<T>(
     return invoke<T>(entry, args);
 }
 
+/** 事件日志只留前 600 字符，避免搜索结果 / 队列把日志撑爆。 */
+function eventSummary(payload: unknown): unknown {
+    if (payload === undefined) return undefined;
+    try {
+        const text = JSON.stringify(payload);
+        return text.length > 600 ? `${text.slice(0, 600)}…` : JSON.parse(text);
+    } catch {
+        return String(payload).slice(0, 600);
+    }
+}
+
+/** 高频进度事件：最多每 5 秒记一条，避免把渲染时间线挤出缓冲区。 */
+const lastEventLog = new Map<string, number>();
+function shouldLogEvent(name: string): boolean {
+    if (!/lyrics:update|pet:update|playback:progress/.test(name)) return true;
+    const now = Date.now();
+    const last = lastEventLog.get(name) ?? 0;
+    if (now - last < 5000) return false;
+    lastEventLog.set(name, now);
+    return true;
+}
+
 /** 订阅一条宿主事件（Tauri 的 `listen` / Electron 的广播事件）。 */
 export interface HostEvent<T> {
     payload: T;
@@ -69,12 +92,16 @@ export async function listenHostEvent<T>(
     const bridge = electronBridge();
     if (bridge) {
         return bridge.onEvent((name, payload) => {
+            if (shouldLogEvent(name)) debugLog('event', `← ${name}`, {payload: eventSummary(payload)});
             if (name === event) handler({payload: payload as T});
         });
     }
     if (!isTauriHost()) return () => undefined;
     const {listen} = await import('@tauri-apps/api/event');
-    return listen<T>(event, (message) => handler({payload: message.payload}));
+    return listen<T>(event, (message) => {
+        if (shouldLogEvent(event)) debugLog('event', `← ${event}`, {payload: eventSummary(message.payload)});
+        handler({payload: message.payload});
+    });
 }
 
 /**
@@ -82,6 +109,7 @@ export async function listenHostEvent<T>(
  * 无宿主时是安全空操作（与现有调用点的 `.catch(() => undefined)` 一致）。
  */
 export async function emitHostEvent(event: string, payload?: unknown): Promise<void> {
+    if (shouldLogEvent(event)) debugLog('event', `→ ${event}`, {payload: eventSummary(payload)});
     const bridge = electronBridge();
     if (bridge) {
         await bridge.emit(event, payload);

@@ -7,6 +7,7 @@
  */
 
 import {electronBridge, isTauriHost} from './index';
+import {debugLog} from '../../utils/debugLog';
 
 export interface HostSize {
     width: number;
@@ -182,23 +183,64 @@ function electronWindow(label: string): HostWindow {
 }
 
 /** 当前窗口（与 Tauri `getCurrentWindow()` 同义）。 */
+/**
+ * 给窗口对象套一层日志代理：所有窗口动作（最小化 / 显示 / 尺寸 / 焦点 / 置顶…）
+ * 都记一条，失败连错误一起记。排查「Alt+Tab 后窗口被 restore / 被 setFocus」
+ * 时，这一层能直接指出是谁在调用。
+ */
+function instrumentWindow(window: HostWindow): HostWindow {
+    return new Proxy(window, {
+        get(target, property, receiver) {
+            const value = Reflect.get(target, property, receiver);
+            if (typeof value !== 'function' || property === 'label') return value;
+            return (...args: unknown[]) => {
+                const name = String(property);
+                debugLog('window', `${target.label}.${name}`, {args: args.length ? args : undefined});
+                try {
+                    const result = value.apply(target, args);
+                    if (result && typeof result.then === 'function') {
+                        return result.then(
+                            (out: unknown) => {
+                                debugLog('window', `${target.label}.${name} ✓`, {result: out});
+                                return out;
+                            },
+                            (err: unknown) => {
+                                debugLog('window', `${target.label}.${name} ✕`, {
+                                    error: err instanceof Error ? err.message : String(err),
+                                });
+                                throw err;
+                            },
+                        );
+                    }
+                    return result;
+                } catch (err) {
+                    debugLog('window', `${target.label}.${name} ✕`, {
+                        error: err instanceof Error ? err.message : String(err),
+                    });
+                    throw err;
+                }
+            };
+        },
+    });
+}
+
 export async function getCurrentWindow(): Promise<HostWindow> {
     if (electronBridge()) {
         return electronWindow(electronBridge()!.windowLabel);
     }
     if (!isTauriHost()) throw new Error('当前不在桌面宿主中');
     const {getCurrentWindow: tauriCurrent} = await import('@tauri-apps/api/window');
-    return tauriWindow(tauriCurrent());
+    return instrumentWindow(tauriWindow(tauriCurrent()));
 }
 
 /** 按 label 取窗口；不存在时返回 `null`（与 Tauri `WebviewWindow.getByLabel` 同义）。 */
 export async function getWindowByLabel(label: string): Promise<HostWindow | null> {
     const bridge = electronBridge();
     if (bridge) {
-        if (label === bridge.windowLabel) return electronWindow(label);
+        if (label === bridge.windowLabel) return instrumentWindow(electronWindow(label));
         try {
             const exists = Boolean(await bridge.windowCall(label, 'exists'));
-            return exists ? electronWindow(label) : null;
+            return exists ? instrumentWindow(electronWindow(label)) : null;
         } catch {
             return null;
         }
@@ -207,7 +249,7 @@ export async function getWindowByLabel(label: string): Promise<HostWindow | null
     try {
         const {WebviewWindow} = await import('@tauri-apps/api/webviewWindow');
         const raw = await WebviewWindow.getByLabel(label);
-        return raw ? tauriWindow(raw) : null;
+        return raw ? instrumentWindow(tauriWindow(raw)) : null;
     } catch {
         return null;
     }

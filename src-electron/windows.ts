@@ -6,7 +6,7 @@
  * 在 Electron 下是恒等变换，不需要第二套分支。
  */
 
-import {BrowserWindow, screen, shell, type WebContents} from 'electron';
+import {app, BrowserWindow, screen, shell, type WebContents} from 'electron';
 import {
     APP_ORIGIN,
     IPC,
@@ -83,7 +83,17 @@ export class WindowManager {
     constructor(private readonly options: WindowManagerOptions) {}
 
     createAll(): void {
-        for (const label of WINDOW_LABELS) this.create(label);
+        /* 开发内容生产隔离（R149）：宠物窗口只在开发构建或显式名单里创建；
+           打包后的 Electron 不再创建两个空的隐藏窗口。 */
+        const devFeatures = (process.env.GENTLY_DEV_FEATURES ?? '')
+            .split(',')
+            .map((item) => item.trim())
+            .filter(Boolean);
+        const petAllowed = !app.isPackaged || devFeatures.includes('pet');
+        for (const label of WINDOW_LABELS) {
+            if ((label === 'pet' || label === 'pet-panel') && !petAllowed) continue;
+            this.create(label);
+        }
     }
 
     get(label: WindowLabel): BrowserWindow | null {
@@ -128,7 +138,10 @@ export class WindowManager {
             show: false,
             frame: false,
             transparent: spec.transparent,
-            backgroundColor: spec.transparent ? '#00000000' : undefined,
+            /* 主窗口在 WebView 合成面还没画出来时也要有底色：默认透明/黑色会让
+               「切回窗口」的瞬间看起来是黑屏。 */
+            backgroundColor: spec.transparent ? '#00000000' : '#18181b',
+            paintWhenInitiallyHidden: true,
             hasShadow: false,
             resizable: spec.resizable,
             alwaysOnTop: spec.alwaysOnTop,
@@ -142,12 +155,23 @@ export class WindowManager {
                 sandbox: true,
                 nodeIntegration: false,
                 spellcheck: false,
-                /* 宠物与歌词窗口是常驻可见的小窗，被判定遮挡也不能停表 */
-                backgroundThrottling: isMain,
+                /* 主窗口也不能被 Chromium 判定「遮挡 → 限流/丢弃」：用户从 IDE
+                   切回来时页面重载、状态归零，正是这个策略的副作用。 */
+                backgroundThrottling: false,
                 additionalArguments: [`--gently-window=${label}`],
             },
         });
         this.windows.set(label, win);
+
+        /* 渲染层的 debugLog 走 console.info；Electron 默认不会把 WebView 控制台
+           打到终端。这里转发一份，`pnpm electron:dev` 的终端就能直接看到完整流程。 */
+        win.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+            const tag = `[renderer:${label}]`;
+            const text = `${tag} ${message} (${sourceId}:${line})`;
+            if (level >= 3) console.error(text);
+            else if (level === 2) console.warn(text);
+            else console.log(text);
+        });
 
         win.on('ready-to-show', () => {
             /* 主窗口起来即显示；辅助窗口由界面按开关显示（与 Tauri 的 visible:false 一致） */

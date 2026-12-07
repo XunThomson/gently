@@ -113,16 +113,16 @@ export const windowService = {
     /**
      * 回到前台时把主窗口重新拉回前台并请求一次焦点（R145）。
      * 部分 Windows/WebView2 组合在长时间后台后，首个输入事件才会唤醒渲染进程；
-     * 回来时主动 show + setFocus，比等用户点一下更稳。手机上 no-op。
+     * 回来时只还原最小化窗口（不主动 setFocus），避免惊动 WebView2。手机上 no-op。
      */
     wakeMainWindow: () =>
         runDesktop(async (w) => {
-            /* 只还原 + 聚焦；不再 show()。也不要无条件 unminimize()：
-               Alt+Tab 每次 visible 都会走到这里，对未最小化窗口反复 restore
-               在部分 WebView2 上会触发页面重载/黑屏。 */
+            /* 只还原最小化窗口；**绝不 setFocus / show**。
+               Alt+Tab 已经由系统把焦点交给窗口，再调用 setFocus 在部分 WebView2
+               组合上会让控制器重挂（表现为整页重载 + 启动屏），R149 实测把这条去掉后
+               回窗不再触发 splash。未最小化时整个调用是空操作。 */
             const minimized = await w.isMinimized().catch(() => false);
             if (minimized) await w.unminimize().catch(() => undefined);
-            await w.setFocus();
         }),
     toggleMaximize: () => runDesktop((w) => w.toggleMaximize()),
     close: () => run((w) => w.close()),
