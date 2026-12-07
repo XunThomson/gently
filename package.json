@@ -19,6 +19,7 @@
     "check:pet": "node scripts/check-pet-independence.mjs",
     "docs:index": "node scripts/docs-index.mjs",
     "docs:check": "node scripts/check-docs.mjs",
+    "verify:docs": "node scripts/verify-docs.mjs --profile project --config scripts/verify-docs.config.json --baseline .verify-baseline.json",
     "test:pet": "cargo test -p pet-core",
     "ui:capture": "pwsh -NoProfile -File scripts/capture-window.ps1",
     "verify": "node scripts/verify.mjs",
@@ -51,5 +52,10 @@
     "esbuild": "^0.28.2",
     "typescript": "~5.8.3",
     "vite": "^7.0.4"
-  }
+  },
+  "engines": {
+    "node": ">=22 <25",
+    "pnpm": ">=11"
+  },
+  "packageManager": "pnpm@11.28.5"
 }

@@ -9,38 +9,18 @@ tldr: 2026-12-07 按团队规范整改的交接卡；未提交项逐条列在 §
 
 # HANDOFF — 2026-12-07 规范整改
 
-## 1. 未提交改动归属（逐条）
-- `.gitignore`：工具链锁定与临时区约定
-- `AGENTS.md`：入口压缩到 100 行
-- `docs/README.md`：文档整改：压缩/归档/索引
-- `docs/ROADMAP.md`：文档整改：压缩/归档/索引
-- `docs/STATE.md`：文档整改：压缩/归档/索引
-- `docs/gotchas/android.md`：补条目元信息与 check 字段
-- `docs/gotchas/build.md`：补条目元信息与 check 字段
-- `docs/gotchas/pet.md`：补条目元信息与 check 字段
-- `docs/gotchas/playback.md`：补条目元信息与 check 字段
-- `docs/gotchas/tauri.md`：补条目元信息与 check 字段
-- `docs/gotchas/ui.md`：补条目元信息与 check 字段
-- `docs/gotchas/windows.md`：补条目元信息与 check 字段
-- `package.json`：工具链锁定与临时区约定
-- `scripts/verify.mjs`：接入 verify:docs 与检查器
-- `.nvmrc`：工具链锁定与临时区约定
-- `docs/CONVENTIONS.md`：文档整改：压缩/归档/索引
-- `docs/archive/drafts/storage-auto-backup-and-skill-audit-2026-12-07.md`：文档整改：压缩/归档/索引
-- `docs/archive/roadmap-m0-m5.md`：文档整改：压缩/归档/索引
-- `rust-toolchain.toml`：工具链锁定与临时区约定
-- `scripts/checks/_lib.mjs`：接入 verify:docs 与检查器
-- `scripts/checks/assets-dupes.mjs`：接入 verify:docs 与检查器
-- `scripts/checks/docs-budget.mjs`：接入 verify:docs 与检查器
-- `scripts/checks/docs-index.mjs`：接入 verify:docs 与检查器
-- `scripts/checks/docs-meta.mjs`：接入 verify:docs 与检查器
-- `scripts/checks/env-repro.mjs`：接入 verify:docs 与检查器
-- `scripts/checks/handoff-ownership.mjs`：接入 verify:docs 与检查器
-- `scripts/checks/lessons.mjs`：接入 verify:docs 与检查器
-- `scripts/checks/refs.mjs`：接入 verify:docs 与检查器
-- `scripts/checks/repo-size.mjs`：接入 verify:docs 与检查器
-- `scripts/verify-docs.config.json`：接入 verify:docs 与检查器
-- `scripts/verify-docs.mjs`：接入 verify:docs 与检查器
+## 1. 未提交改动归属
+
+本次整改已全部提交（`git log --oneline f833088..HEAD`）：
+
+| 提交 | 内容 |
+|---|---|
+| `chore(env)` | `.nvmrc` / `rust-toolchain.toml` / `.gitignore` 临时区 |
+| `docs` | AGENTS 153→100、STATE 74→49、`CONVENTIONS.md` 下沉、ROADMAP 与草稿归档、gotchas 元信息与 10 条 check |
+| `feat(docs)` | `verify-docs` 接入（单职责 checks + 基线）、package.json 的 `verify:docs` 与 `engines/packageManager` |
+
+当前工作区无未提交项。再出现未提交项时按下面格式逐条登记，否则 `verify-docs` 的 handoff-ownership 会失败：
+`- \`路径\`：原因 / 谁接 / 期限`
 ## 2. 本次做完的
 
 - 第三方仓移出 `public/`（1.9 MB，含两个 `.git`，会被 vite 原样复制进 `dist/`）→ `C:\path\to\workspace\public\gently-external\public-skills\`；并删除过期产物 `dist/skills`。

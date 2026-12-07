@@ -43,6 +43,7 @@ if (!online && !process.env.CARGO_HOME) {
 
 const steps = [
     {name: '文档索引守卫', command: 'pnpm', args: ['run', 'docs:check']},
+    {name: '文档结构与预算（verify:docs）', command: 'pnpm', args: ['run', 'verify:docs']},
     {name: '前端类型检查', command: 'pnpm', args: ['run', 'typecheck']},
     {name: 'Electron 主进程类型检查', command: 'pnpm', args: ['run', 'typecheck:electron']},
     {name: '冒烟测试', command: 'pnpm', args: ['run', 'smoke']},

@@ -1,0 +1,50 @@
+{
+  "$comment": "gently 文档治理配置。类别上限 = 采用时的实测值 ×1.15，写死后不随实测涨；超限先拆分或归档，不许改上限。",
+  "indexFile": "docs/README.md",
+  "indexFiles": ["AGENTS.md", "docs/README.md"],
+  "indexGlobs": ["docs/**/README.md"],
+  "ignoreUnregistered": ["README.md", "AGENTS.md", "docs/HANDOFF.md"],
+  "metaExempt": ["AGENTS.md", "README.md"],
+  "enforceHeadingLevels": false,
+  "statusVocabulary": ["active", "reference", "historical", "accepted", "proposed", "superseded", "redirect", "draft", "deprecated"],
+  "classes": [
+    { "id": "agents", "glob": "AGENTS.md", "maxLines": 100, "maxTokens": 2800 },
+    { "id": "state", "glob": "docs/STATE.md", "maxLines": 50, "maxTokens": 1900 },
+    { "id": "conventions", "glob": "docs/CONVENTIONS.md", "maxLines": 200, "maxTokens": 3800 },
+    { "id": "plan", "glob": "docs/ANDROID-PLAN.md", "maxLines": 520, "maxTokens": 24000 },
+    { "id": "plan", "glob": "docs/DEV-PLAN.md", "maxLines": 520, "maxTokens": 24000 },
+    { "id": "architecture", "glob": "docs/ARCHITECTURE.md", "maxLines": 500, "maxTokens": 9000 },
+    { "id": "contracts", "glob": "docs/contracts/*.md", "maxLines": 300, "maxTokens": 5000 },
+    { "id": "adr", "glob": "docs/adr/*.md", "maxLines": 100, "maxTokens": 1500 },
+    { "id": "gotchas", "glob": "docs/gotchas/*.md", "maxLines": 450, "maxTokens": 13000 },
+    { "id": "manual", "glob": "docs/*.md", "maxLines": 400, "maxTokens": 8000 },
+    { "id": "root", "glob": "*.md", "maxLines": 150, "maxTokens": 3000 }
+  ],
+  "totalMaxTokens": 210000,
+  "exclude": [
+    ".git/**",
+    "node_modules/**",
+    "dist/**",
+    "dist-electron/**",
+    "release/**",
+    "target/**",
+    "src-tauri/target/**",
+    "src-tauri/gen/**",
+    "examples/**",
+    "vendor/**",
+    "docs/archive/**"
+  ],
+  "handoffFile": "docs/HANDOFF.md",
+  "lessonsGlobs": ["docs/gotchas/*.md"],
+  "assetGlobs": ["**/*.png", "**/*.jpg", "**/*.jpeg", "**/*.webp", "**/*.svg", "**/*.ico", "**/*.gif"],
+  "assetDupIgnore": ["**/AppIcon-*", "**/Square*Logo*", "**/StoreLogo*", "**/Contents.json", "**/gen/**", "**/intermediates/**"],
+  "publicRoots": ["public"],
+  "versionLockFiles": [".nvmrc", ".node-version", "rust-toolchain.toml", ".python-version"],
+  "fileSizeWarnBytes": 5242880,
+  "repoSizeWarnBytes": 1073741824,
+  "gitScope": ".",
+  "profiles": {
+    "project": ["docs-meta", "docs-index", "docs-budget", "handoff-ownership", "assets-dupes", "env-repro", "lessons"],
+    "fast": ["docs-meta", "docs-index", "docs-budget"]
+  }
+}
