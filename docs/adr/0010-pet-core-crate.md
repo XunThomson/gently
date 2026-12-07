@@ -321,5 +321,5 @@ ADR 0007 定的边界**继续有效**：纯本地、不上报、只读播放状�
 - 中立第三方 / 插件兼容模式：ADR [`0005`](0005-neutral-third-party.md) / [`0006`](0006-plugin-format-dual-track.md)
 - 可沿用与桌面专属清单：[`../DESIGN-REUSE.md`](../DESIGN-REUSE.md)
 - 宠物包怎么写（`pet.json` + 图集 + 行为表）：[`../pet-package.md`](../pet-package.md)
-- 安卓端（渲染器选择、后台限制）：[`../ANDROID-INFRA-ASSESSMENT.md`](../ANDROID-INFRA-ASSESSMENT.md)
+- 安卓端（渲染器选择、后台限制）：[`../ANDROID-INFRA-ASSESSMENT.md`](../archive/android-infra-assessment.md)
 - 代码：`pet-core/src/{lib,spec,sim,store,engine,profile,error}.rs`、`pet-core/tests/core.rs`

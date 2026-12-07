@@ -91,6 +91,6 @@ tldr: 不是新方案，是把仓库里已经验证过、值得沿用到安卓�
 
 ## 8. 相关文档
 
-- 安卓端落地路径与缺口（工具链、外壳形态、后台播放、SAF）：[`ANDROID-INFRA-ASSESSMENT.md`](ANDROID-INFRA-ASSESSMENT.md)
+- 安卓端落地路径与缺口（工具链、外壳形态、后台播放、SAF）：[`ANDROID-INFRA-ASSESSMENT.md`](archive/android-infra-assessment.md)
 - 宠物独立模块的边界与接口（pet-core）：[`adr/0010-pet-core-crate.md`](adr/0010-pet-core-crate.md)
 - 宠物扩展点的现有约束（2.x 版本线与边界）：[`adr/0007-versioning-and-pet-extension.md`](adr/0007-versioning-and-pet-extension.md)

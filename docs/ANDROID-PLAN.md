@@ -10,7 +10,7 @@ tldr: 安卓**同一仓库 + `src-tauri/gen/android` + 真机 USB**，P0（工�
 # ANDROID-PLAN：安卓端筹备与 P0–P4
 
 > 结论先行：安卓**可行**，但本轮的目标不是「适配 UI」，而是**先把工具链钉死**。
-> 现状评估见 [`ANDROID-INFRA-ASSESSMENT.md`](ANDROID-INFRA-ASSESSMENT.md)（缺什么、为什么）；
+> 现状评估见 [`ANDROID-INFRA-ASSESSMENT.md`](archive/android-infra-assessment.md)（缺什么、为什么）；
 > 本文件只写「按什么顺序做、每条命令的期望输出、怎么才算验收、失败找谁」。
 
 ## 0. 已拍板的四件事（2026-11-01，用户决定）
@@ -484,7 +484,7 @@ Android 11+ 或车机/蓝牙（§7.3 R117）；P3 只剩**音乐目录导出**�
 ## 9. 相关文档
 
 - 环境自检脚本（只读，每一步前后跑一次）：`scripts/android-env.ps1`
-- 现状与缺口（本文件的依据）：[`ANDROID-INFRA-ASSESSMENT.md`](ANDROID-INFRA-ASSESSMENT.md)
+- 现状与缺口（本文件的依据）：[`ANDROID-INFRA-ASSESSMENT.md`](archive/android-infra-assessment.md)
 - 可沿用的概念与「桌面专属不能搬」清单：[`DESIGN-REUSE.md`](DESIGN-REUSE.md)
 - 契约（命令/事件/错误码，跨平台唯一权威）：[`contracts/local-core-api.md`](contracts/local-core-api.md)
 - 非显然的坑（移动端新坑请按同格式补一节）：[`gotchas/README.md`](gotchas/README.md)（安卓条目在 [`gotchas/android.md`](gotchas/android.md)）

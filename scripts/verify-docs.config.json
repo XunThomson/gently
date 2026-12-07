@@ -14,6 +14,7 @@
     { "id": "plan", "glob": "docs/ANDROID-PLAN.md", "maxLines": 520, "maxTokens": 24000 },
     { "id": "plan", "glob": "docs/DEV-PLAN.md", "maxLines": 520, "maxTokens": 24000 },
     { "id": "architecture", "glob": "docs/ARCHITECTURE.md", "maxLines": 500, "maxTokens": 9000 },
+    { "id": "architecture", "glob": "docs/architecture-*.md", "maxLines": 500, "maxTokens": 9000 },
     { "id": "contracts", "glob": "docs/contracts/*.md", "maxLines": 300, "maxTokens": 5000 },
     { "id": "adr", "glob": "docs/adr/*.md", "maxLines": 100, "maxTokens": 1500 },
     { "id": "gotchas", "glob": "docs/gotchas/*.md", "maxLines": 450, "maxTokens": 13000 },

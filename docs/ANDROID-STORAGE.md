@@ -177,4 +177,4 @@ $adb = "$env:ANDROID_HOME\platform-tools\adb.exe"
 
 ## 6. 证据与相关文档
 
-- 依据与现状：[`ANDROID-INFRA-ASSESSMENT.md`](ANDROID-INFRA-ASSESSMENT.md) §3.5；[`ANDROID-PLAN.md`](ANDROID-PLAN.md) §7.3（R114/R118/R119/R130/R136）、§8（「音乐目录导出仍挂着」）；[`gotchas/android.md`](gotchas/android.md#g52)；[`contracts/local-core-api.md`](contracts/local-core-api.md)。关键实现：`core/src/local_library.rs`、`media.rs`、`covers.rs`、`paths.rs`；`src-tauri/src/importer.rs`；`ImportPlugin.kt`；`src/utils/importNote.ts`、`src/store/slices/library.slice.ts`。
+- 依据与现状：[`ANDROID-INFRA-ASSESSMENT.md`](archive/android-infra-assessment.md) §3.5；[`ANDROID-PLAN.md`](ANDROID-PLAN.md) §7.3（R114/R118/R119/R130/R136）、§8（「音乐目录导出仍挂着」）；[`gotchas/android.md`](gotchas/android.md#g52)；[`contracts/local-core-api.md`](contracts/local-core-api.md)。关键实现：`core/src/local_library.rs`、`media.rs`、`covers.rs`、`paths.rs`；`src-tauri/src/importer.rs`；`ImportPlugin.kt`；`src/utils/importNote.ts`、`src/store/slices/library.slice.ts`。

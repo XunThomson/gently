@@ -35,7 +35,7 @@ tldr: 先读 AGENTS.md §0 → 本页 → 只打开 1–2 份相关文档；逐�
 | [`contracts/local-core-api.md`](contracts/local-core-api.md) | 81 条命令 / 9 类事件 / 错误码的总索引与分册导航 | 改命令、事件、存储、插件、皮肤（先看这一册） |
 | 契约分册 | [信封与事件](contracts/envelope-errors-events.md) · [system/plugin](contracts/commands-system-plugin.md) · [catalog/library](contracts/commands-catalog-library.md) · [播放/推荐](contracts/commands-playback-recommend.md) · [宿主层/导入](contracts/commands-host-and-import.md) · [插件 ABI](contracts/plugin-abi.md) · [权限/订阅](contracts/plugin-permissions-subscriptions.md) · [媒体/皮肤/存储](contracts/media-skin-storage.md) | 查某条命令 / 事件 / 错误码的细节 |
 | [`contracts/pet-core-api.md`](contracts/pet-core-api.md) | `pet.*` 命名空间、错误码、宠物包边界 | 改宠物核心 |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | 分层、数据流、播放链路、扩展点 | 改结构 / 加新模块 |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | 分层与数据流的总览与分册导航：[界面](architecture-ui.md) · [功能页](architecture-features.md) · [核心与宿主](architecture-core.md) | 改结构 / 加新模块 |
 | [`STATE.md`](STATE.md) | 当前状态 + 最近三轮摘要 + 下一步 | 接手任务 / 判断现状 |
 | [`HANDOFF.md`](HANDOFF.md) | 未提交改动归属 + 接受债务 + 回滚 | 接手别人的半成品 / 收尾 |
 | [`gotchas/README.md`](gotchas/README.md) | 91 条坑的 7 领域路由 | 报错 / 改不熟悉的模块 |
@@ -48,7 +48,6 @@ tldr: 先读 AGENTS.md §0 → 本页 → 只打开 1–2 份相关文档；逐�
 | [`DEV-PLAN.md`](DEV-PLAN.md) | 开发内容（/hot、/immersion、pet）生产隔离名单、开关、验收与转正清单 | active |
 | [`PLUGIN-COMPAT.md`](PLUGIN-COMPAT.md) | 插件生态兼容矩阵（自有 ABI / MusicFree / LX）、能力边界与验证 | active |
 | [`ANDROID-STORAGE.md`](ANDROID-STORAGE.md) | 数据在哪、导入副本、`content://` 取舍、删除保护 | active |
-| [`ANDROID-INFRA-ASSESSMENT.md`](ANDROID-INFRA-ASSESSMENT.md) | 早期可行性评估；P0 已跑通，保留「为什么」 | reference |
 | [`pet.md`](pet.md) | 宠物使用说明、调试面板、已知边界 | active |
 | [`pet-package.md`](pet-package.md) | `pet.json` + 图集规范、校验与兼容 | active |
 | [`DESIGN-REUSE.md`](DESIGN-REUSE.md) | 可沿用到安卓 / pet-core 的概念与工程约定 | reference |

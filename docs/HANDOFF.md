@@ -60,7 +60,7 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 
 | 项 | 现状 | 移除条件 / 先决条件 |
 |---|---|---|
-| `docs/ARCHITECTURE.md` | 883 行 / 24k token（上限 500 行 / 9000 token） | 拆「分层与数据流」+「模块索引」（`check-commands` 已支持多文件锚点，可直接拆） |
+| ~~`docs/ARCHITECTURE.md`~~ | **已拆**（2026-12-07）：总览 + 3 册（[界面](architecture-ui.md) / [功能页](architecture-features.md) / [核心与宿主](architecture-core.md)），每册 ≤311 行 / ≤8.1k token；`ANDROID-INFRA-ASSESSMENT.md` 随评估落地移入 `docs/archive/` | 已解决；基线两条随之移除 |
 | ~~`docs/contracts/local-core-api.md`~~ | **已拆**（2026-12-07）：8 个分册，每册 ≤150 行 / ≤5k token；`check-commands` 改为跨分册按「命令清单 / 事件清单 / 信封与错误码」标题汇总；变更记录移入 `docs/archive/contracts-changelog.md` | 已解决；基线两条随之移除 |
 | ADR 0001/0002/0006/0007/0010 | 超 100 行 | 压成「背景 / 决策 / 理由 / 被否决方案」四段 |
 | gotchas 存量 88 条 | 缺 `check:` 字段 | 复发时补齐；**新条强制**（本轮已给 10 条高频补上） |
@@ -86,7 +86,7 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 ## 6. 下一步（按顺序）
 
 1. **推送与评审**：整理结果已 FF 合入本地 `master`（`f88414a`），远端尚未同步；先决定推哪个 remote（`github` / `local_vm` / `mini-server`）。
-2. 拆 `docs/ARCHITECTURE.md`（883 行）为「分层与数据流」+「模块索引」两册；契约已拆完（8 册），基线两条已移除。
+2. ~~拆 `docs/ARCHITECTURE.md`~~：已拆成总览 + 3 册（2026-12-07），与契约拆册一起把「文档超限」债务清完；下一步是 ADR 瘦身（§3 第 3 行）。
 3. pre-commit 接 `node scripts/verify-docs.mjs --profile fast --mode pre-commit`（约 80 ms）。
 4. 收尾债：cargo 测试夹具清理、logo canonical 源、WebView2 四条合并、`bgc.mp4` 的 LFS 评估。
 
