@@ -720,13 +720,9 @@ Rust 本机核心（**已实现**：契约里的 81 条命令 / 9 类事件，`c
    不执行安装脚本；插件 JS 只在 QuickJS 沙箱内运行，网络限于清单 `hosts`；
    第三方凭据只进 OS keyring，日志与 SQLite 不出现明文。
 
-**事件名的传输约束**：事件经 Tauri 的事件系统送到前端，而 Tauri 只接受字母数字与 `-` `/` `:` `_`
-（`tauri::event::EventName::new`）——**事件名一律冒号分段**（`catalog:search:done`），
-名字同时就是契约名与前端常量（`src/services/core.events.ts` 的 `CORE_EVENTS`），不设第二套映射。
-踩过的坑：带点号的名字 `emit` 直接报错，`TauriEventSink` 把它降级成一条 `tracing::warn!`
-（「事件丢一次不影响命令结果」），于是**桌面上 8 个事件全部丢失**而单测/冒烟全绿——
-症状是「流式搜索只能等超时、下载进度永远不动」。现在 Rust 单测、契约守卫（四处比对 + 字符集）、
-前端冒烟三层都拦这件事。
+**事件名的传输约束**：Tauri 只接受字母数字与 `-` `/` `:` `_`，所以事件名一律冒号分段
+（`catalog:search:done`），且契约名 = 前端常量（`CORE_EVENTS`）。带点号的名字 `emit` 会静默丢弃
+（G02）；现在 Rust 单测、契约守卫与冒烟三层都拦这件事。
 
 **按源路由（核心源 vs 内置演示源）**：桌面上核心里是真正的插件源（`plugin.list` 是权威，
 只能由 `catalog.*` 命令执行）；**内置演示源只活在浏览器预览里**（`src/plugins/builtin`，
@@ -869,15 +865,6 @@ OpenAPI-over-HTTP 代码生成、Postgres/Redis/BullMQ/Docker。**新增**的必
 
 ## 13. 遗留与归档
 
-`docs/archive/` 保存未接入产品（或已作废）的实现，**不参与构建**：
-
-- `core-draft/`：可视化编辑器的 AOP / modifier / registry 草案（缺类型定义，未接入）。
-- `legacy-ui/`：旧版组件目录（table / input / radiobtn / icons / logo / tool / Sidebar / Player / card / section）。
-- `legacy-views/`：旧版 `*_view` 页面目录（含未完成的 ranking_view 占位实现）。
-- `contracts/backend-api-http.md`：HTTP 服务契约（产品定位改为无服务器后作废，多音源与错误模型被沿用）。
-- `server-ts/`：TypeScript 后端骨架（41 个 HTTP 端点 + JWT/幂等/限流/Docker/PG/Redis），
-  同上作废；其中「清单唯一目录 + 遍历清单的守卫测试」「统一信封与错误码映射」
-  「插件清单的 permissions/credentials 设计」已迁入新契约。
-
-归档原因：目录树按单一职责重组（前三条）；产品形态从「云服务」改为「纯桌面 + 本机核心」（后两条）。
-恢复前请先确认与 `docs/adr/0003-no-server-local-core.md` 不冲突。
+`docs/archive/` 保存未接入或已作废的实现（`core-draft/` / `legacy-ui/` / `legacy-views/` /
+旧 HTTP 契约 / `server-ts/`），清单与归档原因见 [archive/legacy-map.md](archive/legacy-map.md)；
+恢复前先确认与 `docs/adr/0003-no-server-local-core.md` 不冲突。
