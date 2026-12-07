@@ -9,30 +9,42 @@
 
 .layout {
     display: grid;
-    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    /* 左侧分组导航 + 右侧单列内容；导航是用户熟悉的原方案 */
+    grid-template-columns: minmax(0, var(--setting-nav-width)) minmax(0, 1fr);
     align-items: start;
-    gap: var(--space-5);
+    gap: var(--setting-section-gap);
+    width: 100%;
     min-width: 0;
 }
 
 .sections {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    /* 单列：一行只放一组设置，信息密度低；900 上限避免超宽窗口把行拉成一条 */
+    gap: var(--setting-section-gap);
+    width: 100%;
+    max-width: var(--setting-content-max-width);
+    margin-inline: auto;
     min-width: 0;
 }
 
 /* ---------- 分组锚点导航 ---------- */
 
 .nav {
+    /* 桌面：左侧竖排 sticky；窄窗口由下面的媒体查询换成顶部横向 chips */
     position: sticky;
     top: var(--space-2);
-    align-self: start;
+    z-index: var(--z-dropdown);
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     gap: var(--space-1);
-    min-width: calc(var(--space-12) * 2);
+    width: 100%;
+    min-width: 0;
+    max-width: var(--setting-nav-width);
     padding: var(--space-2);
+    /* 菜单项自身省略，容器不产生滚动条 */
+    overflow: hidden;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     background: var(--surface-chrome);
@@ -52,6 +64,8 @@
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-normal);
     text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
     transition: background var(--motion-fast), color var(--motion-fast);
@@ -74,13 +88,16 @@
 .section {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-4);
     min-width: 0;
-    padding: var(--space-5);
+    max-width: 100%;
+    padding: var(--setting-section-padding);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     background: var(--surface-chrome);
     backdrop-filter: var(--surface-blur);
+    /* 卡片内部任何超长内容都要自己省略/折行，不能把卡片撑出容器 */
+    overflow-x: clip;
 }
 
 .sectionHeader {
@@ -110,7 +127,7 @@
 }
 
 .sectionBody > * + * {
-    margin-top: var(--space-3);
+    margin-top: var(--setting-row-gap);
 }
 
 .sectionBody > .field + .hint {
@@ -146,31 +163,41 @@
 /* ---------- 设置行 ---------- */
 
 .field {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    flex-wrap: wrap;
+    display: grid;
+    /* 固定标签列 + 弹性控件列：标签不再被推到一个极端、值不再飘到另一个极端 */
+    grid-template-columns: minmax(0, var(--setting-label-width)) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-5);
     min-width: 0;
+    max-width: 100%;
 }
 
 .label {
+    padding-top: var(--space-1);
     font-size: var(--font-size-sm);
     color: var(--text-secondary);
-    min-width: calc(var(--space-12) * 2);
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .value {
-    display: inline-flex;
+    display: flex;
     align-items: center;
+    /* 标签固定列、值列铺满剩余宽度并向右侧对齐：单列也不会全部挤在左半边 */
+    justify-content: flex-end;
     gap: var(--space-2);
     font-size: var(--font-size-sm);
-    /* 控件区不许把卡片撑破：长标签（如「聚合（同一首歌只显示一条）」）在窄屏要换行，
-       否则整个卡片会横向溢出、被浏览器滚到屏幕外（R137 真机：卡片左移 37px、右侧一片空白） */
     flex-wrap: wrap;
-    justify-content: flex-end;
     min-width: 0;
     max-width: 100%;
+    overflow-x: clip;
+}
+
+/* 值区里的每一块（文本 / 按钮 / 输入）都必须能收缩；长路径按任意位置换行 */
+.value > * {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 
 /* 设置项里单独一行、左对齐的动作按钮（迁移数据目录这类高风险动作） */
@@ -185,6 +212,8 @@
 /* 设置项里的文本输入（下载目录等）：宽度跟随内容区，窄窗口下不撑破卡片 */
 .input {
     width: min(calc(var(--space-12) * 8), 100%);
+    max-width: 100%;
+    box-sizing: border-box;
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
@@ -318,6 +347,8 @@
 
 .textarea {
     width: min(var(--search-box-max-width), 100%);
+    max-width: 100%;
+    box-sizing: border-box;
     min-height: calc(var(--space-10) * 2 + var(--space-2));
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--border-default);
@@ -446,15 +477,21 @@
         gap: var(--space-3);
     }
 
+    .sections {
+        max-width: none;
+        margin-inline: 0;
+    }
+
     .nav {
         position: sticky;
         top: 0;
-        z-index: var(--z-dropdown);
         flex-direction: row;
+        flex-wrap: wrap;
         align-items: center;
-        min-width: 0;
         max-width: 100%;
-        overflow-x: auto;
+        padding: var(--space-1);
+        /* 放不下就换行，不产生横向滚动条 */
+        overflow: visible;
         border-radius: var(--radius-md);
     }
 
@@ -472,13 +509,12 @@
 /* 窄屏设置行：标签在上、控件在下，不再硬挤一行 */
 @media (max-width: 720px) {
     .field {
-        flex-direction: column;
-        align-items: stretch;
+        grid-template-columns: minmax(0, 1fr);
         gap: var(--space-2);
     }
 
     .label {
-        min-width: 0;
+        padding-top: 0;
     }
 
     .value {
@@ -631,7 +667,7 @@
 
 /* 行内布局：标签在左、控件在右；控件太宽时自动换到下一行 */
 :global([data-shell='mobile']) .field {
-    flex-direction: row;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-2) 0;

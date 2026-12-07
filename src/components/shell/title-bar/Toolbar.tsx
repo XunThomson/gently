@@ -72,11 +72,18 @@ export function Toolbar({
         label: string,
         icon: ReactNode,
         onClick?: () => void,
-        options: {pressed?: boolean; className?: string; disabled?: boolean} = {},
+        options: {
+            pressed?: boolean;
+            className?: string;
+            disabled?: boolean;
+            /** 响应式收纳用：窄窗口优先隐藏这些次要槽位 */
+            slot?: string;
+        } = {},
     ) => (
         <button
             type="button"
             className={[styles.toolbarButton, options.className].filter(Boolean).join(' ')}
+            data-slot={options.slot}
             aria-label={label}
             title={label}
             aria-pressed={options.pressed}
@@ -93,20 +100,30 @@ export function Toolbar({
                 lightOn ? t('toolbar.switchToDark') : t('toolbar.switchToLight'),
                 <IconBulb size={18}/>,
                 onSchemeToggle,
-                {pressed: lightOn, className: lightOn ? styles.bulbOn : styles.bulbOff},
+                {
+                    pressed: lightOn,
+                    className: lightOn ? styles.bulbOn : styles.bulbOff,
+                    slot: 'scheme',
+                },
             )}
-            {button(t('toolbar.themeMarket'), <IconPalette size={18}/>, onThemeMarketClick)}
-            {button(t('toolbar.settings'), <IconGear size={18}/>, onSettingsClick)}
+            {button(t('toolbar.themeMarket'), <IconPalette size={18}/>, onThemeMarketClick, {
+                slot: 'theme',
+            })}
+            {button(t('toolbar.settings'), <IconGear size={18}/>, onSettingsClick, {
+                slot: 'settings',
+            })}
 
             <div className={styles.toolbarDivider} aria-hidden="true"/>
 
             {button(t('toolbar.pip'), <IconPip size={18}/>, onCompactClick, {
                 pressed: compact,
                 disabled: !windowControlsEnabled,
+                slot: 'pip',
             })}
             {button(t('toolbar.desktopLyrics'), <IconLyrics size={18}/>, onDesktopLyricsClick, {
                 pressed: desktopLyricsOpen,
                 disabled: !windowControlsEnabled,
+                slot: 'lyrics',
             })}
             {button(t('toolbar.minimize'), <IconMinimize size={18}/>, onMinimizeClick, {
                 disabled: !windowControlsEnabled,

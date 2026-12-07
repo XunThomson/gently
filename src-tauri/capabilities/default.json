@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for the main window, the desktop-lyrics window and the pet window",
-  "windows": ["main", "desktop-lyrics", "pet"],
+  "windows": ["main", "desktop-lyrics", "pet", "pet-panel"],
   "permissions": [
     "core:default",
     "opener:default",

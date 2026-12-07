@@ -492,7 +492,7 @@ fn resolve_range(spec: Option<&str>, total: u64) -> Option<(u64, u64)> {
 }
 
 /// 扩展名 → MIME（WebView 需要它才不会把文件当成下载）。
-fn content_type_of(path: &Path) -> String {
+pub(crate) fn content_type_of(path: &Path) -> String {
     match path.extension().and_then(|ext| ext.to_str()).map(|ext| ext.to_ascii_lowercase()).as_deref() {
         Some("mp3") => "audio/mpeg",
         Some("flac") => "audio/flac",

@@ -1,4 +1,4 @@
-import {StrictMode} from "react";
+import {lazy, Profiler, StrictMode, Suspense, type ProfilerOnRenderCallback} from "react";
 import ReactDOM from "react-dom/client";
 import {RouterProvider} from 'react-router';
 import './assets/css/main.css'
@@ -6,11 +6,11 @@ import './i18n'
 import {router} from "./router";
 import {applyInitialTheme, ThemeProvider} from "./theme";
 import {DesktopLyricsApp} from "./widgets/desktop-lyrics";
-import {PetWindowApp} from "./widgets/pet-window";
-import {PetPanelApp} from "./widgets/pet-panel";
+import {petFeatureEnabled} from "./config/devFeatures";
 import {installErrorOverlay} from "./utils/errorOverlay";
 import {installBlankScreenWatchdog} from "./utils/blankScreenWatchdog";
 import {installBackgroundKeepAlive} from "./utils/backgroundKeepAlive";
+import {debugLog, installDebugHooks, traceRenderFrames} from "./utils/debugLog";
 import {RootError} from "./components/ui/route-error";
 
 /* 挂载前先注入主题变量，避免首屏闪烁 */
@@ -19,6 +19,10 @@ applyInitialTheme();
 installBackgroundKeepAlive();
 /* 未捕获错误 / 未处理的 Promise 拒绝：显示可读的面板，而不是白屏（R137） */
 installErrorOverlay();
+/* R149：焦点/可见性/尺寸/加载方式探针；设置页可复制，重载后日志仍在 */
+if (typeof window !== 'undefined' && !new URLSearchParams(window.location.search).get('window')) {
+    installDebugHooks();
+}
 /**
  * 同一个前端产物服务三个窗口（`tauri.conf.json` 里各一个）：
  * - 主窗口：完整应用（路由 + 外壳 + 播放条）；
@@ -31,8 +35,16 @@ const windowMode =
         ? new URLSearchParams(window.location.search).get('window')
         : null;
 const desktopLyricsMode = windowMode === 'desktop-lyrics';
-const petWindowMode = windowMode === 'pet';
-const petPanelMode = windowMode === 'pet-panel';
+const petWindowMode = petFeatureEnabled && windowMode === 'pet';
+const petPanelMode = petFeatureEnabled && windowMode === 'pet-panel';
+
+/* 宠物窗口按开发名单懒加载：生产构建里这两个动态导入是死代码，不产出 chunk。 */
+const PetWindowApp = petFeatureEnabled
+    ? lazy(() => import('./widgets/pet-window').then((module) => ({default: module.PetWindowApp})))
+    : null;
+const PetPanelApp = petFeatureEnabled
+    ? lazy(() => import('./widgets/pet-panel').then((module) => ({default: module.PetPanelApp})))
+    : null;
 
 /* 给独立窗口打标记：整页要透明（见 assets/css/global.css），主窗口不受影响 */
 if (desktopLyricsMode || petWindowMode || petPanelMode) {
@@ -42,23 +54,48 @@ if (desktopLyricsMode || petWindowMode || petPanelMode) {
     installBlankScreenWatchdog();
 }
 
+let reactCommits = 0;
+/* React 渲染时间线：每次 commit 记 actual/base duration；前 60 次或明显慢的 commit 全记，
+   之后只记 >=6ms 的，避免播放进度更新把 2000 条缓冲区刷满。 */
+const onReactRender: ProfilerOnRenderCallback = (id, phase, actualDuration, baseDuration, startTime, commitTime) => {
+    reactCommits += 1;
+    if (reactCommits > 60 && actualDuration < 6 && phase !== 'mount') return;
+    debugLog('react', 'commit', {
+        id,
+        phase,
+        commit: reactCommits,
+        actual: Math.round(actualDuration * 10) / 10,
+        base: Math.round(baseDuration * 10) / 10,
+        start: Math.round(startTime * 10) / 10,
+        commitTime: Math.round(commitTime * 10) / 10,
+    });
+};
+
+debugLog('react', 'createRoot');
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <StrictMode>
-        <RootError>
-            <ThemeProvider>
-                {desktopLyricsMode ? (
-                    <DesktopLyricsApp/>
-                ) : petWindowMode ? (
-                    <PetWindowApp/>
-                ) : petPanelMode ? (
-                    <PetPanelApp/>
-                ) : (
-                    <RouterProvider router={router}/>
-                )}
-            </ThemeProvider>
-        </RootError>
+        <Profiler id="gently-app" onRender={onReactRender}>
+            <RootError>
+                <ThemeProvider>
+                    {desktopLyricsMode ? (
+                        <DesktopLyricsApp/>
+                    ) : petWindowMode && PetWindowApp ? (
+                        <Suspense fallback={null}>
+                            <PetWindowApp/>
+                        </Suspense>
+                    ) : petPanelMode && PetPanelApp ? (
+                        <Suspense fallback={null}>
+                            <PetPanelApp/>
+                        </Suspense>
+                    ) : (
+                        <RouterProvider router={router}/>
+                    )}
+                </ThemeProvider>
+            </RootError>
+        </Profiler>
     </StrictMode>
 );
+debugLog('react', 'render() 已调用（等待 Profiler commit）');
 
 /**
  * 收掉品牌启动屏（index.html 里的 `#boot-splash`）。
@@ -69,10 +106,15 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
  */
 function dismissBootSplash(): void {
     const splash = document.getElementById('boot-splash');
+    debugLog('boot', 'dismissBootSplash', {found: !!splash, ready: document.documentElement.dataset.ready ?? null});
     if (!splash) return;
     requestAnimationFrame(() => {
         requestAnimationFrame(() => {
             splash.classList.add('is-hidden');
+            /* 启动屏已淡出，恢复普通 body 样式；否则 is-resuming 的硬编码底色会盖住用户主题 */
+            document.documentElement.classList.remove('is-resuming');
+            debugLog('boot', '启动屏淡出', {ready: document.documentElement.dataset.ready ?? null});
+            traceRenderFrames('splash-dismiss', 20);
             window.setTimeout(() => splash.remove(), 360);
         });
     });

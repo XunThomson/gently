@@ -258,6 +258,15 @@
       "sheetGrabberHeight": 4
     },
 
+    "setting": {
+      "navWidth": 188,
+      "labelWidth": 168,
+      "sectionPadding": 24,
+      "sectionGap": 20,
+      "rowGap": 16,
+      "maxContentWidth": 900
+    },
+
     "panel": {
       "width": 340,
       "maxHeight": 340,

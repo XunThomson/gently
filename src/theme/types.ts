@@ -203,6 +203,21 @@ export interface ComponentTokens {
         progressFillColor: string;
         progressGlowColor: string;
     };
+    /** 设置页的密度与分栏（R149：疏朗化后仍由主题统一控制） */
+    setting: {
+        /** 左侧分组导航宽度；窄窗口会变成顶部横向 chips */
+        navWidth: number;
+        /** 桌面行内「标签列」宽度；控件从这一列右侧开始 */
+        labelWidth: number;
+        /** 分组卡内边距 */
+        sectionPadding: number;
+        /** 分组之间的间距（必须明显大于组内行距） */
+        sectionGap: number;
+        /** 组内行距 */
+        rowGap: number;
+        /** 内容区最大宽度：超宽窗口也不把设置项拉成一条 */
+        maxContentWidth: number;
+    };
     /** 播放条上方的抽屉（播放列表 / 更多功能） */
     panel: {
         width: number;

@@ -23,6 +23,8 @@ export function playbackFailureText(error: PlaybackFailure, t: TFunction): strin
               ? t('player.failureInterrupted')
               : error.kind === 'notAudio'
                 ? t('player.failureNotAudio')
-                : t('player.failureMedia');
+                : error.kind === 'localMissing'
+                  ? t('player.failureLocalMissing')
+                  : t('player.failureMedia');
     return error.detail ? `${reason} · ${error.detail}` : reason;
 }

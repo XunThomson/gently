@@ -223,6 +223,14 @@ export function buildCssVars(config: ThemeConfig, scheme: ColorScheme): CssVarMa
         '--player-progress-fill': t(c.playerBar.progressFillColor),
         '--player-progress-glow': t(c.playerBar.progressGlowColor),
 
+        /* ---------- 组件：设置页 ---------- */
+        '--setting-nav-width': px(c.setting.navWidth),
+        '--setting-label-width': px(c.setting.labelWidth),
+        '--setting-section-padding': px(c.setting.sectionPadding),
+        '--setting-section-gap': px(c.setting.sectionGap),
+        '--setting-row-gap': px(c.setting.rowGap),
+        '--setting-content-max-width': px(c.setting.maxContentWidth),
+
         /* ---------- 组件：播放条抽屉 ---------- */
         '--panel-width': px(c.panel.width),
         '--panel-max-height': px(c.panel.maxHeight),

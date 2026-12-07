@@ -254,6 +254,7 @@ pub fn begin(ctx: &CoreContext, params: Value) -> Fallible<Value> {
         events: Arc::clone(&ctx.events),
         cancelled: Arc::clone(&cancelled),
         deadline,
+        pending: Arc::clone(&ctx.oauth),
     };
     let pending_registry = Arc::clone(&ctx.oauth);
     std::thread::Builder::new()
@@ -326,6 +327,10 @@ struct FlowContext {
     events: Arc<dyn EventSink>,
     cancelled: Arc<AtomicBool>,
     deadline: i64,
+    /// 回调处理完（成功或失败）时**先**摘掉 pending，再推 `auth:changed`：
+    /// 否则事件到达时 `auth.status` 还可能回 `pending:true`，界面会出现
+    /// 「已授权 + 仍在等待」的瞬时矛盾（测试也偶发卡在这里）。
+    pending: Arc<AuthRegistry>,
 }
 
 /// 等一次本机回调：只接受 `127.0.0.1` 上的连接，读完请求就回一小段 HTML 给浏览器。
@@ -406,6 +411,7 @@ fn handle_connection(mut stream: TcpStream, flow: &FlowContext) {
 
     let Some(code) = params.get("code").cloned() else {
         respond(&mut stream, 400, &page("回调缺少 code", "授权页没有带回授权码，请重新发起授权。"));
+        flow.pending.finish(&flow.plugin_id, &flow.expected_state);
         emit_changed(flow, false);
         return;
     };
@@ -427,6 +433,7 @@ fn handle_connection(mut stream: TcpStream, flow: &FlowContext) {
                 scopes = ?token.scopes,
                 "第三方授权成功"
             );
+            flow.pending.finish(&flow.plugin_id, &flow.expected_state);
             emit_changed(flow, true);
         }
         Err(err) => {
@@ -436,6 +443,7 @@ fn handle_connection(mut stream: TcpStream, flow: &FlowContext) {
                 message = %err.message,
                 "用授权码换令牌失败"
             );
+            flow.pending.finish(&flow.plugin_id, &flow.expected_state);
             emit_changed(flow, false);
         }
     }

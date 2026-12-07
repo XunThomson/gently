@@ -33,13 +33,13 @@
 
 ## 1. 产品目标
 
-`gently` 是一个 Tauri + React 19 + TypeScript + Vite 桌面音乐播放器。
+`gently` 是一个 Tauri / Electron + React 19 + TypeScript + Vite 桌面音乐播放器。
 
 - 形态：极简、数据密集、低动画；信息集中、传递高效。
 - **不提供任何服务器**：无账号体系、无市场后端、无遥测（见 `docs/adr/0003-no-server-local-core.md`）。
   能力一律以**本机核心的 Tauri 命令/事件**提供；社区资源（插件/皮肤）靠用户自行 clone、
   下载或分享文件后**通用导入**。
-- 当前阶段：**桌面端已完整**——本机核心（Rust）实现了契约里的全部 79 条命令：插件沙箱（内嵌 QuickJS +
+- 当前阶段：**桌面端已完整**——本机核心（Rust）实现了契约里的全部 81 条命令：插件沙箱（内嵌 QuickJS +
   清单声明的权限白名单）、SQLite 本机库、本地曲库与内嵌封面、回环媒体代理、推荐、皮肤、下载、订阅。
   浏览器预览（`pnpm dev`，没有 Tauri 宿主）仍退回 `src/mock/**` 的假数据，**只用于看界面**；
   桌面端一律以核心为准（对外交付物见 `release/`，逐轮证据见 `docs/STATE.md`）。
@@ -83,7 +83,7 @@
 16. **对第三方资源保持中立**（`docs/adr/0005-neutral-third-party.md`）：不内置/不推荐/不预置任何第三方音源或资源入口（订阅列表、插件仓库、示例链接都不预置）；导入必须由用户主动提供来源；**用户动作之前不发起任何外部请求**；代码、注释、文档、i18n、示例数据里不得出现具体第三方音源地址（`example.com` 与 `127.0.0.1` 占位除外）；UI 不得用「官方/推荐/精选」措辞指向第三方资源。
 17. **桌面与移动是两套布局**：外壳与歌词页按平台分文件（如 `desktop.tsx` / `mobile.tsx` + 独立 CSS），共用的只有与布局无关的组件与 store 动作；不要用一个组件里的 `isMobile` 条件把两端挤在一起。手机导航**统一在左侧抽屉**（8 个入口，含搜索 / 本地 / 收藏 / 设置），不另加底部 tab；底部只留常驻播放条（歌词页由页面自己的传输控件让播放条让位）。
 18. **空间不足必须有兜底，优先展示高优先级信息**：列表 / 表格用 `ColumnDef.priority` + `minWidth` 交给 `DataTable` 裁决，放不下的列值与动作收进**行尾竖向 ⋯**（`OverflowMenu`）；操作列不得 `flex-wrap`（换行会把行高撑歪，见 G92）。其它组件（工具条 / 设置行 / 播放条 / 抽屉）按同一原则：先省略或收纳，不横向溢出、不裁掉高优先级内容。**整页 3D 场景（沉浸页）**的浮层同理：窄窗口先收舞台、保内容。
-19. **开发期页面不进生产**：发现页 `/hot` 与沉浸页 `/immersion` 由 `src/config/devPages.ts` 控制。生产构建不注册路由、不出菜单/歌词页入口、不产出页面 chunk；不要为了截图把默认改开。两页的验收与转正按 [`docs/DEV-PLAN.md`](docs/DEV-PLAN.md)；在转正前它们**不算交付功能**，不要在其上继续加业务。
+19. **开发内容不进生产**：所有开发期功能登记在 `src/config/devFeatures.ts`（当前：`hot` / `immersion` / `pet`）。生产构建不注册路由、不出菜单/设置入口、不创建窗口、不产出对应 chunk（`VITE_DEV_FEATURES` 或 `VITE_DEV_PET=1` 才带）；**新开发内容必须先加进名单**。不要为了截图把默认改开。页面验收与转正按 [`docs/DEV-PLAN.md`](docs/DEV-PLAN.md)；转正前不算交付功能，不要在其上继续加业务。
 
 ## 4. 每类操作的完成标准
 
@@ -104,13 +104,14 @@
 ```bash
 pnpm typecheck   # tsc --noEmit（只读）
 pnpm typecheck:electron  # Electron 主进程 / 预加载类型（独立 tsconfig）
-pnpm smoke       # 冒烟测试：状态层断言 + 全部组件可渲染 + i18n/CSS token 守卫 + 假宿主下的桌面端分支（642 项）
+pnpm smoke       # 冒烟测试：状态层断言 + 全部组件可渲染 + i18n/CSS token 守卫 + 假宿主下的桌面端分支（643 项）
 pnpm check:contract  # 契约守卫：文档 ↔ Rust 命令/事件清单 ↔ 前端服务层与事件常量（含事件名字符集，双向）
 pnpm check:reachability  # 界面可达性守卫：每条契约能力是否真能从界面走到（有封装却没人调用 → 失败）
 pnpm check:pet    # 宠物域：独立性（无 gently-core / 无 tauri / 无仓内相对依赖）+ 契约表 ↔ 清单
 pnpm docs:index  # 从条目元数据生成三层索引（README 路由、分册目录、AGENTS 高频段）
 pnpm docs:check  # 文档守卫：元数据/地图/条目/链接/锚点/预算/漂移/真实日志检索
 pnpm verify      # 一次跑完：docs:check + typecheck（含 Electron）+ smoke + 契约 + 可达性 + cargo test（两个 core + 宿主 + sidecar）+ check:pet
+GENTLY_DEBUG=1 pnpm tauri dev   # 核心 tracing 打开 debug；前端日志在设置页「关于与诊断」复制（重载后仍在）
 pnpm dev / pnpm build  # 开发 / 构建（tsc && vite build）
 pnpm tauri dev   # Tauri 桌面端
 pnpm electron:dev   # Electron 宿主开发：构建 sidecar + Vite(1420) + esbuild watch + electron
@@ -142,6 +143,7 @@ pwsh -File scripts/check-integrity.ps1 [-Fix]
 - 不把 mock 数据写进组件；不留 `TODO` 代替实现。
 - 不引入重量级依赖；引入前先确认是否能用现有工具解决。
 - 改动 `theme.config.json` 的 token 名必须全仓搜索旧名，避免出现失效变量。
+- 勤 git commit，确保可回滚
 
 
 

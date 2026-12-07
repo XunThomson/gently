@@ -44,6 +44,7 @@ import {
     trackRefOf,
 } from './core.library';
 import {toLyricLines} from '../utils/lyrics';
+import {debugLog} from '../utils/debugLog';
 
 /**
  * 本地数据门面（本地曲库 / 最近播放 / 收藏歌单 / 下载 / 插件 / 歌词）。
@@ -66,7 +67,13 @@ const delay = (ms: number = appConfig.latency.libraryMs) =>
 export const libraryService = {
     async loadLocal(): Promise<LocalTrack[]> {
         const viaCore = await coreLoadLocal();
-        if (viaCore) return viaCore;
+        if (viaCore) {
+            debugLog('local', '从核心读取本地曲库', {
+                count: viaCore.length,
+                items: viaCore.slice(0, 8).map((item) => ({id: item.id, path: item.path, title: item.title})),
+            });
+            return viaCore;
+        }
         if (coreAvailable()) return [];
         await delay();
         return LOCAL_TRACKS;
@@ -74,7 +81,19 @@ export const libraryService = {
 
     async loadRecent(): Promise<RecentTrack[]> {
         const viaCore = await coreLoadRecent();
-        if (viaCore) return viaCore;
+        if (viaCore) {
+            debugLog('history', '从核心读取最近播放', {
+                count: viaCore.length,
+                items: viaCore.slice(0, 10).map((item) => ({
+                    id: item.id,
+                    source: item.source,
+                    title: item.title,
+                    playedAt: item.playedAt,
+                    playCount: item.playCount,
+                })),
+            });
+            return viaCore;
+        }
         if (coreAvailable()) return [];
         await delay();
         return RECENT_TRACKS;

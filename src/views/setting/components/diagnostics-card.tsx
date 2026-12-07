@@ -5,6 +5,7 @@ import {Button} from '../../../components/ui/button';
 import {TextCell} from '../../../components/ui/data-table';
 import {errorText} from '../../../i18n/errors';
 import {coreAvailable, coreSystem, probeCore} from '../../../services';
+import {clearDebugLog, downloadDebugLog, dumpDebugLog} from '../../../utils/debugLog';
 import styles from '../setting.module.css';
 
 /**
@@ -23,6 +24,7 @@ export function DiagnosticsCard() {
     const [paths, setPaths] = useState<SystemPathsDto | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(available);
+    const [debugNotice, setDebugNotice] = useState('');
 
     const refresh = useCallback(async () => {
         if (!available) return;
@@ -71,6 +73,52 @@ export function DiagnosticsCard() {
                     )}
                 </span>
             </div>
+
+            {/* 现场调试日志（R149）：焦点/可见性/外壳/背景/音频/历史写入都在里面，
+                重载后仍然保留；用户点一次复制就能把现场交给开发者。 */}
+            <div className={styles.field}>
+                <span className={styles.label}>{t('page.setting.debugLog')}</span>
+                <span className={styles.value}>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                            void (async () => {
+                                try {
+                                    await navigator.clipboard.writeText(dumpDebugLog());
+                                    setDebugNotice(t('page.setting.debugLogCopied'));
+                                } catch {
+                                    setDebugNotice(t('page.setting.debugLogCopyFailed'));
+                                }
+                            })();
+                        }}
+                    >
+                        {t('page.setting.debugLogCopy')}
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                            const name = downloadDebugLog();
+                            setDebugNotice(t('page.setting.debugLogDownloaded', {name}));
+                        }}
+                    >
+                        {t('page.setting.debugLogDownload')}
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                            clearDebugLog();
+                            setDebugNotice(t('page.setting.debugLogCleared'));
+                        }}
+                    >
+                        {t('page.setting.debugLogClear')}
+                    </Button>
+                </span>
+            </div>
+            <p className={styles.hint}>{t('page.setting.debugLogHint')}</p>
+            {debugNotice && <TextCell tone="success">{debugNotice}</TextCell>}
 
             {!available && <p className={styles.hint}>{t('page.setting.diagUnavailableHint')}</p>}
 

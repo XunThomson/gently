@@ -133,7 +133,8 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
             <PlayerSeekBar skin={progressSkin}/>
 
             {panel === 'queue' && <QueuePanel onClose={() => setPanel(null)}/>}
-            {panel === 'actions' && <ActionsPanel onClose={() => setPanel(null)} showSourceQuality={compact}/>}
+            {/* 音源/音质在窄窗会从播放条收进这里；始终提供入口，避免「隐藏后无处可点」 */}
+            {panel === 'actions' && <ActionsPanel onClose={() => setPanel(null)} showSourceQuality/>}
 
             <div className={styles.row}>
                 {/* ---------- 左：歌曲信息 ---------- */}

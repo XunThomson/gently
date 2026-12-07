@@ -7,6 +7,7 @@
  */
 
 import {isStalled, STALL_THRESHOLD_MS, type StallSample} from '../utils/playbackStall';
+import {debugLog} from '../utils/debugLog';
 
 export interface AudioHandlers {
     /** 播放进度（秒） */
@@ -36,6 +37,8 @@ class AudioEngine {
     private volume = 1;
     /** 最近一次「位置真的变了」的采样（僵死判定用） */
     private lastSample: StallSample | null = null;
+    /** stop() 期间忽略媒体错误：清空 src 后某些 WebView 会补一个无意义的 error 事件 */
+    private stopping = false;
     /**
      * 歌词页律动用的音频图（R139）。
      *
@@ -88,7 +91,15 @@ class AudioEngine {
     private emitEnded = () => {
         this.handlers.onEnded?.();
     };    private emitError = () => {
+        if (this.stopping) return;
         const err = this.el?.error;
+        debugLog('audio', '媒体元素错误', {
+            code: err?.code ?? null,
+            message: err?.message ?? null,
+            src: this.el?.dataset.src ?? null,
+            networkState: this.el?.networkState,
+            readyState: this.el?.readyState,
+        });
         this.handlers.onError?.(err ? `code ${err.code}` : 'unknown media error');
     };
 
@@ -107,6 +118,7 @@ class AudioEngine {
            （电脑休眠回来、流地址过期之后就是这种状态）。 */
         if (el.dataset.src === url && !el.error) return;
 
+        debugLog('audio', 'load', {url, same: el.dataset.src === url, error: !!el.error});
         el.dataset.src = url;
         el.src = url;
         this.lastSample = null;
@@ -175,7 +187,10 @@ class AudioEngine {
         if (!el || !el.dataset.src) return 'failed';
 
         if (!el.error) {
-            if ((await this.tryPlay(el)) === 'ok') return 'ok';
+            if ((await this.tryPlay(el)) === 'ok') {
+                debugLog('audio', 'resume: 直接播放成功');
+                return 'ok';
+            }
         }
 
         try {
@@ -192,12 +207,40 @@ class AudioEngine {
         void this.tryPlay(el).then((outcome) => {
             /* 超时不在这里报错：那会把「系统掐断」误报成「这个源坏了」，
                于是白白换源。留给看门狗判断（它会先重载、再重新解析、最后才停表）。 */
+            debugLog('audio', 'play() 结果', {outcome, src: el.dataset.src ?? null});
             if (outcome === 'rejected') this.handlers.onError?.('播放被拒（自动播放策略或地址失效）');
         });
     }
 
     pause(): void {
         this.el?.pause();
+    }
+
+    /**
+     * 彻底停掉当前媒体（不是暂停）。
+     *
+     * 为什么需要：解析失败时 store 会把 `audioUrl` 置空，但 `<audio>` 元素里还留着
+     * **上一首**的地址并继续播放。于是出现「界面显示本地音乐无法播放，进度条却在走
+     * 上一首的 0:11/4:16」——声音、进度、当前曲目三者错位（R149 实测）。
+     * 这里 pause + 移除 src，保证失败/切歌时旧音频立刻闭嘴。
+     */
+    stop(): void {
+        const el = this.el;
+        if (!el) return;
+        this.stopping = true;
+        el.pause();
+        delete el.dataset.src;
+        el.removeAttribute('src');
+        try {
+            el.load();
+        } catch {
+            /* 某些容器里 load 会抛，不影响停播 */
+        }
+        this.lastSample = null;
+        debugLog('audio', 'stop（清空旧音频）');
+        window.setTimeout(() => {
+            this.stopping = false;
+        }, 0);
     }
 
     /**

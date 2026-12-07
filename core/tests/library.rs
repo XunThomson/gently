@@ -238,6 +238,33 @@ fn history_keeps_every_play_and_reports_counts() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// R149：同一本地文件的两种路径写法（反斜杠 / 正斜杠）在最近播放里**只算一首**。
+#[test]
+fn local_history_merges_slash_variants() {
+    let dir = temp_dir("history-local-slash");
+    let paths = AppPaths::resolve(&dir);
+    paths.ensure().unwrap();
+    let ctx = ctx_at(&paths);
+
+    for reference in [
+        r"local:D:\path\to\Music\a.m4s",
+        "local:D:/path/to/Music/a.m4s",
+    ] {
+        let value = call(
+            &ctx,
+            "library.history.push",
+            json!({ "ref": reference, "playedSec": 5, "track": track(reference, "同一首") }),
+        );
+        assert_eq!(value["ok"], json!(true), "{value}");
+    }
+
+    let listed = call(&ctx, "library.history.list", json!({}));
+    let items = listed["data"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "同一文件只显示一行：{items:?}");
+    assert_eq!(items[0]["playCount"], json!(2));
+    assert_eq!(items[0]["id"], json!("local:D:/path/to/Music/a.m4s"));
+}
+
 /// `library.history.clear`：清空播放记录，但**不动收藏与歌单**。
 #[test]
 fn history_can_be_cleared_without_touching_favorites() {

@@ -23,6 +23,8 @@ last_verified: 2026-11-14
 | [G81](#g81) | 最小化几分钟后「软件自己刷新了」：WebView 会冻结/丢弃后台页面 | 软件自己刷新了, background throttling, freeze, discard |
 | [G90](#g90) | Windows 唤醒后 WebView 前端被 Chromium 重载（外部根因） | 唤醒后重载, state 归零, Chromium 重载, tauri issues 8304 |
 | [G91](#g91) | Alt+Tab 每次 visible 都无条件 unminimize 会惊动 WebView2 | Alt+Tab, unminimize, visibilitychange, WebView2 重载 |
+| [G96](#g96) | IDE 编辑后 Alt+Tab 回窗：黑屏 + 启动 loading（0×0 被当成 regular / 重载启动屏被藏掉） | Alt+Tab, 黑屏, loading, 启动屏 |
+| [G98](#g98) | 本地曲目 id 变成 `local:/?/D:/…`：`\\?\` 被折叠坏了，点播放必失败 | 本地音乐无法播放, local:/?/, \\?\, 路径前缀 |
 <!-- toc:end -->
 
 <!-- entries:start -->
@@ -185,5 +187,39 @@ last_verified: 2026-11-14
 - 根因：候选是 `wakeMainWindow()` 在每次 `visibilitychange=visible` 都调用 `unminimize()`，Tauri 把它翻译成一次窗口 restore，部分 WebView2 组合下会重新挂载控制器。
 - 规避：先 `isMinimized()`，只有确实最小化才 `unminimize()`，其余只 `setFocus()`；同一套窗口恢复仍保留路由 / 暂停态播放 / 隐藏 reload 启动屏。
 - 验证：Notepad 切走 2s 再切回，页面 marker 不变；真正睡眠唤醒仍无法本地复现。
+
+<a id="g96"></a>
+## G96 IDE 编辑后 Alt+Tab 回窗：黑屏 + 启动 loading（0×0 被当成 regular / 重载启动屏被藏掉）
+
+<!-- gotcha
+area: windows
+triggers: Alt+Tab, 黑屏, loading, 启动屏, 0x0, innerWidth, shell mode, backgroundThrottling
+platform: windows
+source: R149
+last_verified: 2026-12-05
+-->
+
+- 现象：在 IDE 里输入几秒后按 Alt+Tab 回到 Gently，整窗黑一帧到数秒并像重新启动；Tauri 与 Electron 都能复现，但 Rust 进程没有重启。
+- 根因：三条叠加。①恢复瞬间 `window.innerWidth/innerHeight` 可能为 0×0，`useShellMode` 把它当 `regular`，真实尺寸（mini/regular）到位后整棵外壳**再重建一次**，与 WebView 合成层恢复撞车；②同会话重载时 `index.html` 用 `html.is-resuming #boot-splash{display:none}` 把启动屏藏掉，React 还没挂上时页面只剩 WebView 的黑色合成面；③`body` 有 `background-color` 过渡，而主题变量是 JS 后注入的，重载时 `transparent → #121212` 会形成 alpha 渐变（日志 `bodyBg` 0.016→1），就是「有外壳但没背景」的那几帧。
+- 规避：`resolveStableShellMode()` 在尺寸不可用时**沿用上一次稳定形态**（sessionStorage 记一份，重载后接上）；`is-resuming` 时启动屏不再画图标遮罩，但 `body` 从**第一帧**就有不透明主题底且关闭背景过渡（`html.is-resuming:not([data-window]) body`）；启动屏淡出后移除 `is-resuming`，恢复用户主题。Electron 主窗口 `backgroundThrottling:false` + 非透明 `backgroundColor`；`visibilitychange` 只在「可见且没有焦点」时 `wakeMainWindow()`，Alt+Tab 已经拿到焦点就不再 `setFocus` 惊动 WebView2。
+- 验证：打包版 Alt+Tab 往返（浅/深主题各一次）；`resolveStableShellMode('mini',0,0)==='mini'` 冒烟断言；生产 `dist` 不再产出 Pet/VinylStage chunk（另见 G94）。
+- 诊断：Electron dev（`localhost:1420`）里出现 `navType=reload` 先看 `[vite] beforeFullReload`——改源码会整页重载，不是 Alt+Tab；打包版没有 HMR，才是真实现场。
+- 注意：这不能阻止 Chromium 自己 discard 页面（G90/G81 的外部根因），但能让「恢复/重载」不再表现为黑屏，并把重建次数压到 0。
+
+<a id="g98"></a>
+## G98 本地曲目 id 变成 `local:/?/D:/…`：`\\?\` 被折叠坏了，点播放必失败
+
+<!-- gotcha
+area: windows
+triggers: 本地音乐无法播放, local:/?/, \\?\, 路径前缀, 目录选择器, 扫描, local_tracks, 播放解析
+platform: windows
+source: R149
+last_verified: 2026-12-05
+-->
+
+- 现象：本地曲目能列出，但点播放一定失败；核心日志/数据库里 `local_tracks.path = /?/D:/path/to/Music/…`，`id = local:/?/D:/…`；历史 ref 却是正常的 `local:D:/…`，于是最近播放还可能多一条。
+- 根因：Windows 的 `canonicalize()` 返回 `\\?\D:\…`；`normalize_source_path_str()` 把 `\` 换成 `/` 得到 `//?/D:/…`，再把连续 `/` 折叠成 `/?/D:/…`。目录选择器把 `\\?\` 原样回填，扫描按这个字符串入库，文件实际打不开。
+- 规避：新增 `paths::strip_windows_verbatim()`，`normalize_source_path_str()` 先剥 `\\?\` / `//?/` / 旧 `/?/D:`；`fsbrowse` 的 `analyze/display` 返回前也剥掉 verbatim 前缀；`Store::open` 调用 `repair_local_paths()` 修旧行（冲突时删重复行）。
+- 验证：`strips_windows_verbatim_before_collapsing_slashes`、`repairs_legacy_verbatim_collapsed_paths` 单测；用真实 `%APPDATA%` 库副本跑 daemon，修复后 `playback.resolve` 返回 `audio/mp4` 回环地址，打包版点本地曲目 0:05/4:30 实听。
 
 <!-- entries:end -->

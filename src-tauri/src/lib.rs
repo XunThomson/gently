@@ -268,7 +268,7 @@ pub fn run() {
             // 日志：控制台 + 按天落盘（`<data>/logs/`，保留 7 天）。guard 必须活到进程结束，
             // 否则后台写线程会被提前丢弃——因此挂到 AppState 里。
             let log_guard =
-                logging::init(&std::env::var("GENTLY_LOG").unwrap_or_else(|_| "info".into()), Some(&paths.logs))
+                logging::init(&std::env::var("GENTLY_LOG").unwrap_or_else(|_| logging::default_level()), Some(&paths.logs))
                     .ok()
                     .flatten();
             if let Some(dir) = paths.logs.to_str() {

@@ -3,6 +3,8 @@
 .picker {
     position: relative;
     display: inline-flex;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .trigger {
@@ -10,7 +12,9 @@
     align-items: center;
     gap: var(--space-1);
     height: 26px;
+    width: 100%;
     max-width: 150px;
+    min-width: 0;
     padding: 0 var(--space-2);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-full);

@@ -20,6 +20,18 @@ use tracing_subscriber::EnvFilter;
 /// 日志保留天数（契约 §9）。
 pub const KEEP_DAYS: u64 = 7;
 
+/// 默认日志级别：`GENTLY_DEBUG=1` 时打开 `debug`（核心命令分发 / SQL / 插件细节），
+/// 否则 `info`。显式 `GENTLY_LOG` 永远优先。
+pub fn default_level() -> String {
+    let debug = std::env::var("GENTLY_DEBUG")
+        .map(|value| {
+            let value = value.trim().to_ascii_lowercase();
+            !value.is_empty() && value != "0" && value != "false" && value != "off"
+        })
+        .unwrap_or(false);
+    if debug { "debug".into() } else { "info".into() }
+}
+
 /// 初始化全局日志；返回的 guard **必须活到进程结束**，否则后台写线程会被提前丢弃。
 ///
 /// 级别优先级：`RUST_LOG` 环境变量 > `level` 参数 > `info`。

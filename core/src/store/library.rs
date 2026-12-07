@@ -20,6 +20,17 @@ pub const DEFAULT_PAGE: usize = 50;
 /// 每页上限（契约：1~500）。
 pub const MAX_PAGE: usize = 500;
 
+/// 历史引用归一：本地曲目按源路径规则（反斜杠 → 正斜杠、折叠分隔符）统一。
+///
+/// 为什么：旧版本曾在不同路径写法下给同一个本地文件写过多条历史，最近播放按 ref
+/// 分区就会显示两条一模一样的歌（R149 实测）。新写入与读取都过这里。
+fn canonical_history_ref(reference: &str) -> String {
+    match reference.strip_prefix("local:") {
+        Some(path) => format!("local:{}", crate::paths::normalize_source_path_str(path)),
+        None => reference.to_string(),
+    }
+}
+
 /// 库里存的一条曲目（快照 + 引用）。
 #[derive(Debug, Clone)]
 pub struct StoredTrack {
@@ -141,6 +152,7 @@ impl Store {
         completed: bool,
     ) -> Fallible<()> {
         let conn = self.lock()?;
+        let reference = canonical_history_ref(reference);
         conn.execute(
             "INSERT INTO play_history (ref, source, track, played_sec, completed, played_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -197,6 +209,21 @@ impl Store {
             ))
         })?;
         let mut rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+
+        /* 旧库里的本地历史可能用 `local:D:\\…` / `local:D:/…` 两种写法各存过一行
+           （同一文件、两个 ref）。这里按**规范化后的 ref** 合并显示，避免「最近播放」
+           出现两个一模一样的条目；新写入在 `push_history` 就已规范化。 */
+        let mut merged: Vec<(HistoryRow, i64)> = Vec::with_capacity(rows.len());
+        for (mut row, id) in rows.drain(..) {
+            let key = canonical_history_ref(&row.stored.reference);
+            if let Some(existing) = merged.iter_mut().find(|(item, _)| item.stored.reference == key) {
+                existing.0.play_count += row.play_count;
+                continue;
+            }
+            row.stored.reference = key;
+            merged.push((row, id));
+        }
+        rows = merged;
 
         // 多取的那条只用来判断「还有下一页」；游标必须指向本页最后一条
         let has_more = rows.len() > limit;

@@ -76,7 +76,14 @@ impl Store {
         apply_pragmas(&conn)?;
         let schema_version = migrations::migrate(&mut conn)?;
         tracing::info!(schema_version, migrations = MIGRATIONS.len(), "SQLite 就绪");
-        Ok(Self { conn: Arc::new(Mutex::new(conn)), schema_version })
+        let store = Self { conn: Arc::new(Mutex::new(conn)), schema_version };
+        /* 修旧版本被 `\\?\` → `/?/` 折叠坏掉的本地路径；失败不拦启动 */
+        match store.repair_local_paths() {
+            Ok(0) => {}
+            Ok(count) => tracing::info!(count, "已修复本地曲目路径"),
+            Err(err) => tracing::warn!(%err, "本地曲目路径修复失败"),
+        }
+        Ok(store)
     }
 
     pub fn schema_version(&self) -> i64 {

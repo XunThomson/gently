@@ -29,9 +29,14 @@ export function useAudioEngine(): void {
         return () => audioEngine.setHandlers({});
     }, [setProgress, next, markUnplayable]);
 
-    /* 音源 → 引擎 */
+    /* 音源 → 引擎。
+       注意 `audioUrl` 为空不只是「还没解析好」：当前曲目解析失败、或刚切到下一首时，
+       元素里还留着上一首的地址；不显式 stop 就会「界面说播不了，旧歌还在响/进度还在走」。 */
     useEffect(() => {
-        if (!audioUrl) return;
+        if (!audioUrl) {
+            audioEngine.stop();
+            return;
+        }
         audioEngine.load(audioUrl);
     }, [audioUrl]);
 

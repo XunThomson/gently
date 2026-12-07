@@ -36,6 +36,7 @@ import type {
     WebLoginResult,
 } from '../api';
 import {invokeHostEntry, isHost} from './host';
+import {debugLog} from '../utils/debugLog';
 
 /** 唯一入口命令名（Tauri 命令 / Electron sidecar 的 entry 都用它） */
 const ENTRY = 'core_invoke';
@@ -53,6 +54,29 @@ function fail(code: CoreErrorCode, message: string, traceId = 'client'): CoreRes
  * @param command 契约名，如 `system.status`（见 `docs/contracts/local-core-api.md`）
  * @param params 命令参数对象（缺省为空对象）
  */
+/** 日志里脱敏 + 截断：绝不把凭据/token/cookie 原样写进可导出的调试日志。 */
+function summarize(value: unknown, depth = 0): unknown {
+    if (value === null || value === undefined) return value;
+    if (typeof value === 'string') return value.length > 180 ? `${value.slice(0, 180)}…` : value;
+    if (typeof value === 'number' || typeof value === 'boolean') return value;
+    if (typeof value === 'function') return '[function]';
+    if (depth >= 4) return '[deep]';
+    if (Array.isArray(value)) {
+        const head = value.slice(0, 6).map((item) => summarize(item, depth + 1));
+        return value.length > 6 ? [...head, `…+${value.length - 6}`] : head;
+    }
+    if (typeof value === 'object') {
+        const out: Record<string, unknown> = {};
+        for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+            out[key] = /token|cookie|password|secret|credential|authorization|session/i.test(key)
+                ? '***'
+                : summarize(item, depth + 1);
+        }
+        return out;
+    }
+    return String(value);
+}
+
 export async function invokeCore<T>(
     command: string,
     params: Record<string, unknown> = {},
@@ -61,15 +85,33 @@ export async function invokeCore<T>(
         return fail('common.unsupported_platform', '当前不在桌面宿主中，浏览器预览使用 mock 数据');
     }
 
+    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    debugLog('core', `→ ${command}`, {params: summarize(params)});
     try {
         const result = await invokeHostEntry<CoreResult<T>>(ENTRY, {command, params});
+        const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt);
 
         // 核心保证返回信封；这里再挡一次，避免调用方拿到 undefined 才炸（版本不匹配时会发生）
         if (result && typeof result === 'object' && 'ok' in result) {
+            debugLog('core', `← ${command}`, {
+                ms,
+                ok: result.ok,
+                traceId: result.traceId,
+                ...(result.ok
+                    ? {data: summarize(result.data)}
+                    : {error: result.error, errorCode: result.error.code}),
+            });
             return result;
         }
+        debugLog('core', `← ${command}（无信封）`, {ms, result: summarize(result)});
         return fail('common.internal', `命令 ${command} 未返回契约信封`);
     } catch (err) {
+        const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt);
+        debugLog('core', `✕ ${command}`, {
+            ms,
+            error: err instanceof Error ? err.message : String(err),
+            stack: err instanceof Error ? err.stack : undefined,
+        });
         return fail('common.internal', err instanceof Error ? err.message : String(err));
     }
 }
@@ -133,11 +175,22 @@ async function invokeHost<T>(entry: string, args: Record<string, unknown>): Prom
     if (!coreAvailable()) {
         return fail('common.unsupported_platform', '当前不在桌面宿主中，浏览器预览不支持该操作');
     }
+    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    debugLog('host', `→ ${entry}`, {args: summarize(args)});
     try {
         const result = await invokeHostEntry<CoreResult<T>>(entry, args);
-        if (result && typeof result === 'object' && 'ok' in result) return result;
+        const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt);
+        if (result && typeof result === 'object' && 'ok' in result) {
+            debugLog('host', `← ${entry}`, {ms, ok: result.ok, traceId: result.traceId});
+            return result;
+        }
+        debugLog('host', `← ${entry}（无信封）`, {ms});
         return fail('common.internal', `宿主命令 ${entry} 未返回契约信封`);
     } catch (err) {
+        debugLog('host', `✕ ${entry}`, {
+            error: err instanceof Error ? err.message : String(err),
+            stack: err instanceof Error ? err.stack : undefined,
+        });
         return fail('common.internal', err instanceof Error ? err.message : String(err));
     }
 }

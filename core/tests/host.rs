@@ -783,7 +783,7 @@ module.exports = {
 }
 
 #[test]
-fn crypto_js_subset_reports_algorithms_it_does_not_have() {
+fn crypto_js_subset_supports_sha1_and_reports_algorithms_it_does_not_have() {
     let (paths, dir) = temp_paths("shim-crypto-missing");
     let host = load_compat(
         &paths,
@@ -796,9 +796,24 @@ module.exports = {
 "#,
     );
 
+    // R149：SHA1 已补进垫片（社区插件签名常用）；SHA512 仍然明确报缺。
+    let json = host.call(COMPAT_ID, "search", "[]").expect("SHA1 应可用");
+    assert_eq!(json, "\"a9993e364706816aba3e25717850c26c9cd0d89d\"");
+    host.unload(COMPAT_ID);
+
+    let host = load_compat(
+        &paths,
+        MockTransport::with("https://api.example.com/", "{}"),
+        r#"
+const CryptoJS = require('crypto-js');
+module.exports = {
+    async search() { return CryptoJS.SHA512('abc').toString(); },
+};
+"#,
+    );
     let err = host.call(COMPAT_ID, "search", "[]").unwrap_err();
     assert_eq!(err.code, ErrorCode::PluginRuntimeError, "{err:?}");
-    assert!(err.message.contains("crypto-js 子集不包含 SHA1"), "错误要说清缺什么：{}", err.message);
+    assert!(err.message.contains("crypto-js 子集不包含 SHA512"), "错误要说清缺什么：{}", err.message);
 
     host.unload(COMPAT_ID);
     std::fs::remove_dir_all(&dir).ok();

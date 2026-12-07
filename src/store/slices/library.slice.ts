@@ -1,6 +1,7 @@
 import {appConfig} from '../../config/app.config';
 import {importedMusicDir, libraryService} from '../../services';
 import {importedTracksOf} from '../../utils/importNote';
+import {debugLog} from '../../utils/debugLog';
 import type {LibraryActions, LibraryState, StoreCtx} from '../types';
 
 /** 本地曲库与最近播放切片 */
@@ -77,6 +78,13 @@ export function createLibrarySlice(ctx: StoreCtx) {
         recordPlay(track) {
             const {recent} = ctx.getState().library;
             const prev = recent.find((r) => r.id === track.id);
+            debugLog('history', '界面最近播放写入', {
+                id: track.id,
+                source: track.source,
+                title: track.title,
+                prev: !!prev,
+                recentIds: recent.slice(0, 8).map((item) => item.id),
+            });
             const next = [
                 {...track, playedAt: Date.now(), playCount: (prev?.playCount ?? 0) + 1},
                 ...recent.filter((r) => r.id !== track.id),

@@ -275,6 +275,9 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-2);
+    /* 弹性列必须允许收缩：否则右栏的 min-content 会向左溢出压住传输按钮 */
+    min-width: 0;
+    overflow: hidden;
 }
 
 .iconBtn {
@@ -367,9 +370,12 @@
     align-items: center;
     gap: var(--space-1);
     min-width: 0;
+    overflow: hidden;
 }
 
-@media (max-width: 700px) {
+/* 右栏先收「音源 / 音质」这两个最宽的选择器；它们在功能抽屉里仍有入口
+   （`ActionsPanel showSourceQuality` 常开）。比它更晚收的是队列与更多功能。 */
+@media (max-width: 1000px) {
     .pickers {
         display: none;
     }

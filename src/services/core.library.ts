@@ -20,6 +20,7 @@ import type {
 import {coreAvailable, invokeCore} from './core.bridge';
 import {CORE_EVENTS} from './core.events';
 import {trackReference} from '../utils/downloadQueue';
+import {debugLog} from '../utils/debugLog';
 
 /** 从曲目派生统一引用：`id` 是完整引用 `source:trackId`（实现在 `utils/downloadQueue`，全局只有一份）。 */
 export function trackRefOf(track: Track): TrackRef {
@@ -108,7 +109,9 @@ export function coreDeletePlaylist(id: string): Promise<CoreResult<unknown>> {
 
 /** 记一次播放（写历史；`track` 是快照，离线也能列出）。 */
 export function corePushHistory(track: Track, playedSec = 0, completed = false): Promise<CoreResult<unknown>> {
-    return write('library.history.push', {ref: trackRefOf(track), playedSec, completed, track});
+    const ref = trackRefOf(track);
+    debugLog('history', 'history.push', {ref: ref.id, id: track.id, source: track.source, title: track.title});
+    return write('library.history.push', {ref, playedSec, completed, track});
 }
 
 /**
@@ -123,8 +126,17 @@ export function corePlaybackReport(
     input: {source?: string; quality?: string; playedSec?: number; completed?: boolean} = {},
 ): Promise<CoreResult<unknown>> {
     const source = input.source ?? track.source;
+    const ref = trackRefOf(track);
+    debugLog('history', 'playback.report', {
+        ref: ref.id,
+        id: track.id,
+        source,
+        playedSec: input.playedSec ?? 0,
+        completed: input.completed ?? false,
+        title: track.title,
+    });
     return write('playback.report', {
-        ref: trackRefOf(track),
+        ref,
         source,
         ...(input.quality ? {quality: input.quality} : {}),
         playedSec: Math.max(0, Math.round(input.playedSec ?? 0)),

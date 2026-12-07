@@ -27,6 +27,7 @@ import type {
 import type {Album, CuratedPlaylist, GroupedTrack, Track, TrackQuality} from '../types';
 import {coreAvailable, invokeCore} from './core.bridge';
 import {CORE_EVENTS} from './core.events';
+import {debugLog} from '../utils/debugLog';
 
 /** 搜索时的逐源回调（流式：一个源返回就回调一次）。 */
 export interface SearchHandlers {
@@ -215,6 +216,13 @@ export async function coreResolveUrl(
         ref: reference,
         quality,
         ...(candidates && candidates.length > 0 ? {candidates} : {}),
+    });
+    debugLog('playback', 'playback.resolve 返回', {
+        reference,
+        quality,
+        ok: result.ok,
+        data: result.ok ? result.data : null,
+        error: result.ok ? null : result.error,
     });
     if (!result.ok || result.data === null) return null;
 

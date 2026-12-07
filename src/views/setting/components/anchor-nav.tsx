@@ -16,8 +16,8 @@ export interface AnchorNavProps {
 /**
  * 设置分组锚点导航。
  *
- * 桌面：左侧竖排 sticky，点击滚到对应分组，滚动时高亮当前组；
- * 窄窗口：由 CSS 退化成吸顶的横向 chips（同一份 DOM，不额外分支）。
+ * 桌面：左侧竖排 sticky（原方案，扫描分组更快）；窄窗口：吸顶横向 chips，
+ * 放不下就换行（不产生横向滚动条）。点击滚到对应分组，滚动时高亮当前组。
  *
  * 「当前组」用 IntersectionObserver 判定而不是监听 scroll：真正的滚动容器是
  * 外壳的 main 区域（`overflow: auto`），scroll 事件不冒泡，监听 window 收不到。

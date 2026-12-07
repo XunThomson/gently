@@ -22,8 +22,56 @@
        * 只用**品牌图形**（/logo.png 的应用图标），不放项目名字；
        * 颜色写死不依赖主题（此时主题变量还没注入）。
        */
+      /*
+       * 同会话重载（后台恢复 / WebView 重挂）时**不要直接藏掉启动屏**。
+       * R145 曾用 display:none 想让重载「无感」，结果 React 还没挂上时页面只剩
+       * WebView 的黑色合成面——用户看到的是「黑屏 + loading」。这里保留品牌背景，
+       * 只关掉呼吸动画，让恢复过程始终有东西可画。
+       */
+      /*
+       * 同会话重载：不画图标遮罩，只留一层与主题同色的底。
+       * 真正冷启动仍显示品牌启动屏；重载时用户看到的顺序变成
+       * 「正常页 → 同色底 → 外壳 → 背景」，而不是「正常页 → 图标层 → 空白」。
+       */
       html.is-resuming #boot-splash {
-        display: none;
+        opacity: 0;
+        pointer-events: none;
+        transition: none;
+      }
+
+      html.is-resuming {
+        background: #f6f6fa;
+      }
+
+      /*
+       * 重载时 body 必须从**第一帧就是不透明主题底**。
+       * global.css 的 body 有 background-color 过渡；主题变量是 JS later 注入的，
+       * 初始 transparent → #121212 会形成 0.016→1 的 alpha 渐变（日志里的
+       * bodyBg 序列），用户看到「有外壳但没背景」的那几帧。
+       */
+      body {
+        background-color: #f6f6fa;
+      }
+
+      html.is-resuming:not([data-window]) body,
+      html:not([data-ready]):not([data-window]) body {
+        background-color: #f6f6fa;
+        transition: none;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        html.is-resuming {
+          background: #0f0f14;
+        }
+
+        body {
+          background-color: #0f0f14;
+        }
+
+        html.is-resuming:not([data-window]) body,
+        html:not([data-ready]):not([data-window]) body {
+          background-color: #0f0f14;
+        }
       }
       #boot-splash {
         position: fixed;

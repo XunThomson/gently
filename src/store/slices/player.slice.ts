@@ -7,6 +7,7 @@ import {shouldRefreshStreamOnResume} from '../../utils/playbackResume';
 import {pickShuffleIndex} from '../../utils/shuffle';
 import {clampLyricsOffset, readLyricsOffset, writeLyricsOffset} from '../../utils/lyricsOffset';
 import {toLyricLines} from '../../utils/lyrics';
+import {debugLog} from '../../utils/debugLog';
 import {
     appliedLyricsRef,
     clearLyricsChoice,
@@ -333,6 +334,12 @@ export function createPlayerSlice(
              * 空 qualities 表示来源没声明，保留首选档位交给插件自己处理。
              */
             const quality = pickQuality(candidate.qualities, preferredQuality) ?? preferredQuality;
+            debugLog('player', 'resolve: 开始', {
+                playId,
+                source: candidate.source,
+                id: candidate.track.id,
+                quality,
+            });
             const resolved = await catalogService.resolveUrl(
                 candidate.track,
                 quality,
@@ -340,9 +347,19 @@ export function createPlayerSlice(
             );
 
             // 解析期间切歌则整体放弃
-            if (ctx.getState().player.current?.playId !== playId) return;
+            if (ctx.getState().player.current?.playId !== playId) {
+                debugLog('player', 'resolve: 已切歌，丢弃结果', {playId, resolved: !!resolved});
+                return;
+            }
 
             if (resolved) {
+                debugLog('player', 'resolve: 成功', {
+                    playId,
+                    source: resolved.source,
+                    quality: resolved.quality,
+                    url: resolved.url,
+                    currentId: ctx.getState().player.current?.id,
+                });
                 patch({
                     audioUrl: resolved.url,
                     playable: true,
@@ -371,6 +388,18 @@ export function createPlayerSlice(
          */
         const stillCurrent = ctx.getState().player.current?.playId === playId;
         const strict = coreAvailable();
+        /* 本地文件解析不到：给出比「没有可用音源」更可行动的原因（文件被删/移动/不可读） */
+        /* 只有「候选全是本地文件」时才改说本地原因；混合候选全失败仍按「没有可用音源」说 */
+        const localFailed =
+            ordered.length > 0 && ordered.every((candidate) => candidate.source === 'local');
+        debugLog('player', 'resolve: 全部候选失败', {
+            playId,
+            stillCurrent,
+            failed,
+            localFailed,
+            currentId: ctx.getState().player.current?.id,
+            currentSource: ctx.getState().player.current?.source,
+        });
         patch({
             audioUrl: null,
             playable: false,
@@ -380,7 +409,10 @@ export function createPlayerSlice(
             ...(stillCurrent && strict
                 ? {
                     playing: false,
-                    playbackError: {...failure, failedSources: [...failed]},
+                    playbackError: {
+                        ...(failure.kind === 'noSource' && localFailed ? {kind: 'localMissing'} : failure),
+                        failedSources: [...failed],
+                    },
                 }
                 : {}),
         });
@@ -443,6 +475,20 @@ export function createPlayerSlice(
 
         const current: NowPlaying = {...track, playId: ++playSeq};
         const candidates = candidatesOf(track);
+        debugLog('player', 'start', {
+            playId: current.playId,
+            id: current.id,
+            source: current.source,
+            title: current.title,
+            durationSec: current.durationSec,
+            candidates: candidates.map((candidate) => ({
+                source: candidate.source,
+                id: candidate.track.id,
+                qualities: candidate.qualities,
+            })),
+            queueLength: queue.length,
+            index,
+        });
         // 新的一次播放：上一次手动挑的歌词不再相关
         manualLyricsPlayId = null;
 
@@ -681,6 +727,14 @@ export function createPlayerSlice(
         markUnplayable(message) {
             const {current, candidates, failedSources, activeSource} = ctx.getState().player;
             if (!current) return;
+            debugLog('player', 'markUnplayable', {
+                playId: current.playId,
+                id: current.id,
+                source: current.source,
+                activeSource,
+                failedSources,
+                message,
+            });
             /* 把「正在用的这个源」记为失败，然后拿剩下的候选再解析一次：
                多源的意义就在这里——A 源给的地址 403 了，B 源通常还能放。 */
             const failed =
@@ -747,6 +801,7 @@ export function createPlayerSlice(
         retryPlayback() {
             const {current, candidates} = ctx.getState().player;
             if (!current) return;
+            debugLog('player', 'retryPlayback', {id: current.id, source: current.source, candidates: candidates.length});
             pausedAt = null;
             // 用户显式重试：媒体重试额度也重置一次（不然第二次点击会直接判死）
             mediaRetryPlayId = null;
@@ -763,6 +818,7 @@ export function createPlayerSlice(
         recoverPlayback() {
             const {current, candidates, elapsed} = ctx.getState().player;
             if (!current) return;
+            debugLog('player', 'recoverPlayback', {id: current.id, source: current.source, elapsed});
             pausedAt = null;
             // 与「点重试」不同：这里是用户没做任何操作时的自动恢复，必须**接着原进度**播
             mediaRetryPlayId = null;

@@ -1,4 +1,4 @@
-import {useEffect, useState} from "react";
+import {lazy, Suspense, useEffect, useState} from "react";
 import {Outlet, useLocation} from "react-router";
 import {LMRLayout, TMBLayout} from "./components/layout";
 import {BackgroundVideo} from "./components/shell/background";
@@ -9,9 +9,8 @@ import {RouteError} from "./components/ui/route-error";
 import {TitleBar} from "./components/shell/title-bar";
 import {Sidebar} from "./components/shell/sidebar";
 import {PlayerBar} from "./components/shell/player-bar";
-import {PetHost} from "./pet";
 import {appRoutes, buildMenuRoutes} from "./router/meta.tsx";
-import {devPagesEnabled} from "./config/devPages";
+import {devPagesEnabled, petFeatureEnabled} from "./config/devFeatures";
 import {usePlayerEngine} from "./hooks/usePlayerEngine";
 import {useAudioEngine} from "./hooks/useAudioEngine";
 import {useDownloadEngine} from "./hooks/useDownloadEngine";
@@ -19,13 +18,23 @@ import {useDesktopLyricsBridge} from "./hooks/useDesktopLyricsBridge";
 import {usePetWindowBridge} from "./hooks/usePetWindowBridge";
 import {useSleepTimer} from "./hooks/useSleepTimer";
 import {useShellMode} from "./hooks/useShellMode";
+import {useCompactLayout} from "./hooks/useCompactLayout";
 import {useClampedShell} from "./hooks/useClampedShell";
 import {useActions, store, useSelect} from "./store";
 import {isHost, probeCore, windowService} from "./services";
 import {rememberLastRoute} from "./utils/lastRoute";
 import {writeLastPlayback} from "./utils/lastPlayback";
+import {debugLog} from "./utils/debugLog";
 import {useTheme} from "./theme";
 import './App.css';
+
+/**
+ * 宠物宿主只在开发名单开启时懒加载：生产构建里 `petFeatureEnabled` 是常量 false，
+ * Rollup 会把这条动态导入整块摇掉（宠物 chunk 不产出）。
+ */
+const PetHost = petFeatureEnabled
+    ? lazy(() => import('./pet/PetHost').then((module) => ({default: module.PetHost})))
+    : null;
 
 /**
  * 应用外壳：动态背景 / 标题栏 / 侧边导航 + 路由内容 / 播放条。
@@ -45,12 +54,15 @@ export default function App() {
     /* 下载任务也要在启动时加载：业务列表的「已下载」标记依赖它，不能等用户先点开下载页 */
     const {load: loadDownloads} = useActions().download;
     const mode = useShellMode();
+    /* 480–960 的窄桌面：侧栏收图标栏、标题栏收品牌文字（不是外壳形态变化） */
+    const compact = useCompactLayout();
     /* 换页时复位路由错误边界（R137）：某一页渲染抛错不该连累之后打开的页面 */
     const location = useLocation();
     /* WebView 重载（后台久了被丢弃/恢复）时回到原页：只记 pathname+search，
        不跨冷启动（sessionStorage），见 `utils/lastRoute.ts` */
     useEffect(() => {
         rememberLastRoute(`${location.pathname}${location.search}`);
+        debugLog('router', 'route', {path: location.pathname, search: location.search});
     }, [location.pathname, location.search]);
 
     /**
@@ -84,6 +96,14 @@ export default function App() {
     useEffect(() => {
         const wake = () => {
             if (document.visibilityState !== 'visible') return;
+            /* 已经拿到系统焦点（Alt+Tab 的正常结果）就不要再 setFocus：
+               G91 的教训是，对未最小化窗口反复 restore/setFocus 会惊动 WebView2，
+               恢复过程被误当成一次页面重载。只有「可见但没焦点」才需要叫一次。 */
+            if (document.hasFocus()) {
+                debugLog('focus', '可见且已有焦点，跳过 wake');
+                return;
+            }
+            debugLog('focus', '可见但无焦点，调用 wakeMainWindow');
             void windowService.wakeMainWindow();
             window.dispatchEvent(new Event('resize'));
         };
@@ -103,6 +123,10 @@ export default function App() {
        焦点事件本身不保证触发 visibilitychange，这里主动强制一次布局/重绘。 */
     useEffect(() => {
         const repaint = () => {
+            debugLog('focus', 'focus 强制重绘', {
+                inner: `${window.innerWidth}x${window.innerHeight}`,
+                visibility: document.visibilityState,
+            });
             document.documentElement.dataset.focusTick = String(Date.now());
             window.dispatchEvent(new Event('resize'));
             requestAnimationFrame(() => {
@@ -120,7 +144,11 @@ export default function App() {
        之前看门狗在启动空档里也可能判定，退后台回来时更容易误报。 */
     useEffect(() => {
         document.documentElement.dataset.ready = '1';
+        debugLog('boot', 'App 首次挂载完成', {mode, inner: `${window.innerWidth}x${window.innerHeight}`});
     }, []);
+    useEffect(() => {
+        debugLog('shell', 'App 使用外壳', {mode, compact, path: location.pathname});
+    }, [mode, compact, location.pathname]);
 
     /* 浏览器预览没有原生窗口可 resize：展开后先用本地开关回到完整界面；
        形态变化（如再次跨过断点）才清除，避免每个像素的 resize 都重渲染外壳。 */
@@ -166,7 +194,7 @@ export default function App() {
     /** 夜间柔光：浅色主题白色面积大，按用户偏好把整屏压暗一点（0 = 关闭） */
     const screenDim = useSelect((s) => s.ui.screenDim);
     /* 手机端没有「独立宠物窗口」这种东西（P4 才谈替代方案），所以桥直接不启用 */
-    usePetWindowBridge(petEnabled && mode !== "mobile", petRevision);
+    usePetWindowBridge(petFeatureEnabled && petEnabled && mode !== "mobile", petRevision);
 
     const restoreFull = () => {
         void windowService.restoreFromMini();
@@ -220,12 +248,6 @@ export default function App() {
         );
     }
 
-    // const compact = mode === "compact";
-    const compact = false; // 由于移除compact mode，但目前仍然需要保留相关部分内容，经过考量部分相关内容可沿用，无需全部修改，故暂时写为false，待后续适配
-
-
-    /// todo! 经过考量，发现页的demo不适合放在发现页，并没有想到什么好的适配方案，主题的存在使得该demo的背景适配存在困难，故考虑在歌词页添加一个主题切换btn，点击后进入沉浸模式
-
     return (
         <div className="app" data-shell={mode} ref={shellRef}>
             <BackgroundVideo/>
@@ -268,9 +290,12 @@ export default function App() {
             {/* 全局二次确认（危险操作）：由 useConfirm() 触发 */}
             <ConfirmHost/>
 
-            {/* 宠物宿主：内置宠物住在独立窗口（`pet`），主窗口这里默认什么都不注册，
-                所以渲染 null；保留它是给「第三方宠物定义想画在应用里」留的口子 */}
-            <PetHost/>
+            {/* 宠物宿主：只在开发名单开启时存在（生产不产出宠物 chunk） */}
+            {PetHost && (
+                <Suspense fallback={null}>
+                    <PetHost/>
+                </Suspense>
+            )}
 
             {/* 夜间柔光覆盖层：pointer-events: none，只压暗不挡操作 */}
             <div className="app__screen-dim" style={{opacity: screenDim / 100}} aria-hidden="true"/>

@@ -29,6 +29,7 @@ last_verified: 2026-11-14
 | [G61](#g61) | 通知栏歌词：只在页面算一行，别把时间轴搬进原生 | 通知栏歌词, DISPLAY_SUBTITLE, metadata size=3, dumpsys |
 | [G62](#g62) | 给通知/锁屏喂进度：时长是异步到的、位置跳变要算跳变 | position=-1, METADATA_KEY_DURATION, 进度条, seekSeq |
 | [G94](#g94) | 「LX 源」没有 search：别把它当可搜索音源 | LX, 洛雪, 自定义源, 兼容模式 |
+| [G97](#g97) | 当前曲目解析失败时，上一首的 `<audio>` 还在响：进度和 UI 一起错位 | 本地音乐无法播放, 音频不同步, 最近播放重复, 进度条还在走 |
 <!-- toc:end -->
 
 <!-- entries:start -->
@@ -287,5 +288,22 @@ last_verified: 2026-12-04
 - 根因：LX 官方自定义源 API **只有 `musicUrl` / `lyric` / `pic`，没有 search**（[官方文档](https://lxmusic.toside.cn/desktop/custom-source)）。LX 的搜索由应用自己实现，源只负责「给定平台曲目 id → 解析播放地址/歌词/封面」。我们的应用没有平台内置搜索，所以 LX 源无法独立产生曲目。
 - 规避：R148 起沙箱提供 `lx` 兼容层并按**解析源**导入（`musicUrl`→`getMediaSource`、`lyric`→`getLyric`；**只有扩展源声明了 search 才有 Search 能力**）。标准 LX 源**不会进搜索**，UI 必须标 `LX 解析源`，不得写成「可搜索音源」；要搜歌用 MusicFree 插件。一个文件里的多个源会按声明顺序依次尝试（`tx/wy/kg/kw/mg`），第一个成功的生效；多源选择 UI 仍未做。将来接「平台曲目 id」入口时，仍按「解析增强，不是音源」呈现。
 - 验证：`cargo test -p gently-core --test commonjs lx_sources_are_accepted_as_resolve_only`、`lx_probe_exposes_source_metadata`、`lx_extension_source_may_declare_search`；`cargo test -p gently-core --test host lx_source_resolves_media_and_lyric_through_the_host`、`lx_multi_source_tries_in_order_and_unions_capabilities`；契约 §5.4 的 LX 说明与 ADR-0006 的能力边界。
+
+<a id="g97"></a>
+## G97 当前曲目解析失败时，上一首的 `<audio>` 还在响：进度和 UI 一起错位
+
+<!-- gotcha
+area: playback
+triggers: 本地音乐无法播放, 音频不同步, 最近播放重复, 进度条还在走, audioUrl null, stop, 旧音频
+platform: desktop
+source: R149
+last_verified: 2026-12-05
+-->
+
+- 现象：本地曲目解析失败，播放条显示「无法播放 · 重试 · 换源」，但进度条仍按上一首的 4:16 在走；再点另一首时声音已经是新歌，播放条标题还是失败的那首。
+- 根因：`audioUrl` 置空只影响 store，`<audio>` 元素里仍保留上一首的 `src` 并继续播放；`timeupdate` 继续把旧歌进度写回当前曲目。UI 与声音因此分叉。
+- 规避：`useAudioEngine` 在 `audioUrl` 为空时调用 `audioEngine.stop()`（pause + 移除 src + load），切歌/解析失败/媒体报错都先清旧音频；失败原因用 `PlaybackFailure.localMissing` 单独说明。
+- 另一条同源问题：本地历史 ref 的 `\` 与 `/` 两种写法各存一行。核心 `canonical_history_ref()` 在写入与列出时统一，最近播放按规范化 ref 合并。
+- 验证：`library.local` 单曲解析失败 + 上一首正在播时，旧音频立即停、进度不再走；`local_history_merges_slash_variants` 单测；打包版点本地/最近播放实听。
 
 <!-- entries:end -->

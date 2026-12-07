@@ -6,6 +6,7 @@ import {useTheme} from '../../../theme';
 import {wrapWebWallpaper} from '../../../utils/backgroundWeb';
 import {isMobilePlatform} from '../../../utils/platform';
 import {useShellMode} from '../../../hooks/useShellMode';
+import {debugLog} from '../../../utils/debugLog';
 import styles from './BackgroundVideo.module.css';
 
 /**
@@ -172,25 +173,23 @@ export function BackgroundVideo() {
     }, [objectUrl, background.options.playbackRate]);
 
     /*
-     * 窗口失焦 / 最小化时**暂停视频**，而不是卸载背景：
-     * 用户希望切出去再回来时壁纸还在，只是不要在后台继续解码。
-     * 网页壁纸没有可靠的外部暂停信号（静态 iframe 无 JS 控制），保持挂载；
-     * iframe 自身的动画仍受沙箱内容控制，但不会让应用丢失背景。
+     * 只在**真正隐藏**（最小化 / 切到其他虚拟桌面）时暂停视频；普通失焦不暂停。
+     *
+     * 为什么改掉「blur 就 pause」：Alt+Tab 到 IDE 再回来，每次 focus 都要重新
+     * `play()`，解码器会短暂吐不出画面——日志里每次 focus 都出现 `视频开始播放`，
+     * 看起来就像「背景重新加载」。窗口仍可见时保持解码，回窗没有这一帧。
+     * 网页壁纸没有可靠的外部暂停信号（静态 iframe 无 JS 控制），保持挂载。
      */
     useEffect(() => {
         const video = videoRef.current;
         if (!video || !active || isWeb) return;
         const sync = () => {
-            if (document.hidden || !document.hasFocus()) video.pause();
+            if (document.hidden) video.pause();
             else void video.play().catch(() => undefined);
         };
         sync();
-        window.addEventListener('focus', sync);
-        window.addEventListener('blur', sync);
         document.addEventListener('visibilitychange', sync);
         return () => {
-            window.removeEventListener('focus', sync);
-            window.removeEventListener('blur', sync);
             document.removeEventListener('visibilitychange', sync);
         };
     }, [active, videoSrc, isWeb]);
@@ -295,6 +294,14 @@ export function BackgroundVideo() {
         const root = document.documentElement;
         if (active) root.dataset.videoBg = 'on';
         else delete root.dataset.videoBg;
+        debugLog('background', active ? '背景已激活' : '背景未激活', {
+            kind: background.kind,
+            hasAsset: !!background.asset,
+            videoSrc: !!videoSrc,
+            web: !!webHtml,
+            loadFailed,
+            mini,
+        });
 
         return () => {
             delete root.dataset.videoBg;
@@ -336,7 +343,12 @@ export function BackgroundVideo() {
                         loop
                         playsInline
                         preload="auto"
-                        onError={() => setLoadFailed(true)}
+                        onPlaying={() => debugLog('background', '视频开始播放')}
+                        onLoadedData={() => debugLog('background', '视频首帧就绪')}
+                        onError={() => {
+                            debugLog('background', '视频加载失败', {src: videoSrc});
+                            setLoadFailed(true);
+                        }}
                     />
                 )
             )}

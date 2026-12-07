@@ -53,6 +53,27 @@ export default defineConfig(async () => ({
     define: {
         __APP_VERSION__: JSON.stringify(pkg.version),
         __GENTLY_BUNDLED_BG__: JSON.stringify(bundledBackground),
+        /* 开发内容生产隔离（R149）：这些布尔值在**构建期**定死，Rollup 才能把
+           对应路由 / 懒加载 / 页面 chunk 整块摇掉。名单本身仍只有
+           `src/config/devFeatures.ts` 一份；这里只负责把环境变量变成常量。 */
+        // @ts-expect-error process is a nodejs global
+        __GENTLY_DEV_PAGES__: JSON.stringify(
+            // @ts-expect-error process is a nodejs global
+            process.env.VITE_DEV_PAGES === '1' ||
+                // @ts-expect-error process is a nodejs global
+                (process.env.VITE_DEV_FEATURES ?? '')
+                    .split(',')
+                    .some((item: string) => item.trim() === 'hot' || item.trim() === 'immersion'),
+        ),
+        // @ts-expect-error process is a nodejs global
+        __GENTLY_DEV_PET__: JSON.stringify(
+            // @ts-expect-error process is a nodejs global
+            process.env.VITE_DEV_PET === '1' ||
+                // @ts-expect-error process is a nodejs global
+                (process.env.VITE_DEV_FEATURES ?? '')
+                    .split(',')
+                    .some((item: string) => item.trim() === 'pet'),
+        ),
     },
 
     // .m4s 不在 Vite 默认资源类型里，需要显式声明为静态资源

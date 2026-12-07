@@ -1,15 +1,27 @@
 ---
 status: active
 kind: plan
-last_verified: 2026-12-04
+last_verified: 2026-12-05
 owner: gently
-scope: 开发期页面（发现页 / 沉浸页）的范围、开关、验收与转正清单
-tldr: `/hot`（发现，Three.js 黑胶舞台）与 `/immersion`（沉浸页，3D 系统窗口）仍在视觉/交互迭代，**不进生产版本**：由 `src/config/devPages.ts` 在构建期裁掉路由、菜单入口、歌词页入口与页面 chunk；本轮（R148）起把精力转到生态适配。转正前必须过本页的验收清单。
+scope: 开发内容（发现页 / 沉浸页 / 宠物）的生产隔离名单、开关、验收与转正清单
+tldr: 所有开发内容登记在 `src/config/devFeatures.ts`：`hot`（发现页）、`immersion`（沉浸页）、`pet`（宠物系统）。生产构建默认全部关闭——路由、菜单、设置分组、窗口与 chunk 都不出现；R149 已实测生产 `dist` 不含 Pet/VinylStage chunk。
 ---
 
-# 开发期页面计划（不进生产）
+# 开发内容生产隔离计划（不进生产）
 
-> 一句话：这两页现在是**开发样机**，不是交付功能。生产构建里它们不存在；不要为了截图方便把开关默认打开。
+> 一句话：名单里的功能都是**开发样机**，不是交付功能。生产构建里它们不存在；不要为了截图方便把开关默认打开。
+
+## 0. 名单（唯一事实）
+
+| id | 内容 | 生产隔离点 |
+|---|---|---|
+| `hot` | 发现页（Three.js 黑胶舞台） | 路由 / 侧栏 / chunk |
+| `immersion` | 沉浸页（整页 3D 唱机） | 路由 / 歌词页入口 / chunk |
+| `pet` | 宠物系统（pet-core / 独立窗口 / 控制面板） | 路由外的主窗口宿主、设置分组、Tauri/Electron 窗口、chunk |
+
+- 新开发内容**必须先登记**到 `DEV_FEATURES`，再接入对应的构建常量（`__GENTLY_DEV_PAGES__` / `__GENTLY_DEV_PET__`）；
+- 打开方式：`pnpm dev` 全开；预览包 `VITE_DEV_PAGES=1`（页面）或 `VITE_DEV_PET=1` / `VITE_DEV_FEATURES=pet`（宠物）；
+- 生产构建（`pnpm build` / `pnpm tauri build`）不设置这些变量，名单内功能一律不进产物。
 
 ## 1. 范围与现状
 
@@ -23,11 +35,11 @@ tldr: `/hot`（发现，Three.js 黑胶舞台）与 `/immersion`（沉浸页，3
 
 ## 2. 开关（唯一事实）
 
-- 代码：`src/config/devPages.ts` 的 `devPagesEnabled`（`import.meta.env.DEV || VITE_DEV_PAGES === '1'`）。
+- 代码：`src/config/devFeatures.ts`；构建期常量为 `__GENTLY_DEV_PAGES__` / `__GENTLY_DEV_PET__`（由 `vite.config.ts` 注入）。
 - 默认：`pnpm dev` / `pnpm tauri dev` / `pnpm electron:dev` 开启；**`pnpm build` / 打包默认关闭**。
-- 需要给评审打「带开发页的预览包」：`VITE_DEV_PAGES=1 pnpm build`，产物里才会有这两条路由。
-- 关闭时：路由表不注册（`src/router/meta.tsx`）、侧边栏无「发现」、歌词页右上角无沉浸入口、页面 chunk 不产出（Rollup 常量折叠）。
-- 冒烟守卫：`nav: 主菜单项数随开发期页面开关变化` 与 `开发期页面：只有 devPagesEnabled 才注册 /hot 与 /immersion`。
+- 预览包：`VITE_DEV_PAGES=1 pnpm build`（页面）或 `VITE_DEV_PET=1 pnpm build`（宠物），产物里才会有对应路由/窗口。
+- 关闭时：路由表不注册（`src/router/meta.tsx`）、侧边栏无「发现」、歌词页无沉浸入口、设置页无宠物分组、宠物宿主/窗口懒加载被 Rollup 摇掉。
+- 冒烟守卫：`nav: 主菜单项数随开发期页面开关变化` 与 `开发期页面：只有 devPagesEnabled 才注册 /hot 与 /immersion`；宠物额外由 `__GENTLY_DEV_PET__` 常量控制。
 
 ## 3. 转正验收清单（全部满足才可去掉开关）
 
@@ -38,8 +50,8 @@ tldr: `/hot`（发现，Three.js 黑胶舞台）与 `/immersion`（沉浸页，3
 5. **文档**：ARCHITECTURE 的沉浸页章节、gotchas（3D/CORS/性能）、STATE 同步；截图证据进 `release/screenshots/`。
 6. **依赖**：Three.js 只被这两页引用；转正前确认产物体积与启动开销可接受（当前生产构建不含该 chunk）。
 
-## 4. 本轮边界（R148）
+## 4. 本轮边界（R149）
 
-- **不开发**这两页（不改视觉、不改交互）；只维持开关与最小可运行。
-- 精力放在生态适配：MusicFree / LX 源兼容、插件导入与运行链路。
-- 如果为了排查生态问题必须打开页面，用 dev server 或 `VITE_DEV_PAGES=1 pnpm build`，**不要**修改 `devPagesEnabled` 默认值。
+- 宠物系统**整体留在开发名单**：设置页只保留启用开关与「打开控制面板」；控制面板窗口已补齐 capabilities。
+- 页面（发现 / 沉浸）不改视觉与交互；只维持开关与最小可运行。
+- 如果为了排查问题必须打开，用 dev server 或 `VITE_DEV_PAGES=1` / `VITE_DEV_PET=1 pnpm build`，**不要**修改默认值。

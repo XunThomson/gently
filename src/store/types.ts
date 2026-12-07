@@ -212,7 +212,7 @@ export interface PlayerState {
  * 「解码失败」分开说，因为处理方式完全不同：换源 / 重新登录，而不是等一等）。
  */
 export interface PlaybackFailure {
-    kind: 'noSource' | 'media' | 'notAudio' | 'interrupted';
+    kind: 'noSource' | 'media' | 'notAudio' | 'interrupted' | 'localMissing';
     /** 已经试过的音源 id（界面可以说「3 个源都试过了」）；`interrupted` 时为空。 */
     failedSources: string[];
     /** 媒体的原始错误（错误码 / 异常文本），只作为次要说明 */

@@ -1,5 +1,8 @@
 import {useTranslation} from 'react-i18next';
+import {Button} from '../../../components/ui/button';
+import {windowService} from '../../../services';
 import {useActions, useSelect} from '../../../store';
+import styles from '../setting.module.css';
 import {ToggleField} from './toggle-field';
 
 /**
@@ -15,12 +18,27 @@ export function PetCard() {
     const {setPetEnabled} = useActions().ui;
 
     return (
-        <ToggleField
-            label={t('page.setting.petToggle')}
-            hint={t('page.setting.petHint')}
-            checked={enabled}
-            onChange={setPetEnabled}
-        />
+        <>
+            <ToggleField
+                label={t('page.setting.petToggle')}
+                hint={t('page.setting.petHint')}
+                checked={enabled}
+                onChange={setPetEnabled}
+            />
+            {/* 控制面板是独立窗口（R145）；入口不能只藏在宠物右键菜单里，
+                否则用户打开设置页后根本不知道它存在（R149 用户实测）。 */}
+            <div className={styles.inlineActions}>
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!enabled}
+                    onClick={() => void windowService.showPetPanel()}
+                >
+                    {t('page.setting.petOpenPanel')}
+                </Button>
+            </div>
+            {!enabled && <p className={styles.hint}>{t('page.setting.petPanelNeedsEnabled')}</p>}
+        </>
     );
 }
 

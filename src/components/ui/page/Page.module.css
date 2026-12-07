@@ -7,6 +7,8 @@
     margin: 0 auto;
     padding: var(--view-padding-y) var(--view-padding-x) var(--space-8);
     box-sizing: border-box;
+    /* 页面本身不产生横向滚动：放不下由各组件自己省略/收纳（列表有自己的滚动容器） */
+    overflow-x: clip;
 }
 
 .header {

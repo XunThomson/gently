@@ -308,13 +308,17 @@ views/
 
 | 形态 | 条件 | 外壳 |
 |---|---|---|
-| `regular` | 宽 ≥ 720 且高 ≥ 480 | 侧栏 232 + 标题栏 + 播放条，即下方「播放条结构」 |
-| `mini` | 宽 < 720 或高 < 480 | 整个外壳替换为 `MiniPlayer`：封面 / 标题 / 上一首·播放·下一首 / 进度 / 歌词，右上角「展开 / 最小化 / 关闭」；展开调用 `windowService.restoreFromMini()`（恢复 1180×760、取消置顶、窗口居中） |
+| `regular` | 宽 ≥ 480 且高 ≥ 480 | 侧栏 232（窄于 960 时收成 64 图标栏）+ 标题栏 + 播放条，即下方「播放条结构」 |
+| `mini` | 宽 < 480 或高 < 480 | 整个外壳替换为 `MiniPlayer`：封面 / 标题 / 上一首·播放·下一首 / 进度 / 歌词，右上角「展开 / 最小化 / 关闭」；展开调用 `windowService.restoreFromMini()`（恢复 1180×760、取消置顶、窗口居中） |
 | `mobile` | 平台 = 手机（不看尺寸） | 手机外壳（左侧导航抽屉 + 单栏内容 + 常驻播放条） |
 | `immersion` | **路由** `/immersion` | 独立外壳：无侧栏 / 标题栏 / 播放条，整页交给沉浸页自己 |
 
-- `compact`（侧栏收成图标栏）已移除：中等宽度下由各组件自己的「空间不足兜底」消化
-  （表格收列、工具条收纳、省略号），不再切换一整套外壳（R146）。
+- 旧的 `compact` **外壳形态**已移除；但 480–960 仍需要图标栏才能放下内容，因此
+  `hooks/useCompactLayout.ts` 只切换**布局密度**（侧栏 64、标题栏收品牌文字），
+  不改变路由 / 外壳类型 / 迷你判定（R149）。更宽时由各组件自己的「空间不足兜底」消化
+  （表格收列、工具条收纳、省略号）。
+- 恢复窗口时 `innerWidth` 可能短暂为 0×0：`resolveStableShellMode` 沿用上一形态，
+  避免整棵外壳重建（G96）。
 - `tauri.conf.json` 主窗口最小尺寸 **360×260**，用户可以直接把窗口拖进迷你模式；
 - 浏览器预览没有原生窗口可 resize，迷你模式的「展开」退回一个本地 `forceRegular` 开关，
   窗口尺寸一旦再变化就重新按断点判定；
@@ -504,7 +508,10 @@ URL 是 `index.html?window=desktop-lyrics`；`main.tsx` 按 query 决定挂载�
 - 事件名用冒号分段（Tauri 字符集约束）；窗口权限在 `capabilities/default.json` 同时授予
   两个窗口（`allow-show` / `allow-hide` / `allow-set-position` / `allow-start-dragging` 等）。
 
-### 桌面宠物（独立置顶小窗）
+### 桌面宠物（独立置顶小窗，开发名单项）
+
+> R149 起宠物整体在开发名单 `pet` 里：生产构建不注册设置分组、不加载 `PetHost`/宠物窗口 chunk，
+> Electron 打包态也不创建 `pet`/`pet-panel` 窗口。打开方式见 `docs/DEV-PLAN.md`。
 
 `src/pet/` 定义 `PetDefinition`（`mount` / `dispose`）与只读的 `PetContext`
 （播放快照 + 订阅）；`PetHost` 挂在外壳里——没有注册宠物时渲染 `null`，注册后给一个
@@ -685,7 +692,7 @@ play_history 表 → 最近播放视图 / 推荐画像输入
 ```
 React（UI / store / services）
    │  invoke(command) / listen(event)      ← 无 HTTP、无端口、无 CORS、无 JWT
-Rust 本机核心（**已实现**：契约里的 70 条命令 / 9 类事件，`cargo test -p gently-core` 237 项）
+Rust 本机核心（**已实现**：契约里的 81 条命令 / 9 类事件，`cargo test -p gently-core` 覆盖插件 / 存储 / 播放 / 备份）
    ├─ 插件宿主（内嵌 QuickJS + 权限白名单）与订阅索引缓存
    ├─ 曲库聚合（流式搜索、跨源去重、候选排序、播放回退）与缓存
    ├─ 本地曲库（symphonia 读标签/时长/内嵌封面）+ 封面缓存 + FTS5 检索
@@ -699,7 +706,7 @@ Rust 本机核心（**已实现**：契约里的 70 条命令 / 9 类事件，`c
 
 契约两处，且只有两处：
 
-1. `docs/contracts/local-core-api.md`——规范正文：79 条命令 + 9 类事件、错误码表、
+1. `docs/contracts/local-core-api.md`——规范正文：81 条命令 + 9 类事件、错误码表、
    多音源策略、插件与皮肤模型、本机存储布局、权限边界与资源模型；
 2. `src/api/index.ts`——上述契约的前端类型（只有类型，无实现）。
 

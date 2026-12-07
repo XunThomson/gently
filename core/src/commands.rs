@@ -1544,10 +1544,10 @@ fn playback_resolve(ctx: &CoreContext, params: serde_json::Value) -> Fallible<se
                         "streamUrl": stream_url,
                         "originUrl": raw_id,
                         "headers": {},
-                        "mimeType": std::path::Path::new(raw_id)
-                            .extension()
-                            .and_then(|ext| ext.to_str())
-                            .map(|ext| format!("audio/{}", ext.to_ascii_lowercase())),
+                        /* 用与代理完全一致的 MIME 映射：以前这里按扩展名拼 `audio/{ext}`，
+                           `.m4s` 会变成不存在的 `audio/m4s`（虽然当前前端只用 streamUrl，
+                           但契约字段给错了，任何消费方都会踩坑）。 */
+                        "mimeType": crate::media::content_type_of(std::path::Path::new(raw_id)),
                         "expiresInSec": 1800,
                     }));
                 }

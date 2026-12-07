@@ -84,7 +84,7 @@ import {
 import {canPreview, mediaKindOf, previewWindow, PREVIEW_SECONDS} from '../src/utils/discoverMedia';
 import {appConfig} from '../src/config/app.config';
 import {devPagesEnabled} from '../src/config/devPages';
-import {resolveShellMode} from '../src/utils/shellMode';
+import {resolveShellMode, resolveStableShellMode} from '../src/utils/shellMode';
 import {
     activeNavKey,
     MOBILE_HOME_PATH,
@@ -2999,6 +2999,15 @@ async function main(): Promise<void> {
                 resolveShellMode(480, 480, bp) === 'regular' &&
                 resolveShellMode(479, 480, bp) === 'mini' &&
                 resolveShellMode(0, 0, bp) === 'regular',
+        );
+        check(
+            /* R149：0×0 不是「窗口很小」，而是「还没量到」——必须沿用上一稳定形态，
+               否则恢复窗口时会先整树渲染 regular 再切回 mini，重建与合成层恢复撞车即黑屏 */
+            '窗口：无尺寸时沿用上一稳定形态（不再回退 regular）',
+            resolveStableShellMode('mini', 0, 0, bp) === 'mini' &&
+                resolveStableShellMode('regular', 0, 0, bp) === 'regular' &&
+                resolveStableShellMode('mini', 400, 700, bp) === 'mini' &&
+                resolveStableShellMode('mini', 1180, 760, bp) === 'regular',
         );
 
         /* 手机：平台优先于尺寸。412×915 本来会落进 mini（那是「窗口缩小」的桌面语义），
@@ -6026,7 +6035,8 @@ async function main(): Promise<void> {
                     barHtml.includes(i18n.getFixedT('zh')('player.playbackFailed')) &&
                         barHtml.includes(i18n.getFixedT('zh')('player.retry')) &&
                         barHtml.includes(i18n.getFixedT('zh')('player.findSource')) &&
-                        barHtml.includes(i18n.getFixedT('zh')('player.failureNoSource', {count: 1})),
+                        /* 只有本地候选时给更可行动的原因（文件被移动/删除/编码不支持） */
+                        barHtml.includes(i18n.getFixedT('zh')('player.failureLocalMissing')),
                     barHtml.slice(0, 200),
                 );
                 actions.player.stop();
