@@ -9,7 +9,7 @@ tldr: 命令永不抛异常，统一返回 `CoreResult` 信封并带 traceId；�
 
 # 信封、错误码与事件（§1、§3、§4）
 
-> 本册是[本机核心能力契约](local-core-api.md)的分册；`见 §N` 指原契约编号，对照见索引的「分册导航」。
+> 本册是[契约](local-core-api.md)分册；`见 §N` 为原编号。
 
 ## 1. 信封与错误码
 
@@ -83,4 +83,5 @@ interface CoreError {code: CoreErrorCode; message: string; details?: Record<stri
 3. **健康标记**：单次失败标脏并后台重探，连续失败达阈值才禁用（避免网络抖动误杀）；
 4. **合并的可见性**：合并会误合（live / 翻唱 / remix / 同名），因此 UI **必须**提供
    「候选列表 + 当前生效候选」与「分源视图」开关；合并结果同时保留每条的来源信息。
+
 

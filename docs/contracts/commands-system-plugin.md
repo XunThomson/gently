@@ -9,7 +9,7 @@ tldr: system 的 11 条命令给出状态、路径、目录校验与缓存；plu
 
 # 命令：system 与 plugin（§2 前半）
 
-> 本册是[本机核心能力契约](local-core-api.md)的分册；`见 §N` 指原契约编号，对照见索引的「分册导航」。
+> 本册是[契约](local-core-api.md)分册；`见 §N` 为原编号。
 
 ## 2. 命令清单
 
@@ -89,4 +89,5 @@ tldr: system 的 11 条命令给出状态、路径、目录校验与缓存；plu
 - 换令牌失败按语义报码：400/401 或缺 `access_token` → `source.auth_expired`（界面提示重新授权），
   其它上游失败 → `source.upstream_failed`；
 - 状态变化推 `auth:changed`（§3）。
+
 
