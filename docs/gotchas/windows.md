@@ -4,6 +4,10 @@ title: Windows
 when: 构建 / 权限 / WebView2
 keywords: 拒绝访问, Low, WebView2
 last_verified: 2026-11-14
+status: active
+owner: gently
+scope: windows 领域踩坑（现象/根因/规避/验证）
+tldr: 该领域踩坑条目；按触发词检索，勿整册顺读。
 ---
 
 # Windows GOTCHAS
@@ -91,6 +95,7 @@ last_verified: 2026-11-14
 - 根因：`EnumWindows` 里只有 `ConsoleWindowClass` 和 Tao 的 `Tao Thread Event Target`，进程里没有 `msedgewebview2.exe` 子进程；换 WebView2 profile 只成功过一次，之后同一 Windows 会话再卡住，说明是 WebView2 运行时/会话状态（Edge 更新 + 反复 `Stop-Process` 杀 `gently.exe`），不是 Tauri 配置。同类「窗口不出现」也可能是 Low 完整性级别造成的，先看日志里的「进程完整性级别」与 `scripts/check-integrity.ps1`，见 [G78](#g78)。
 - 规避：关掉所有 `gently.exe` 后重启 Windows（或注销再登录）；仍失败就修复 WebView2 Runtime，或把 `%LOCALAPPDATA%\com.xun.gently\EBWebView` 改名备份让它重建（丢界面设置/背景素材，曲库在 `%APPDATA%\com.xun.gently` 不受影响）；`src-tauri/src/startup_guard.rs` 会在 12 秒后弹原生 MessageBox 说明上述步骤。独立的构建坑：VS 2026（MSVC 14.51）编 rquickjs/ring 的 C 文件报 `c1.dll: 未能将命令行放入调试记录中 (D8050)`，根 `Cargo.toml` 的 `[profile.dev] debug = 0` 已规避，要调试 Rust 时改回 `debug = 2`。
 - 验证：`EnumWindows` 能看到 `Tauri Window`，任务管理器里有 `msedgewebview2.exe` 子进程，`main.is_visible()` 为 `true`。
+- check: script:pwsh -File scripts/check-integrity.ps1（WebView2 会话）
 
 <a id="g76"></a>
 ## G76 Windows 管理员也写不进去：先查文件完整性级别，不是 ACL
@@ -155,6 +160,7 @@ last_verified: 2026-11-14
 - 根因：Chromium / WebView2 的 background throttling 会在页面隐藏约 5 分钟后 freeze 甚至 discard 整个页面，Tauri 的 `backgroundThrottling` 配置在 Windows / Android 上不生效。
 - 规避：`utils/backgroundKeepAlive.ts` 首帧前 `navigator.locks.request('gently:background-keepalive', () => new Promise(() => {}))` 持锁阻止冻结/丢弃（老 WebView 静默跳过）；`tauri.conf.json` 三个窗口带 `--disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding`，并保留 wry 默认的 `--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`。恢复兜底：`sessionStorage` 记最后路由 + 启动标记（冷启动仍回首页）、宠物 `onMoved` 停稳后落盘锚点且 `showPetWindow` 对已可见窗口不重摆位、播放进度走 `gently:last-playback`（R113）。
 - 验证：`navigator.locks.query()` 里能看到 `gently:background-keepalive`；最小化 ≥10 分钟回来路由、播放条、宠物位置都在，不再出现首页闪一下。
+- check: none:外部根因（Chromium discard），无法自动化 2026-12-07
 
 <a id="g90"></a>
 ## G90 Windows 唤醒后 WebView 前端被 Chromium 重载（外部根因）

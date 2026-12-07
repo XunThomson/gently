@@ -4,6 +4,10 @@ title: 播放
 when: 无声 / 进度 / 恢复
 keywords: 没声音, play() 卡住, 302
 last_verified: 2026-11-14
+status: active
+owner: gently
+scope: playback 领域踩坑（现象/根因/规避/验证）
+tldr: 该领域踩坑条目；按触发词检索，勿整册顺读。
 ---
 
 # 播放 GOTCHAS
@@ -48,6 +52,7 @@ last_verified: 2026-11-14
 - 根因：解析失败/媒体报错只把 `playable` 置 false，`playing` 仍 true，回退时钟继续推进。
 - 规避：失败即停表，写入 `playbackError`（`noSource` / `media` + 已试源）；播放条与迷你播放器共用 `utils/playbackFailure.ts` 显示原因与重试入口。
 - 验证：store 的失败 / 重试 / 换源断言；`player-bar: 播放失败时显示「无法播放」与「重试」`，迷你播放器同源。
+- check: script:pnpm smoke（播放失败必须停旧音频）
 
 <a id="g05"></a>
 ## G05 网易云 `803` 可能只回游客令牌
@@ -192,6 +197,7 @@ last_verified: 2026-11-14
 - 根因：上游 CDN 用 **HTTP 200 + 网页「找不到」页**（约 10 万字节）回应早已失效的媒体地址，代理日志是 `媒体响应 status=200 content_type="text/html;charset=utf8" sniffed="(unknown)"`；媒体元素只给 `MediaError.code = 4`，拿不到服务端原因，判断必须在核心做。
 - 规避：代理嗅探首字节决定 `Content-Type`（fMP4 / ID3 / fLaC / OggS / RIFF-WAVE / ADTS / webm），认不出就记 WARN「上游返回的不是可识别的音频（多半是错误页 / 需要登录 / 需要请求头）」；R135 起 `playback.diagnose{ref}` 给 `verdict: audio / notAudio / unknown`，`notAudio` 的文案是「音源返回的不是音频（可能是错误页 / 需要登录 / 链接已失效）」。三条边界：只看字节（上游 `Content-Type` 不算数）；认不出的二进制与非 2xx 不下结论；新的 `playback.resolve` 会清掉旧判定。
 - 验证：取证口径与源无关——`adb push` 一段音频进应用私有目录（`run-as com.gently cp music/`），在「本地音乐 → 扫描本地目录」里扫它，点播放后看 `媒体响应（本地文件） status=206`，再用 `scripts/android-cdp.mjs eval` 读 `[role=slider]` 的 `aria-valuenow/aria-valuemax`（实测 38/271 → 44/271 说明真的在播）。
+- check: test:core/tests/e2e_chain.rs（代理返回 HTML 时如实报错）
 
 <a id="g57"></a>
 ## G57 安卓上 `play()` 可能既不成功也不报错：谁 await 它谁永久卡住
@@ -208,6 +214,7 @@ last_verified: 2026-11-14
 - 根因：媒体管道被系统掐掉后，`HTMLMediaElement.play()` 返回的 Promise **既不 resolve 也不 reject**；旧恢复逻辑 `await el.play()` 永远不往下走，看门狗拿不到结论，于是没有重载、没有换源、没有停表。
 - 规避：任何 `play()` 都要带超时（`audio.service.ts` 的 `tryPlay()`，3 秒，三种结局 `ok / rejected / timeout`）；超时不能当「这个源坏了」（会白换一轮源），应先重载一次 → 仍不行让 store 重新解析 → 还不行 `markInterrupted` 如实停表（文案「播放被系统中断（点播放继续）」，点播放走 `retryPlayback`）。
 - 验证：判断「是不是真的在播」别信界面，用 `node scripts/android-cdp.mjs eval` 读 `[role=slider]` 的 `aria-valuenow`，连着两次一样就是没在播；恢复后应给出「播放被系统中断（点播放继续）」而不是永久「播放中」。
+- check: none:需真机 WebView 复现，人工验收 2026-12-07
 
 <a id="g59"></a>
 ## G59 手机上的 store 会被整页重载清空：播放状态必须落盘

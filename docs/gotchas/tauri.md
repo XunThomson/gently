@@ -4,6 +4,10 @@ title: Tauri
 when: 事件 / 窗口 / 命令 / ACL
 keywords: emit, 事件名, capabilities
 last_verified: 2026-11-14
+status: active
+owner: gently
+scope: tauri 领域踩坑（现象/根因/规避/验证）
+tldr: 该领域踩坑条目；按触发词检索，勿整册顺读。
 ---
 
 # Tauri GOTCHAS
@@ -37,6 +41,7 @@ last_verified: 2026-11-14
 - 根因：`decorations:false` 且 `shadow:true`（默认）时，DWM 按 `frame_thickness` 把客户区缩进 8px 画投影；无边框 popup 上 DWM 并不画，这 8px 无人绘制。
 - 规避：主窗口设 `"shadow": false`（客户区铺满整窗）；`shadow:false` 下 hit-test 四边完整，resize 不受影响。
 - 验证：窗口 rect 起点与首个内容像素重合；从 1000×700 / 1600×950 拉回 900×600，差异像素为 0。
+- check: none:视觉验收，人工检查 2026-12-07
 
 <a id="g02"></a>
 ## G02 Tauri 事件名带点号会整条丢失
@@ -53,6 +58,7 @@ last_verified: 2026-11-14
 - 根因：Tauri 事件名只接受字母数字与 `- / : _`，点号被拒绝，`emit` 静默失败。
 - 规避：事件名一律冒号分段（`catalog:search:done`）；运行时常量在 `src/services/core.events.ts`，契约守卫双向比对。
 - 验证：跑 `core/events` 单测 + `check-commands` 字符集检查，带点号的名称应被拒。
+- check: script:pnpm check:contract（事件名字符集双向校验）
 
 <a id="g03"></a>
 ## G03 演示数据只能出现在浏览器预览
@@ -101,6 +107,7 @@ last_verified: 2026-11-14
 - 根因：`capabilities/default.json` 的 `windows` 只列了 `["main", "desktop-lyrics"]`；Tauri 2 的 ACL 按窗口授权，没登记的窗口所有 plugin 命令都被拒绝——`listen/emit`（core:event）、`setPosition/show/hide/outerSize`（core:window）静默失败，前端 `try/catch` 把它吞掉。
 - 规避：新窗口一律同时改三处：`tauri.conf.json` 的 `windows`、`capabilities/*.json` 的 `windows`、以及它要用的窗口 API 权限（如 `allow-outer-size` / `allow-is-visible`）；定位时先把窗口临时改成 `"transparent": false` + `"backgroundColor": "#FF3366"` 截图，看到纯色方块说明窗口在画、内容没加载/没跑。
 - 验证：`release/screenshots/r94-pet-window.png` 里宠物真的画出来，且 pet.db 时间戳会动。
+- check: script:pnpm smoke（新窗口缺 capabilities 会渲染失败）
 
 <a id="g31"></a>
 ## G31 窗口间事件不排队，晚起的窗口会漏掉第一次推送

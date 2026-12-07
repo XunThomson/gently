@@ -4,6 +4,10 @@ title: UI
 when: 布局 / 浮层 / 移动端
 keywords: 浮层, fixed, backdrop-filter
 last_verified: 2026-11-14
+status: active
+owner: gently
+scope: ui 领域踩坑（现象/根因/规避/验证）
+tldr: 该领域踩坑条目；按触发词检索，勿整册顺读。
 ---
 
 # UI GOTCHAS
@@ -278,6 +282,7 @@ last_verified: 2026-11-14
 - 根因：三种形态都要认——`#root` 可见文本接近 0；有文字但看不见（抽样文字元素，比对 `color` 与背后第一个不透明 `background-color`，三通道差值 < 24 视为同色，带 `background-image` 的祖先不算）；`main` 高度塌到 < 40px（有 DOM、没布局）。只认「`#root` 为空」会漏掉后两种。
 - 规避：命中后不弹模态框（用户可能只是页面在切换），弹一条非模态横幅，给出判定原因 + 诊断快照（路由、视口、`#root`/`main` 的盒子与配色、`localStorage[gently:ui]`）并提供「复制诊断信息」；判定用宽限 + 时长——启动后先给 4 秒、页面隐藏时不判、连续空白 1.8 秒才报。
 - 验证：真机上 `document.getElementById('root').style.display='none'` 与注入 `* { color: #fff } + body { background:#fff }` 两条都能触发；正常空态页（`/search`、`/recent`）不误报。
+- check: script:pnpm smoke（白屏看门狗断言）
 
 <a id="g72"></a>
 ## G72 `overflow: hidden` 不是「不能滚」：外壳被滚走就是白屏

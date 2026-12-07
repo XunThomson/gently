@@ -4,6 +4,10 @@ title: 宠物
 when: 窗口 / 动画 / 穿透
 keywords: 透明窗口, 穿透, 拖不动
 last_verified: 2026-11-14
+status: active
+owner: gently
+scope: pet 领域踩坑（现象/根因/规避/验证）
+tldr: 该领域踩坑条目；按触发词检索，勿整册顺读。
 ---
 
 # 宠物 GOTCHAS

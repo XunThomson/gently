@@ -4,6 +4,10 @@ title: Android
 when: 真机 / WebView / 返回键
 keywords: 白屏, reload, 前台服务
 last_verified: 2026-11-14
+status: active
+owner: gently
+scope: android 领域踩坑（现象/根因/规避/验证）
+tldr: 该领域踩坑条目；按触发词检索，勿整册顺读。
 ---
 
 # Android GOTCHAS
@@ -223,6 +227,7 @@ last_verified: 2026-11-14
 - 根因：`tauri android build --debug` 默认仍是 dev 包——APK 的 `assets/tauri.conf.json` 只有 `devUrl`，页面脚本是 `/@vite/client` + `/src/main.tsx`（bundled 包应是 `/assets/index-*.js`），不是 Activity 重建。
 - 规避：出包必须带 `--features tauri/custom-protocol`：`pnpm tauri android build --debug -t aarch64 --apk -f tauri/custom-protocol`；`AndroidManifest` 的 `configChanges` 要含 `density|fontScale|navigation|layoutDirection`（否则改显示大小/字体/导航方式会重建 Activity，Wry 在 `onCreate` 建 WebView → 整页重载），Wry 的 `onResume` 不要自己 reload、只发 `gently:app:resume` 让页面走已有的恢复逻辑。安全区用 `max(env(...), app.config 兜底)`（新 WebView 的 `env(safe-area-inset-*)` 实测 top 37 / bottom 16 CSS px，旧华为 WebView 92 只给 display cutout），底部播放条必须自己让出 `env(safe-area-inset-bottom)`。
 - 验证：装包后页面里只有 `/assets/*.js`，没有 `/@vite/client`、`/src/main.tsx`、`/node_modules/.vite`；再退后台 / 亮屏回来，预期不白屏。
+- check: none:需真机构建复现，人工验收 2026-12-07
 
 <a id="g79"></a>
 ## G79 安卓 WebView 的 tap highlight 是一条纯蓝横条，不是布局 Bug

@@ -73,7 +73,7 @@ pnpm tauri dev     # 桌面端：真实核心 + SQLite + 插件沙箱
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层、数据流、播放链路、i18n、契约边界 |
 | [docs/STATE.md](docs/STATE.md) | 当前迭代状态、验证结果、下一步 |
 | [docs/gotchas/README.md](docs/gotchas/README.md) | 已经踩过、从代码看不出来的坑（按领域分层，先看路由） |
-| [docs/ROADMAP.md](docs/ROADMAP.md) / [docs/ANDROID-PLAN.md](docs/ANDROID-PLAN.md) | 里程碑 / 安卓执行计划 |
+| [docs/archive/roadmap-m0-m5.md](docs/archive/roadmap-m0-m5.md) / [docs/ANDROID-PLAN.md](docs/ANDROID-PLAN.md) | 里程碑 / 安卓执行计划 |
 | [docs/adr/](docs/adr/) / [docs/archive/rounds/](docs/archive/rounds/) | 架构决策 / 历史轮次（默认不读） |
 
 ## 已知缺口

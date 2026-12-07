@@ -4,6 +4,10 @@ title: 构建与工具
 when: 出包 / 脚本 / cargo
 keywords: custom-protocol, cargo, 截图
 last_verified: 2026-11-14
+status: active
+owner: gently
+scope: build 领域踩坑（现象/根因/规避/验证）
+tldr: 该领域踩坑条目；按触发词检索，勿整册顺读。
 ---
 
 # 构建与工具 GOTCHAS
