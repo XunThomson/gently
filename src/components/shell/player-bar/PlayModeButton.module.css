@@ -1,0 +1,44 @@
+/* 播放顺序：一个图标触发器，外观与播放条其它 icon 按钮一致 */
+
+.trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    flex: none;
+    width: var(--player-icon-button-size);
+    height: var(--player-icon-button-size);
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: border-color var(--motion-fast), color var(--motion-fast),
+        background-color var(--motion-fast);
+}
+
+.trigger:hover,
+.trigger[aria-expanded='true'] {
+    border-color: var(--brand);
+    color: var(--brand);
+    background: var(--brand-soft);
+}
+
+.caret {
+    margin-left: -2px;
+    opacity: 0.7;
+}
+
+/* 菜单比音源/音质菜单窄一点：四个短标签不需要整宽菜单 */
+.menu {
+    width: max-content;
+    min-width: calc(var(--space-12) * 2.6);
+}
+
+.itemLabel {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}

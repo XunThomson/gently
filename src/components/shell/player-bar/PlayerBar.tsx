@@ -5,7 +5,6 @@ import {useClickOutside} from '../../../hooks/useClickOutside';
 import {appConfig} from '../../../config/app.config';
 import {useActions, useSelect} from '../../../store';
 import {useTheme} from '../../../theme';
-import type {RepeatMode} from '../../../types';
 import {Cover} from '../../ui/cover';
 import {fmt} from '../../../utils/helpers';
 import {playbackFailureText} from '../../../utils/playbackFailure';
@@ -18,19 +17,15 @@ import {
     IconPause,
     IconPlay,
     IconPrev,
-    IconRepeat,
-    IconRepeatOne,
-    IconShuffle,
     IconVolume,
 } from '../../ui/icon';
 import {ActionsPanel} from './ActionsPanel';
+import {PlayModeButton} from './PlayModeButton';
 import {QualityPicker} from './QualityPicker';
 import {QueuePanel} from './QueuePanel';
 import {SeekBar} from './SeekBar';
 import {SourcePicker} from './SourcePicker';
 import styles from './PlayerBar.module.css';
-
-const NEXT_REPEAT: Record<RepeatMode, RepeatMode> = {off: 'all', all: 'one', one: 'off'};
 
 type PanelKind = 'queue' | 'actions';
 
@@ -74,13 +69,10 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
     const current = useSelect((s) => s.player.current);
     const detail = useSelect((s) => s.player.detail);
     const playing = useSelect((s) => s.player.playing);
-    const repeat = useSelect((s) => s.player.repeat);
-    const shuffle = useSelect((s) => s.player.shuffle);
     const volume = useSelect((s) => s.player.volume);
     const playbackError = useSelect((s) => s.player.playbackError);
     const resolving = useSelect((s) => s.player.resolving);
-    const {toggle, next, prev, setRepeat, setShuffle, setVolume, retryPlayback, findAlternatives} =
-        useActions().player;
+    const {toggle, next, prev, setVolume, retryPlayback, findAlternatives} = useActions().player;
     const {toggleFavorite} = useActions().collection;
     const isFavorite = useSelect(
         (s) =>
@@ -114,13 +106,6 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
         else toggle();
     };
     const failureHint = playbackError ? playbackFailureText(playbackError, t) : '';
-
-    const repeatLabel =
-        repeat === 'one'
-            ? t('player.repeatOne')
-            : repeat === 'all'
-                ? t('player.repeatAll')
-                : t('player.repeatOff');
 
     const openDetail = () => {
         if (!current) return;
@@ -277,27 +262,7 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                         <QualityPicker/>
                     </span>
 
-                    <button
-                        type="button"
-                        className={styles.iconBtn}
-                        title={shuffle ? t('player.shuffleOn') : t('player.shuffleOff')}
-                        aria-label={shuffle ? t('player.shuffleOn') : t('player.shuffleOff')}
-                        aria-pressed={shuffle}
-                        onClick={() => setShuffle(!shuffle)}
-                    >
-                        <IconShuffle size={16}/>
-                    </button>
-
-                    <button
-                        type="button"
-                        className={styles.iconBtn}
-                        title={repeatLabel}
-                        aria-label={repeatLabel}
-                        aria-pressed={repeat !== 'off'}
-                        onClick={() => setRepeat(NEXT_REPEAT[repeat])}
-                    >
-                        {repeat === 'one' ? <IconRepeatOne size={15}/> : <IconRepeat size={15}/>}
-                    </button>
+                    <PlayModeButton/>
 
                     <button
                         type="button"

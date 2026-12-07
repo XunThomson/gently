@@ -1,7 +1,22 @@
 import {useTranslation} from 'react-i18next';
 import {useActions, usePlayerState} from '../../../store';
+import {
+    applyPlayMode,
+    nextPlayMode,
+    playModeLabelKey,
+    playModeOf,
+} from '../../../utils/playMode';
 import {SleepTimerButton} from '../../ui/sleep-timer/SleepTimerSheet';
-import {IconNext, IconPause, IconPlay, IconPrev, IconRepeat, IconRepeatOne, IconShuffle} from '../../ui/icon';
+import {
+    IconChevronRight,
+    IconNext,
+    IconPause,
+    IconPlay,
+    IconPrev,
+    IconRepeat,
+    IconRepeatOne,
+    IconShuffle,
+} from '../../ui/icon';
 import styles from './PlaybackModes.module.css';
 
 /**
@@ -16,12 +31,14 @@ export function PlaybackModes({showTransport = false}: {showTransport?: boolean}
     const {playing, repeat, shuffle, playbackError} = usePlayerState();
     const {toggle, next, prev, setRepeat, setShuffle, retryPlayback} = useActions().player;
 
-    const repeatLabel =
-        repeat === 'one'
-            ? t('player.repeatOne')
-            : repeat === 'all'
-              ? t('player.repeatAll')
-              : t('player.repeatOff');
+    /* 与桌面播放条同一份四选一映射：手机不再单独摆两个开关。 */
+    const mode = playModeOf(repeat, shuffle);
+    const modeLabel = t(playModeLabelKey(mode));
+    const cycleMode = () => {
+        const applied = applyPlayMode(nextPlayMode(mode));
+        setRepeat(applied.repeat);
+        setShuffle(applied.shuffle);
+    };
     const mainLabel = playbackError
         ? t('player.retry')
         : playing
@@ -66,28 +83,22 @@ export function PlaybackModes({showTransport = false}: {showTransport?: boolean}
                 <button
                     type="button"
                     className={styles.mode}
-                    data-active={shuffle || undefined}
-                    aria-pressed={shuffle}
-                    title={shuffle ? t('player.shuffleOn') : t('player.shuffleOff')}
-                    onClick={() => setShuffle(!shuffle)}
+                    data-active={mode !== 'sequential' || undefined}
+                    aria-pressed={mode !== 'sequential'}
+                    title={modeLabel}
+                    aria-label={t('player.playMode')}
+                    onClick={cycleMode}
                 >
-                    <IconShuffle size={16}/>
-                    <span>{shuffle ? t('player.shuffleOn') : t('player.shuffleOff')}</span>
-                </button>
-
-                <button
-                    type="button"
-                    className={styles.mode}
-                    data-active={repeat !== 'off' || undefined}
-                    aria-pressed={repeat !== 'off'}
-                    title={repeatLabel}
-                    /* 顺序与桌面播放条一致：off → all → one → off */
-                    onClick={() =>
-                        setRepeat(repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off')
-                    }
-                >
-                    {repeat === 'one' ? <IconRepeatOne size={16}/> : <IconRepeat size={16}/>}
-                    <span>{repeatLabel}</span>
+                    {mode === 'shuffle' ? (
+                        <IconShuffle size={16}/>
+                    ) : mode === 'one' ? (
+                        <IconRepeatOne size={16}/>
+                    ) : mode === 'list' ? (
+                        <IconRepeat size={16}/>
+                    ) : (
+                        <IconChevronRight size={16}/>
+                    )}
+                    <span>{modeLabel}</span>
                 </button>
 
                 <SleepTimerButton withLabel/>
