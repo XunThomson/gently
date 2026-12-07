@@ -23,7 +23,9 @@ import {dirname, join} from 'node:path';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
 
-const CONTRACT = 'docs/contracts/local-core-api.md';
+const CONTRACTS_DIR = 'docs/contracts';
+/** 契约可以按主题拆成多册：命令 / 事件 / 错误码的清单按二级标题在各册里认，不绑定单一文件 */
+const CONTRACT_FILES = 'docs/contracts/*.md（除 pet-core-api.md）';
 const COMMANDS_RS = 'core/src/contract/commands.rs';
 const EVENTS_RS = 'core/src/events.rs';
 const ERROR_RS = 'core/src/contract/error.rs';
@@ -49,6 +51,40 @@ const FILE_LIKE = /\.(json|js|ts|toml|md|sql|db)$/;
 
 const failures = [];
 const note = (msg) => failures.push(msg);
+
+/**
+ * 契约分册：docs/contracts/*.md 里除宠物契约以外的文件。
+ *
+ * 为什么不再读死一个文件：契约已经按主题拆册（命令 4 册、插件 2 册、信封与事件 1 册、
+ * 运行时 1 册）。清单仍要求「文档 ↔ Rust」双向一致，但文件位置不再由脚本硬编码。
+ */
+function contractDocs() {
+    const dir = join(root, CONTRACTS_DIR);
+    return readdirSync(dir)
+        .filter((name) => name.endsWith('.md') && name !== 'pet-core-api.md')
+        .sort()
+        .map((name) => ({rel: `${CONTRACTS_DIR}/${name}`, text: read(`${CONTRACTS_DIR}/${name}`)}));
+}
+
+/** 按二级标题切段（`## 标题` 到下一个 `## `），供跨文件匹配章节用 */
+function sections(text) {
+    const parts = text.split(/^## /m);
+    const out = [];
+    for (let i = 1; i < parts.length; i++) {
+        const nl = parts[i].indexOf('\n');
+        out.push({heading: (nl < 0 ? parts[i] : parts[i].slice(0, nl)).trim(), body: nl < 0 ? '' : parts[i].slice(nl + 1)});
+    }
+    return out;
+}
+
+/** 所有分册里标题命中正则的章节 */
+function sectionsMatching(docs, pattern) {
+    const out = [];
+    for (const doc of docs) {
+        for (const s of sections(doc.text)) if (pattern.test(s.heading)) out.push({...s, rel: doc.rel});
+    }
+    return out;
+}
 
 /** 截取文档中某个二级标题到下一个二级标题之间的内容 */
 function section(markdown, heading) {
@@ -218,10 +254,20 @@ function frontendCommandNames() {
 
 console.log('契约一致性检查（文档 ↔ Rust 清单 ↔ 前端桥接）');
 
-const markdown = read(CONTRACT);
-const commandsSection = section(markdown, '## 2. 命令清单');
-const eventsSection = section(markdown, '## 3. 事件清单');
-const errorsSection = section(markdown, '## 1. 信封与错误码');
+/* 契约按主题分册：命令 / 事件 / 错误码的清单分散在各自册子里，按标题跨文件汇总。
+   找不到任何一节说明拆分方式变了，直接报出来（而不是静默比对空集）。 */
+const contractDocsAll = contractDocs();
+const commandsSections = sectionsMatching(contractDocsAll, /命令清单/);
+const eventsSections = sectionsMatching(contractDocsAll, /事件清单/);
+const errorsSections = sectionsMatching(contractDocsAll, /信封与错误码/);
+for (const [label, found] of [
+    ['命令清单', commandsSections],
+    ['事件清单', eventsSections],
+    ['信封与错误码', errorsSections],
+]) {
+    if (found.length === 0) note(`${CONTRACT_FILES} 里没有标题含「${label}」的二级章节`);
+}
+const joinSections = (list) => list.map((s) => s.body).join('\n');
 
 /**
  * 事件清单先算出来：命令小节里会自然地提到事件（例如「进度经 `library:scan:progress` 推送」），
@@ -229,14 +275,14 @@ const errorsSection = section(markdown, '## 1. 信封与错误码');
  */
 const rustEvents = rustEventNames(read(EVENTS_RS));
 const documentedCommands = new Set(
-    [...extractCommandNames(commandsSection)].filter((name) => !rustEvents.has(name)),
+    [...extractCommandNames(joinSections(commandsSections))].filter((name) => !rustEvents.has(name)),
 );
 
 diff('命令清单', documentedCommands, rustCommandNames(read(COMMANDS_RS)), '若只是缩写写法（如 `.clear`），请在文档里写全名');
-/* 事件名只从 §3 的表格行首取：正文里的说明文字、Rust 路径（`plugin::transport::x`）都不是清单 */
+/* 事件名只从事件清单的表格行首取：正文里的说明文字、Rust 路径（`plugin::transport::x`）都不是清单 */
 diff(
     '事件清单（文档 ↔ Rust）',
-    docTokens(eventsSection, /^\|\s*`([a-z][a-z0-9]*(?::[a-z0-9]+)+)`/gm),
+    docTokens(joinSections(eventsSections), /^\|\s*`([a-z][a-z0-9]*(?::[a-z0-9]+)+)`/gm),
     rustEvents,
     '',
 );
@@ -245,7 +291,7 @@ diff('事件清单（Rust ↔ 前端常量）', tsEventConstants(read(EVENTS_TS)
 checkTransportSafe('事件清单', rustEvents);
 diff(
     '错误码',
-    docTokens(errorsSection, /`([a-z]+\.[a-z_]+)`/g),
+    docTokens(joinSections(errorsSections), /`([a-z]+\.[a-z_]+)`/g),
     rustErrorCodes(read(ERROR_RS)),
     '',
 );

@@ -677,7 +677,7 @@ play_history 表 → 最近播放视图 / 推荐画像输入
 - 浏览器预览（无核心）退回 `src/theme/presets.ts` 的本地宽松解析 + store 持久化——
   两条路径返回**同一形状**（`SkinImportOutcome`），视图不分支；真机上一律以核心为准；
 - 导入只做校验、不执行任何代码；解析失败给出具体原因，被拒的令牌键名**逐条列出**
-  （`skin.token_rejected`，见契约 §7）。
+  （`skin.token_rejected`，见[皮肤模型](contracts/media-skin-storage.md)）。
 - **主题包（R87）**：皮肤 JSON 可带 `background:{kind:"video"|"web", file?, options?}`——
   背景属于皮肤，用户导入一套主题就该连背景一起得到。`file` 只是包内**纯文件名**（带路径一律拒绝，
   核心把它当作 `META_FIELDS` 里的元数据校验并原样存下）；素材本身留在用户机器上，由前端以
@@ -788,7 +788,7 @@ OpenAPI-over-HTTP 代码生成、Postgres/Redis/BullMQ/Docker。**新增**的必
 名字未登记 → `common.not_found`（后者是 bug，测试会遍历契约清单确保不出现）。
 命令名清单的权威在 `core/src/contract/commands.rs`，由 `pnpm check:contract`
 （`scripts/check-commands.mjs`）与文档比对：命令、事件、错误码三处任一漏改都会失败，
-其中**事件是四处比对**（契约 §3 表格 ↔ `core/src/events.rs` 的 `events::ALL` ↔
+其中**事件是四处比对**（[契约事件表](contracts/envelope-errors-events.md) ↔ `core/src/events.rs` 的 `events::ALL` ↔
 `src/api/index.ts` 的 `CoreEventMap` ↔ `src/services/core.events.ts` 的 `CORE_EVENTS`）
 并额外校验事件名落在 Tauri 接受的字符集内。
 

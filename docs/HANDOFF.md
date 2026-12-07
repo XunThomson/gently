@@ -60,8 +60,8 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 
 | 项 | 现状 | 移除条件 / 先决条件 |
 |---|---|---|
-| `docs/ARCHITECTURE.md` | 883 行 / 24k token（上限 500） | 拆「分层与数据流」+「模块索引」；**先**让 `check-commands` 支持多文件锚点 |
-| `docs/contracts/local-core-api.md` | 776 行 / 27.5k token（上限 300） | 按命令域拆 `contracts/*.md`；`check-commands` 目前硬编码 §1–§3 |
+| `docs/ARCHITECTURE.md` | 883 行 / 24k token（上限 500 行 / 9000 token） | 拆「分层与数据流」+「模块索引」（`check-commands` 已支持多文件锚点，可直接拆） |
+| ~~`docs/contracts/local-core-api.md`~~ | **已拆**（2026-12-07）：8 个分册，每册 ≤150 行 / ≤5k token；`check-commands` 改为跨分册按「命令清单 / 事件清单 / 信封与错误码」标题汇总；变更记录移入 `docs/archive/contracts-changelog.md` | 已解决；基线两条随之移除 |
 | ADR 0001/0002/0006/0007/0010 | 超 100 行 | 压成「背景 / 决策 / 理由 / 被否决方案」四段 |
 | gotchas 存量 88 条 | 缺 `check:` 字段 | 复发时补齐；**新条强制**（本轮已给 10 条高频补上） |
 | `src/assets/bgc.mp4` 34 MB + `.m4s` 4.2 MB | 已入 git | 评估 Git LFS 或移出（会改构建路径，单独立项） |
@@ -86,7 +86,7 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 ## 6. 下一步（按顺序）
 
 1. **推送与评审**：整理结果已 FF 合入本地 `master`（`f88414a`），远端尚未同步；先决定推哪个 remote（`github` / `local_vm` / `mini-server`）。
-2. `check-commands` 支持多文件锚点 → 拆契约与 ARCHITECTURE → 更新基线（单独提交）。
+2. 拆 `docs/ARCHITECTURE.md`（883 行）为「分层与数据流」+「模块索引」两册；契约已拆完（8 册），基线两条已移除。
 3. pre-commit 接 `node scripts/verify-docs.mjs --profile fast --mode pre-commit`（约 80 ms）。
 4. 收尾债：cargo 测试夹具清理、logo canonical 源、WebView2 四条合并、`bgc.mp4` 的 LFS 评估。
 
