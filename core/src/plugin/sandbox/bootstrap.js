@@ -32,10 +32,33 @@
     // fetch 是同步宿主调用，但对外暴露为 Promise（作者可以自由使用 await）
     globalThis.fetch = function (url, options) {
         const res = JSON.parse(hostFetch(String(url), JSON.stringify(options || {})));
+        /* 宿主回的是 [name, value] 数组；插件（尤其是 LX 源）普遍按对象读
+           `headers['set-cookie']`。这里统一成**小写键对象**，重复头合并为数组，
+           同时保留 `.get(name)`（fetch Headers 的常用形状）。 */
+        const headers = {};
+        const rawHeaders = res.headers || [];
+        if (Array.isArray(rawHeaders)) {
+            for (const pair of rawHeaders) {
+                if (!pair || pair.length < 2) continue;
+                const name = String(pair[0]).toLowerCase();
+                const value = String(pair[1]);
+                if (headers[name] === undefined) headers[name] = value;
+                else if (Array.isArray(headers[name])) headers[name].push(value);
+                else headers[name] = [headers[name], value];
+            }
+        } else if (rawHeaders && typeof rawHeaders === 'object') {
+            for (const name of Object.keys(rawHeaders)) {
+                headers[String(name).toLowerCase()] = rawHeaders[name];
+            }
+        }
+        headers.get = (name) => {
+            const value = headers[String(name).toLowerCase()];
+            return Array.isArray(value) ? value[0] : (value === undefined ? null : value);
+        };
         return Promise.resolve({
             ok: res.status >= 200 && res.status < 300,
             status: res.status,
-            headers: res.headers || [],
+            headers,
             text: () => Promise.resolve(res.body),
             json: () => Promise.resolve(JSON.parse(res.body)),
         });

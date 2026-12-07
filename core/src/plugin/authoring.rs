@@ -153,6 +153,7 @@ pub fn generate_index(dir: &Path, options: &GenerateOptions) -> Fallible<(Subscr
         updated_at: now_iso8601(),
         url: Some(base.to_string()),
         sources: entries,
+        warnings: Vec::new(),
     };
 
     Ok((index, reports))

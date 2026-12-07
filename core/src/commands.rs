@@ -620,7 +620,7 @@ fn plugin_preview(ctx: &CoreContext, params: serde_json::Value) -> Fallible<serd
             if content.len() as u64 > MAX_SOURCE_BYTES {
                 return Err(too_large(content.len() as u64));
             }
-            parse_source_compat(&content, compat)?
+            parse_source_compat(crate::plugin::strip_bom(&content), compat)?
         }
         ImportSource::File { path } => {
             // 读文件是用户的显式动作，因此不限制目录；但限制体积（插件是脚本）
@@ -629,7 +629,7 @@ fn plugin_preview(ctx: &CoreContext, params: serde_json::Value) -> Fallible<serd
                 return Err(too_large(meta.len()));
             }
             let content = std::fs::read_to_string(&path)?;
-            parse_source_compat(&content, compat)?
+            parse_source_compat(crate::plugin::strip_bom(&content), compat)?
         }
         ImportSource::Dir { path } => parse_dir_package(std::path::Path::new(&path), compat)?,
         ImportSource::Archive { path } => {
@@ -652,7 +652,7 @@ fn plugin_preview(ctx: &CoreContext, params: serde_json::Value) -> Fallible<serd
             let text = String::from_utf8(bytes).map_err(|_| {
                 CoreError::new(ErrorCode::PluginInvalidSource, "下载的插件不是 UTF-8 文本")
             })?;
-            parse_source_compat(&text, compat)?
+            parse_source_compat(crate::plugin::strip_bom(&text), compat)?
         }
         ImportSource::Catalog { subscription_id, file_name } => {
             // 预览同样要下载内容（否则无法给出真实清单），但仍**只读不写**
@@ -660,7 +660,7 @@ fn plugin_preview(ctx: &CoreContext, params: serde_json::Value) -> Fallible<serd
             let text = String::from_utf8(bytes).map_err(|_| {
                 CoreError::new(ErrorCode::PluginInvalidSource, "下载的插件不是 UTF-8 文本")
             })?;
-            parse_source_compat(&text, compat)?
+            parse_source_compat(crate::plugin::strip_bom(&text), compat)?
         }
     };
 
@@ -689,26 +689,87 @@ fn too_large(bytes: u64) -> CoreError {
 /// 目录包（或压缩包解出来的目录）→ 清单。预览与安装共用同一套解析与校验。
 fn parse_dir_package(dir: &std::path::Path, compat: bool) -> Fallible<ParsedPlugin> {
     let manifest_path = dir.join("plugin.json");
-    let json = std::fs::read_to_string(&manifest_path).map_err(|err| {
-        CoreError::new(
-            ErrorCode::PluginInvalidManifest,
-            format!("读取 plugin.json 失败：{err}"),
-        )
-        .with_details(serde_json::json!({ "path": manifest_path.to_string_lossy() }))
-    })?;
+    let json = match std::fs::read_to_string(&manifest_path) {
+        Ok(json) => json,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return parse_single_source_dir(dir, compat);
+        }
+        Err(err) => {
+            return Err(CoreError::new(
+                ErrorCode::PluginInvalidManifest,
+                format!("读取 plugin.json 失败：{err}"),
+            )
+            .with_details(serde_json::json!({ "path": manifest_path.to_string_lossy() })))
+        }
+    };
+    let json = crate::plugin::strip_bom(&json);
 
     // 入口源码用于能力预扫描；缺失不算错误（纯声明式插件也允许）
-    let raw: serde_json::Value = serde_json::from_str(&json).unwrap_or(serde_json::Value::Null);
+    let raw: serde_json::Value = serde_json::from_str(json).unwrap_or(serde_json::Value::Null);
     let entry_source = raw
         .get("entry")
         .and_then(|v| v.as_str())
-        .and_then(|entry| std::fs::read_to_string(dir.join(entry)).ok());
-    let mut parsed = parse_manifest_json(&json, entry_source.as_deref())?;
+        .and_then(|entry| std::fs::read_to_string(dir.join(entry)).ok())
+        .map(|text| crate::plugin::strip_bom(&text).to_string());
+    let mut parsed = parse_manifest_json(json, entry_source.as_deref())?;
     // 目录包清单一定完整，但用户可能显式选了兼容模式（作者没写 @compat）
     if compat {
         apply_explicit_compat(&mut parsed);
     }
     Ok(parsed)
+}
+
+/// 目录里没有 `plugin.json` 时，退化为「单文件插件目录」。
+///
+/// 社区里从仓库 clone 下来的插件常常只有一个 `.js`（没有打包成目录包）。
+/// 以前这里直接报「读取 plugin.json 失败」，用户不知道其实是「少了清单」。
+/// 只有一个脚本时按单文件兼容模式解析；多个时明确列出候选，让用户自己选文件。
+fn parse_single_source_dir(dir: &std::path::Path, compat: bool) -> Fallible<ParsedPlugin> {
+    let candidates = js_files_in_dir(dir)?;
+    match candidates.len() {
+        0 => Err(CoreError::new(
+            ErrorCode::PluginInvalidManifest,
+            "目录里既没有 plugin.json，也没有 .js / .mjs 插件文件",
+        )
+        .with_details(serde_json::json!({ "path": dir.to_string_lossy() }))),
+        1 => {
+            let (name, text) = candidates.into_iter().next().expect("已判断只有一个候选");
+            let mut parsed = parse_source_compat(&text, compat)?;
+            parsed.manifest.entry = Some(name);
+            Ok(parsed)
+        }
+        _ => Err(CoreError::new(
+            ErrorCode::PluginInvalidManifest,
+            "目录里有多个 .js / .mjs 文件，无法判断入口；请直接选择其中一个文件，或补一个 plugin.json",
+        )
+        .with_details(serde_json::json!({
+            "path": dir.to_string_lossy(),
+            "candidates": candidates.into_iter().map(|(name, _)| name).collect::<Vec<_>>(),
+        }))),
+    }
+}
+
+/// 目录顶层的 `.js` / `.mjs` 文件（忽略隐藏文件、`node_modules` 与常见构建产物）。
+fn js_files_in_dir(dir: &std::path::Path) -> Fallible<Vec<(String, String)>> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let lower = name.to_ascii_lowercase();
+        if !(lower.ends_with(".js") || lower.ends_with(".mjs")) {
+            continue;
+        }
+        let text = std::fs::read_to_string(entry.path())?;
+        out.push((name, text));
+    }
+    out.sort_by(|left, right| left.0.cmp(&right.0));
+    Ok(out)
 }
 
 /// 预览压缩包用的临时目录（唯一名，用完即删）。
@@ -1156,9 +1217,12 @@ fn refresh_subscription(ctx: &CoreContext, store: &Store, id: &str) -> Fallible<
         .get_subscription(id)?
         .ok_or_else(|| CoreError::not_found(format!("订阅不存在：{id}")))?;
 
+    /* 旧记录里可能存着 GitHub 仓库页 / http 地址：拉取前再规范化一次，
+       否则拿到的是 HTML，报错却是「索引不是合法 JSON」，用户不知道去改地址。 */
+    let url = crate::plugin::normalize_subscription_url(&record.url);
     let request = HttpRequest {
         method: "GET".into(),
-        url: record.url.clone(),
+        url: url.clone(),
         headers: vec![("accept".into(), "application/json".into())],
         body: None,
     };
@@ -1172,6 +1236,12 @@ fn refresh_subscription(ctx: &CoreContext, store: &Store, id: &str) -> Fallible<
         .with_details(serde_json::json!({ "subscriptionId": id, "url": record.url }))
     })?;
 
+    if !(200..300).contains(&response.status) {
+        let message = format!("订阅地址返回 HTTP {}（地址可能不是索引原始文件）", response.status);
+        let _ = store.mark_subscription_error(id, &message);
+        return Err(CoreError::new(ErrorCode::SubscriptionFetchFailed, message)
+            .with_details(serde_json::json!({ "status": response.status, "url": url })));
+    }
     if response.truncated {
         let _ = store.mark_subscription_error(id, "索引超过体积上限");
         return Err(CoreError::new(ErrorCode::SubscriptionInvalidIndex, "索引超过体积上限"));
@@ -1271,6 +1341,15 @@ fn download_catalog_entry(
         headers: vec![],
         body: None,
     })?;
+    if !(200..300).contains(&response.status) {
+        return Err(CoreError::new(
+            ErrorCode::PluginImportFailed,
+            format!("插件下载返回 HTTP {}", response.status),
+        )
+        .with_details(serde_json::json!({
+            "status": response.status, "file": entry.file_name, "url": entry.download_url
+        })));
+    }
     if response.truncated {
         return Err(CoreError::new(ErrorCode::PluginImportFailed, "下载内容超过体积上限"));
     }
@@ -1299,6 +1378,10 @@ pub(crate) fn download_url_checked(ctx: &CoreContext, url: &str) -> Fallible<Vec
 }
 
 fn download_url(ctx: &CoreContext, url: &str) -> Fallible<Vec<u8>> {
+    /* 用户粘贴的往往是 GitHub 文件页 / 仓库页，不是原始文件地址。
+       与订阅入口共用同一份规范化（不内置任何仓库；只做通用形状转换）。 */
+    let normalized = crate::plugin::normalize_subscription_url(url);
+    let url = normalized.as_str();
     if !url.starts_with("https://") {
         return Err(CoreError::invalid_argument("插件地址必须是 HTTPS"));
     }
@@ -1315,6 +1398,15 @@ fn download_url(ctx: &CoreContext, url: &str) -> Fallible<Vec<u8>> {
         headers: vec![],
         body: None,
     })?;
+    if !(200..300).contains(&response.status) {
+        /* 404 页面也是合法文本：不判状态码的话会被当成插件源码送进解析器，
+           最终只报「不是合法 JSON / 没有头部」，把真正原因（地址错了）藏起来。 */
+        return Err(CoreError::new(
+            ErrorCode::PluginImportFailed,
+            format!("插件地址返回 HTTP {}（多半是地址不是原始文件）", response.status),
+        )
+        .with_details(serde_json::json!({ "status": response.status, "url": url })));
+    }
     if response.truncated {
         return Err(CoreError::new(ErrorCode::PluginImportFailed, "下载内容超过体积上限"));
     }

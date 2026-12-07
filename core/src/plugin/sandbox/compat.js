@@ -122,6 +122,307 @@
         return bytes;
     };
 
+    // ================================================================ 哈希 / HMAC
+    // MD5 / SHA256 走宿主（Rust）实现；SHA1 在 JS 里补（社区插件常用它做签名，
+    // 而离线依赖里没有 sha1 crate）。HMAC 统一在 JS 里用「哈希函数」拼装。
+    const rotl32 = (value, bits) => ((value << bits) | (value >>> (32 - bits))) >>> 0;
+
+    function sha1Bytes(bytes) {
+        const message = bytes.slice(0);
+        const bitLength = message.length * 8;
+        message.push(0x80);
+        while (message.length % 64 !== 56) message.push(0);
+        const high = Math.floor(bitLength / 0x100000000);
+        const low = bitLength >>> 0;
+        message.push((high >>> 24) & 0xff, (high >>> 16) & 0xff, (high >>> 8) & 0xff, high & 0xff);
+        message.push((low >>> 24) & 0xff, (low >>> 16) & 0xff, (low >>> 8) & 0xff, low & 0xff);
+
+        let h0 = 0x67452301;
+        let h1 = 0xefcdab89;
+        let h2 = 0x98badcfe;
+        let h3 = 0x10325476;
+        let h4 = 0xc3d2e1f0;
+        const w = new Array(80);
+
+        for (let offset = 0; offset < message.length; offset += 64) {
+            for (let i = 0; i < 16; i++) {
+                const index = offset + i * 4;
+                w[i] = ((message[index] << 24) | (message[index + 1] << 16)
+                    | (message[index + 2] << 8) | message[index + 3]) >>> 0;
+            }
+            for (let i = 16; i < 80; i++) {
+                w[i] = rotl32(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+            }
+            let a = h0;
+            let b = h1;
+            let c = h2;
+            let d = h3;
+            let e = h4;
+            for (let i = 0; i < 80; i++) {
+                let f;
+                let k;
+                if (i < 20) { f = (b & c) | ((~b) & d); k = 0x5a827999; }
+                else if (i < 40) { f = b ^ c ^ d; k = 0x6ed9eba1; }
+                else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8f1bbcdc; }
+                else { f = b ^ c ^ d; k = 0xca62c1d6; }
+                const temp = (rotl32(a, 5) + (f >>> 0) + e + k + w[i]) >>> 0;
+                e = d;
+                d = c;
+                c = rotl32(b, 30);
+                b = a;
+                a = temp;
+            }
+            h0 = (h0 + a) >>> 0;
+            h1 = (h1 + b) >>> 0;
+            h2 = (h2 + c) >>> 0;
+            h3 = (h3 + d) >>> 0;
+            h4 = (h4 + e) >>> 0;
+        }
+
+        const out = [];
+        for (const value of [h0, h1, h2, h3, h4]) {
+            out.push((value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff);
+        }
+        return out;
+    }
+
+    function hashBytes(algorithm, bytes) {
+        const algo = String(algorithm || 'sha256').toLowerCase().replace(/-/g, '');
+        if (algo === 'md5' || algo === 'sha256') {
+            return hexDecode(globalThis.__hostDigest(algo, hexEncode(bytes)));
+        }
+        if (algo === 'sha1') return sha1Bytes(bytes);
+        globalThis.__gentlyLoadError = 'crypto 垫片不包含哈希算法 ' + algorithm
+            + '（只内置 md5 / sha1 / sha256）';
+        throw new Error(globalThis.__gentlyLoadError);
+    }
+
+    function hmacBytes(algorithm, key, message) {
+        const algo = String(algorithm || 'sha256').toLowerCase().replace(/-/g, '');
+        const block = algo === 'sha512' ? 128 : 64;
+        let keyBytes = key.slice(0);
+        if (keyBytes.length > block) keyBytes = hashBytes(algo, keyBytes);
+        while (keyBytes.length < block) keyBytes.push(0);
+        const inner = [];
+        const outer = [];
+        for (let i = 0; i < block; i++) {
+            inner.push(keyBytes[i] ^ 0x36);
+            outer.push(keyBytes[i] ^ 0x5c);
+        }
+        const innerHash = hashBytes(algo, inner.concat(message));
+        return hashBytes(algo, outer.concat(innerHash));
+    }
+
+    // ================================================================ Node / Web 全局垫片
+    // 真实社区插件在顶层就会用到这些（Buffer / atob / TextEncoder / URL / setTimeout），
+    // 缺了会在**导入探测**阶段直接抛 "xxx is not defined"，表现成「插件坏了」。
+    // 这里只补最小可用语义，不引入 Node 运行时。
+
+    globalThis.global = globalThis;
+
+    const b64encode = (text) => {
+        const bytes = [];
+        const source = String(text);
+        for (let i = 0; i < source.length; i++) bytes.push(source.charCodeAt(i) & 0xff);
+        return base64Encode(bytes);
+    };
+    const b64decode = (text) => {
+        const decoded = base64Decode(text);
+        let out = '';
+        for (let i = 0; i < decoded.length; i++) out += String.fromCharCode(decoded[i]);
+        return out;
+    };
+    globalThis.btoa = b64encode;
+    globalThis.atob = b64decode;
+
+    function TextEncoderPolyfill() {
+        this.encoding = 'utf-8';
+        this.encode = (text) => new Uint8Array(utf8Encode(text));
+    }
+    function TextDecoderPolyfill(label) {
+        this.encoding = String(label || 'utf-8').toLowerCase();
+        this.decode = (input) => {
+            if (input === undefined || input === null) return '';
+            const bytes = input instanceof Uint8Array
+                ? Array.prototype.slice.call(input)
+                : (input.bytes || input);
+            return this.encoding === 'latin1'
+                ? Array.prototype.map.call(bytes, (b) => String.fromCharCode(b)).join('')
+                : utf8Decode(bytes);
+        };
+    }
+    if (typeof globalThis.TextEncoder === 'undefined') globalThis.TextEncoder = TextEncoderPolyfill;
+    if (typeof globalThis.TextDecoder === 'undefined') globalThis.TextDecoder = TextDecoderPolyfill;
+
+    // Buffer 子集：MusicFree 插件常用 `Buffer.from(x).toString('base64'|'hex')`。
+    function GentlyBuffer(bytes) {
+        this.bytes = bytes;
+        this.length = bytes.length;
+        for (let i = 0; i < bytes.length; i++) this[i] = bytes[i];
+    }
+    GentlyBuffer.prototype.toString = function (encoding) {
+        const enc = String(encoding || 'utf8').toLowerCase();
+        if (enc === 'hex') return hexEncode(this.bytes);
+        if (enc === 'base64') return base64Encode(this.bytes);
+        if (enc === 'latin1' || enc === 'binary') {
+            return this.bytes.map((b) => String.fromCharCode(b)).join('');
+        }
+        return utf8Decode(this.bytes);
+    };
+    GentlyBuffer.prototype.toJSON = function () {
+        return {type: 'Buffer', data: this.bytes.slice(0)};
+    };
+    GentlyBuffer.prototype.slice = function (start, end) {
+        return new GentlyBuffer(this.bytes.slice(start, end));
+    };
+    GentlyBuffer.from = function (value, encoding) {
+        if (value instanceof GentlyBuffer) return new GentlyBuffer(value.bytes.slice(0));
+        if (typeof value === 'string') {
+            const enc = String(encoding || 'utf8').toLowerCase();
+            if (enc === 'hex') return new GentlyBuffer(hexDecode(value));
+            if (enc === 'base64') return new GentlyBuffer(base64Decode(value));
+            if (enc === 'latin1' || enc === 'binary') {
+                return new GentlyBuffer(Array.prototype.map.call(value, (ch) => ch.charCodeAt(0) & 0xff));
+            }
+            return new GentlyBuffer(utf8Encode(value));
+        }
+        if (typeof Uint8Array !== 'undefined' && value instanceof Uint8Array) {
+            return new GentlyBuffer(Array.prototype.slice.call(value));
+        }
+        if (Array.isArray(value)) return new GentlyBuffer(value.map((n) => Number(n) & 0xff));
+        if (typeof ArrayBuffer !== 'undefined' && value instanceof ArrayBuffer) {
+            return new GentlyBuffer(Array.prototype.slice.call(new Uint8Array(value)));
+        }
+        return new GentlyBuffer([]);
+    };
+    GentlyBuffer.alloc = function (size, fill) {
+        const bytes = [];
+        for (let i = 0; i < Number(size || 0); i++) bytes.push(Number(fill || 0) & 0xff);
+        return new GentlyBuffer(bytes);
+    };
+    GentlyBuffer.isBuffer = function (value) {
+        return value instanceof GentlyBuffer || (!!value && Array.isArray(value.bytes));
+    };
+    GentlyBuffer.concat = function (list) {
+        const bytes = [];
+        for (const item of list) {
+            const buf = GentlyBuffer.isBuffer(item) ? item : GentlyBuffer.from(item);
+            for (const b of buf.bytes) bytes.push(b);
+        }
+        return new GentlyBuffer(bytes);
+    };
+    globalThis.Buffer = GentlyBuffer;
+
+    // 定时器：QuickJS 没有事件循环，用微任务近似。延时被忽略（插件通常只做「稍后执行」）。
+    let timerSeq = 1;
+    globalThis.setTimeout = function (fn) {
+        const id = timerSeq++;
+        const args = Array.prototype.slice.call(arguments, 2);
+        Promise.resolve().then(() => {
+            if (typeof fn === 'function') fn.apply(null, args);
+        });
+        return id;
+    };
+    globalThis.clearTimeout = function () {};
+    globalThis.setInterval = function () { return timerSeq++; };
+    globalThis.clearInterval = function () {};
+    globalThis.queueMicrotask = (fn) => { Promise.resolve().then(fn); };
+    if (globalThis.process && typeof globalThis.process === 'object') {
+        globalThis.process.nextTick = (fn) => {
+            const args = Array.prototype.slice.call(arguments, 1);
+            Promise.resolve().then(() => fn.apply(null, args));
+        };
+    }
+
+    // URL / URLSearchParams 子集：只做插件拼查询串、取 host / searchParams 的常用操作。
+    function GentlyURLSearchParams(init) {
+        const pairs = [];
+        const push = (key, value) => pairs.push([String(key), String(value)]);
+        if (typeof init === 'string') {
+            const text = init.replace(/^\?/, '');
+            if (text) {
+                for (const part of text.split('&')) {
+                    if (!part) continue;
+                    const index = part.indexOf('=');
+                    const key = index < 0 ? part : part.slice(0, index);
+                    const value = index < 0 ? '' : part.slice(index + 1);
+                    push(decodeURIComponent(key.replace(/\+/g, ' ')), decodeURIComponent(value.replace(/\+/g, ' ')));
+                }
+            }
+        } else if (init && typeof init === 'object') {
+            for (const key of Object.keys(init)) {
+                const value = init[key];
+                if (Array.isArray(value)) value.forEach((item) => push(key, item));
+                else push(key, value);
+            }
+        }
+        this._pairs = pairs;
+        this.append = (key, value) => { push(key, value); };
+        this.set = (key, value) => {
+            const index = pairs.findIndex((pair) => pair[0] === String(key));
+            if (index >= 0) pairs[index] = [String(key), String(value)];
+            else push(key, value);
+        };
+        this.get = (key) => {
+            const found = pairs.find((pair) => pair[0] === String(key));
+            return found ? found[1] : null;
+        };
+        this.getAll = (key) => pairs.filter((pair) => pair[0] === String(key)).map((pair) => pair[1]);
+        this.has = (key) => pairs.some((pair) => pair[0] === String(key));
+        this.delete = (key) => {
+            for (let i = pairs.length - 1; i >= 0; i--) {
+                if (pairs[i][0] === String(key)) pairs.splice(i, 1);
+            }
+        };
+        this.forEach = (fn) => pairs.forEach((pair) => fn(pair[1], pair[0], this));
+        this.keys = () => pairs.map((pair) => pair[0])[Symbol.iterator]();
+        this.values = () => pairs.map((pair) => pair[1])[Symbol.iterator]();
+        this.entries = () => pairs.map((pair) => [pair[0], pair[1]])[Symbol.iterator]();
+        this.toString = () => pairs
+            .map((pair) => encodeURIComponent(pair[0]) + '=' + encodeURIComponent(pair[1]))
+            .join('&');
+    }
+    globalThis.URLSearchParams = GentlyURLSearchParams;
+
+    function GentlyURL(input, base) {
+        let raw = String(input);
+        if (base && !/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
+            raw = String(base).replace(/\/+$/, '') + (raw.charAt(0) === '/' ? raw : '/' + raw);
+        }
+        const match = /^([a-z][a-z0-9+.-]*:)\/\/([^/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(raw);
+        if (!match) {
+            // 相对地址：保留原始值，插件至少能 toString()
+            this.href = raw;
+            this.protocol = '';
+            this.host = '';
+            this.hostname = '';
+            this.port = '';
+            this.pathname = raw;
+            this.search = '';
+            this.hash = '';
+            this.searchParams = new GentlyURLSearchParams('');
+            this.toString = () => this.href;
+            return;
+        }
+        this.protocol = match[1];
+        this.host = match[2];
+        const hostParts = match[2].split(':');
+        this.hostname = hostParts[0];
+        this.port = hostParts[1] || '';
+        this.pathname = match[3] || '/';
+        this.search = match[4] || '';
+        this.hash = match[5] || '';
+        this.searchParams = new GentlyURLSearchParams(this.search);
+        this.href = raw;
+        this.toString = () => this.href;
+        this.toJSON = () => this.href;
+    }
+    if (typeof globalThis.URL === 'undefined') globalThis.URL = GentlyURL;
+
+    // 有的插件会读 __dirname / __filename 做相对路径；沙箱没有文件系统，给空串。
+    if (typeof globalThis.__dirname === 'undefined') globalThis.__dirname = '';
+    if (typeof globalThis.__filename === 'undefined') globalThis.__filename = '';
+
     // ================================================================ crypto-js 子集
     // 哈希本身在**宿主**（Rust：sha2 / md-5）里算，JS 只做编码与形状：
     // 这样密码学实现只有一份，垫片里不会出现第二份（容易写错的）MD5。
@@ -211,9 +512,389 @@
             };
         }
 
+        // ---- AES（CBC / ECB + PKCS7） ----
+        // 社区插件大量用 `CryptoJS.AES.encrypt(text, key, {iv, mode: CBC})` 做请求签名；
+        // 离线依赖里没有 aes crate，因此在沙箱里补一份纯 JS 实现（只做算法，不做密钥管理）。
+        const AES_SBOX = (() => {
+            const mul = (a, b) => {
+                let product = 0;
+                for (let i = 0; i < 8; i++) {
+                    if (b & 1) product ^= a;
+                    const high = a & 0x80;
+                    a = (a << 1) & 0xff;
+                    if (high) a ^= 0x1b;
+                    b >>= 1;
+                }
+                return product;
+            };
+            const sbox = new Array(256);
+            for (let x = 0; x < 256; x++) {
+                let inverse = 0;
+                if (x !== 0) {
+                    for (let y = 1; y < 256; y++) {
+                        if (mul(x, y) === 1) { inverse = y; break; }
+                    }
+                }
+                const rotated = (value, bits) => ((value << bits) | (value >>> (8 - bits))) & 0xff;
+                sbox[x] = (inverse ^ rotated(inverse, 1) ^ rotated(inverse, 2)
+                    ^ rotated(inverse, 3) ^ rotated(inverse, 4) ^ 0x63) & 0xff;
+            }
+            return sbox;
+        })();
+        const AES_INV_SBOX = (() => {
+            const inverse = new Array(256);
+            for (let i = 0; i < 256; i++) inverse[AES_SBOX[i]] = i;
+            return inverse;
+        })();
+        const xtime = (value) => (((value << 1) ^ ((value & 0x80) ? 0x1b : 0)) & 0xff);
+        const gmul = (a, b) => {
+            let product = 0;
+            for (let i = 0; i < 8; i++) {
+                if (b & 1) product ^= a;
+                const high = a & 0x80;
+                a = (a << 1) & 0xff;
+                if (high) a ^= 0x1b;
+                b >>= 1;
+            }
+            return product;
+        };
+        const subWord = (word) => (
+            (AES_SBOX[(word >>> 24) & 0xff] << 24)
+            | (AES_SBOX[(word >>> 16) & 0xff] << 16)
+            | (AES_SBOX[(word >>> 8) & 0xff] << 8)
+            | AES_SBOX[word & 0xff]
+        ) >>> 0;
+        const rotWord = (word) => ((word << 8) | (word >>> 24)) >>> 0;
+
+        function expandKey(key) {
+            const nk = key.length / 4;
+            const nr = nk + 6;
+            const words = new Array(4 * (nr + 1));
+            for (let i = 0; i < nk; i++) {
+                words[i] = ((key[4 * i] << 24) | (key[4 * i + 1] << 16)
+                    | (key[4 * i + 2] << 8) | key[4 * i + 3]) >>> 0;
+            }
+            let rcon = 1;
+            for (let i = nk; i < words.length; i++) {
+                let temp = words[i - 1];
+                if (i % nk === 0) {
+                    temp = (subWord(rotWord(temp)) ^ (rcon << 24)) >>> 0;
+                    rcon = xtime(rcon);
+                } else if (nk > 6 && i % nk === 4) {
+                    temp = subWord(temp);
+                }
+                words[i] = (words[i - nk] ^ temp) >>> 0;
+            }
+            return {words, rounds: nr};
+        }
+
+        function addRoundKey(state, key, round) {
+            for (let column = 0; column < 4; column++) {
+                const word = key.words[round * 4 + column];
+                state[4 * column] ^= (word >>> 24) & 0xff;
+                state[4 * column + 1] ^= (word >>> 16) & 0xff;
+                state[4 * column + 2] ^= (word >>> 8) & 0xff;
+                state[4 * column + 3] ^= word & 0xff;
+            }
+        }
+        function subBytes(state) {
+            for (let i = 0; i < 16; i++) state[i] = AES_SBOX[state[i]];
+        }
+        function invSubBytes(state) {
+            for (let i = 0; i < 16; i++) state[i] = AES_INV_SBOX[state[i]];
+        }
+        function shiftRows(state) {
+            const out = state.slice(0);
+            for (let row = 1; row < 4; row++) {
+                for (let column = 0; column < 4; column++) {
+                    out[4 * column + row] = state[4 * ((column + row) % 4) + row];
+                }
+            }
+            return out;
+        }
+        function invShiftRows(state) {
+            const out = state.slice(0);
+            for (let row = 1; row < 4; row++) {
+                for (let column = 0; column < 4; column++) {
+                    out[4 * column + row] = state[4 * ((column - row + 4) % 4) + row];
+                }
+            }
+            return out;
+        }
+        function mixColumns(state) {
+            const out = state.slice(0);
+            for (let column = 0; column < 4; column++) {
+                const index = 4 * column;
+                const a0 = state[index];
+                const a1 = state[index + 1];
+                const a2 = state[index + 2];
+                const a3 = state[index + 3];
+                const all = a0 ^ a1 ^ a2 ^ a3;
+                out[index] = a0 ^ all ^ xtime(a0 ^ a1);
+                out[index + 1] = a1 ^ all ^ xtime(a1 ^ a2);
+                out[index + 2] = a2 ^ all ^ xtime(a2 ^ a3);
+                out[index + 3] = a3 ^ all ^ xtime(a3 ^ a0);
+            }
+            return out;
+        }
+        function invMixColumns(state) {
+            const out = state.slice(0);
+            for (let column = 0; column < 4; column++) {
+                const index = 4 * column;
+                const a0 = state[index];
+                const a1 = state[index + 1];
+                const a2 = state[index + 2];
+                const a3 = state[index + 3];
+                out[index] = gmul(a0, 14) ^ gmul(a1, 11) ^ gmul(a2, 13) ^ gmul(a3, 9);
+                out[index + 1] = gmul(a0, 9) ^ gmul(a1, 14) ^ gmul(a2, 11) ^ gmul(a3, 13);
+                out[index + 2] = gmul(a0, 13) ^ gmul(a1, 9) ^ gmul(a2, 14) ^ gmul(a3, 11);
+                out[index + 3] = gmul(a0, 11) ^ gmul(a1, 13) ^ gmul(a2, 9) ^ gmul(a3, 14);
+            }
+            return out;
+        }
+        function encryptBlock(block, expanded) {
+            let state = block.slice(0);
+            addRoundKey(state, expanded, 0);
+            for (let round = 1; round < expanded.rounds; round++) {
+                subBytes(state);
+                state = shiftRows(state);
+                state = mixColumns(state);
+                addRoundKey(state, expanded, round);
+            }
+            subBytes(state);
+            state = shiftRows(state);
+            addRoundKey(state, expanded, expanded.rounds);
+            return state;
+        }
+        function decryptBlock(block, expanded) {
+            let state = block.slice(0);
+            addRoundKey(state, expanded, expanded.rounds);
+            for (let round = expanded.rounds - 1; round >= 1; round--) {
+                state = invShiftRows(state);
+                invSubBytes(state);
+                addRoundKey(state, expanded, round);
+                state = invMixColumns(state);
+            }
+            state = invShiftRows(state);
+            invSubBytes(state);
+            addRoundKey(state, expanded, 0);
+            return state;
+        }
+
+        function pkcs7Pad(bytes) {
+            const remainder = bytes.length % 16;
+            const padding = remainder === 0 ? 16 : 16 - remainder;
+            const out = bytes.slice(0);
+            for (let i = 0; i < padding; i++) out.push(padding);
+            return out;
+        }
+        function pkcs7Unpad(bytes) {
+            if (bytes.length === 0 || bytes.length % 16 !== 0) return bytes;
+            const padding = bytes[bytes.length - 1];
+            if (padding < 1 || padding > 16) return bytes;
+            for (let i = bytes.length - padding; i < bytes.length; i++) {
+                if (bytes[i] !== padding) return bytes;
+            }
+            return bytes.slice(0, bytes.length - padding);
+        }
+
+        function runCipher(plain, keyBytes, ivBytes, modeName, encrypting, paddingName) {
+            if (![16, 24, 32].includes(keyBytes.length)) {
+                globalThis.__gentlyLoadError = 'crypto-js AES 只支持 128 / 192 / 256 位密钥（当前 '
+                    + keyBytes.length * 8 + ' 位）';
+                throw new Error(globalThis.__gentlyLoadError);
+            }
+            const expanded = expandKey(keyBytes);
+            const noPadding = String(paddingName || '').toLowerCase() === 'nopadding'
+                || String(paddingName || '').toLowerCase() === 'none';
+            let input = plain.slice(0);
+            if (encrypting) {
+                if (!noPadding) input = pkcs7Pad(input);
+                else if (input.length % 16 !== 0) {
+                    globalThis.__gentlyLoadError = 'crypto-js AES NoPadding 要求输入长度是 16 的倍数';
+                    throw new Error(globalThis.__gentlyLoadError);
+                }
+            } else if (input.length % 16 !== 0) {
+                globalThis.__gentlyLoadError = 'crypto-js AES 密文长度必须是 16 的倍数';
+                throw new Error(globalThis.__gentlyLoadError);
+            }
+
+            const output = [];
+            let previous = (ivBytes && ivBytes.length >= 16 ? ivBytes.slice(0, 16) : new Array(16).fill(0));
+            const cbc = String(modeName || 'CBC').toUpperCase() !== 'ECB';
+            for (let offset = 0; offset < input.length; offset += 16) {
+                const block = input.slice(offset, offset + 16);
+                if (encrypting) {
+                    if (cbc) for (let i = 0; i < 16; i++) block[i] ^= previous[i];
+                    const encrypted = encryptBlock(block, expanded);
+                    for (const byte of encrypted) output.push(byte);
+                    previous = encrypted;
+                } else {
+                    const decrypted = decryptBlock(block, expanded);
+                    if (cbc) for (let i = 0; i < 16; i++) decrypted[i] ^= previous[i];
+                    for (const byte of decrypted) output.push(byte);
+                    previous = block;
+                }
+            }
+            return encrypting || noPadding ? output : pkcs7Unpad(output);
+        }
+
+        // OpenSSL 兼容的密码派生（`Salted__` 格式）；crypto-js 对字符串密钥就是这个语义。
+        function deriveOpenSsl(passwordBytes, saltBytes, length) {
+            const out = [];
+            let previous = [];
+            while (out.length < length) {
+                previous = hashBytes('md5', previous.concat(passwordBytes, saltBytes));
+                for (const byte of previous) out.push(byte);
+            }
+            return out.slice(0, length);
+        }
+
+        function CipherParams(ciphertextBytes, saltBytes, keyBytes, ivBytes, modeName, paddingName) {
+            this.ciphertext = wordArrayFromBytes(ciphertextBytes);
+            this.salt = saltBytes ? wordArrayFromBytes(saltBytes) : undefined;
+            this.key = keyBytes ? wordArrayFromBytes(keyBytes) : undefined;
+            this.iv = ivBytes ? wordArrayFromBytes(ivBytes) : undefined;
+            this.mode = modeName;
+            this.padding = paddingName;
+        }
+        const formatOpenSSL = {
+            stringify(params) {
+                const bytes = params.salt
+                    ? utf8Encode('Salted__').concat(params.salt.toBytes(), params.ciphertext.toBytes())
+                    : params.ciphertext.toBytes();
+                return base64Encode(bytes);
+            },
+            parse(text) {
+                const bytes = base64Decode(text);
+                const header = utf8Encode('Salted__');
+                const hasSalt = bytes.length >= 16 && header.every((byte, index) => bytes[index] === byte);
+                if (hasSalt) {
+                    const salt = bytes.slice(8, 16);
+                    return {
+                        ciphertext: wordArrayFromBytes(bytes.slice(16)),
+                        salt: wordArrayFromBytes(salt),
+                    };
+                }
+                return {ciphertext: wordArrayFromBytes(bytes)};
+            },
+        };
+        CipherParams.prototype.toString = function (formatter) {
+            return (formatter || formatOpenSSL).stringify(this);
+        };
+
+        const mode = {CBC: {name: 'CBC'}, ECB: {name: 'ECB'}};
+        const pad = {Pkcs7: {name: 'Pkcs7'}, NoPadding: {name: 'NoPadding'}};
+
+        const AES = {
+            encrypt(message, key, cfg) {
+                const config = cfg || {};
+                const plain = messageBytes(message);
+                let keyBytes;
+                let ivBytes;
+                let saltBytes;
+                if (typeof key === 'string') {
+                    saltBytes = config.salt ? messageBytes(config.salt) : (() => {
+                        const bytes = [];
+                        for (let i = 0; i < 8; i++) bytes.push(Math.floor(Math.random() * 256));
+                        return bytes;
+                    })();
+                    const derived = deriveOpenSsl(utf8Encode(key), saltBytes, 48);
+                    keyBytes = derived.slice(0, 32);
+                    ivBytes = derived.slice(32, 48);
+                } else {
+                    keyBytes = messageBytes(key);
+                    ivBytes = config.iv ? messageBytes(config.iv) : new Array(16).fill(0);
+                }
+                const modeName = config.mode && config.mode.name ? config.mode.name : 'CBC';
+                const paddingName = config.padding && config.padding.name ? config.padding.name : 'Pkcs7';
+                const ciphertext = runCipher(plain, keyBytes, ivBytes, modeName, true, paddingName);
+                return new CipherParams(ciphertext, saltBytes, keyBytes, ivBytes, modeName, paddingName);
+            },
+            decrypt(ciphertext, key, cfg) {
+                const config = cfg || {};
+                let saltBytes = null;
+                let ciphertextBytes;
+                if (ciphertext instanceof CipherParams) {
+                    ciphertextBytes = ciphertext.ciphertext.toBytes();
+                    saltBytes = ciphertext.salt ? ciphertext.salt.toBytes() : null;
+                } else if (typeof ciphertext === 'string') {
+                    const parsed = formatOpenSSL.parse(ciphertext);
+                    ciphertextBytes = parsed.ciphertext.toBytes();
+                    saltBytes = parsed.salt ? parsed.salt.toBytes() : null;
+                } else {
+                    ciphertextBytes = messageBytes(ciphertext);
+                }
+
+                let keyBytes;
+                let ivBytes;
+                if (typeof key === 'string') {
+                    const salt = saltBytes || new Array(8).fill(0);
+                    const derived = deriveOpenSsl(utf8Encode(key), salt, 48);
+                    keyBytes = derived.slice(0, 32);
+                    ivBytes = derived.slice(32, 48);
+                } else {
+                    keyBytes = messageBytes(key);
+                    ivBytes = config.iv ? messageBytes(config.iv) : new Array(16).fill(0);
+                }
+                const modeName = config.mode && config.mode.name ? config.mode.name : 'CBC';
+                const paddingName = config.padding && config.padding.name ? config.padding.name : 'Pkcs7';
+                return wordArrayFromBytes(
+                    runCipher(ciphertextBytes, keyBytes, ivBytes, modeName, false, paddingName),
+                );
+            },
+        };
+
+        const SHA1 = (message) => wordArrayFromBytes(sha1Bytes(messageBytes(message)));
+        const hmac = (algorithm) => (message, key) => wordArrayFromBytes(
+            hmacBytes(algorithm, messageBytes(key), messageBytes(message)),
+        );
+        const PBKDF2 = (password, salt, cfg) => {
+            const config = cfg || {};
+            const keySize = (config.keySize || 4) * 4;
+            const iterations = Math.max(1, Number(config.iterations) || 1);
+            const hasher = config.hasher || SHA1;
+            const algorithm = hasher === api.SHA256 ? 'sha256'
+                : hasher === api.MD5 ? 'md5' : 'sha1';
+            const passwordBytes = messageBytes(password);
+            const saltBytes = messageBytes(salt);
+            const out = [];
+            for (let block = 1; out.length < keySize; block++) {
+                const counter = [
+                    (block >>> 24) & 0xff, (block >>> 16) & 0xff,
+                    (block >>> 8) & 0xff, block & 0xff,
+                ];
+                let u = hmacBytes(algorithm, passwordBytes, saltBytes.concat(counter));
+                const mixed = u.slice(0);
+                for (let i = 1; i < iterations; i++) {
+                    u = hmacBytes(algorithm, passwordBytes, u);
+                    for (let j = 0; j < mixed.length; j++) mixed[j] ^= u[j];
+                }
+                for (const byte of mixed) out.push(byte);
+            }
+            return wordArrayFromBytes(out.slice(0, keySize));
+        };
+        const EvpKDF = (password, salt, cfg) => {
+            const config = cfg || {};
+            const keySize = (config.keySize || 4) * 4;
+            const passwordBytes = messageBytes(password);
+            const saltBytes = messageBytes(salt);
+            return wordArrayFromBytes(deriveOpenSsl(passwordBytes, saltBytes, keySize));
+        };
+
         const api = {
             MD5: (message) => digest('md5', message),
+            SHA1,
             SHA256: (message) => digest('sha256', message),
+            HmacMD5: hmac('md5'),
+            HmacSHA1: hmac('sha1'),
+            HmacSHA256: hmac('sha256'),
+            PBKDF2,
+            EvpKDF,
+            AES,
+            mode,
+            pad,
+            format: {OpenSSL: formatOpenSSL},
             enc: { Hex: Hex, Utf8: Utf8, Latin1: Latin1, Base64: Base64 },
             lib: {
                 WordArray: {
@@ -235,9 +916,8 @@
             },
         };
 
-        ['AES', 'DES', 'TripleDES', 'RC4', 'Rabbit', 'SHA1', 'SHA224', 'SHA384', 'SHA512', 'SHA3',
-         'HmacMD5', 'HmacSHA1', 'HmacSHA256', 'HmacSHA512', 'PBKDF2', 'EvpKDF', 'mode', 'pad',
-         'format'].forEach((name) => { api[name] = unsupported(name); });
+        ['DES', 'TripleDES', 'RC4', 'Rabbit', 'SHA224', 'SHA384', 'SHA512', 'SHA3',
+         'HmacSHA512'].forEach((name) => { api[name] = unsupported(name); });
 
         return api;
     })();
@@ -408,7 +1088,13 @@
             }
             return pending.then((res) => res.text().then((text) => {
                 const responseHeaders = {};
-                (res.headers || []).forEach((pair) => {
+                /* bootstrap 现在把 headers 统一成小写键对象（fetch Headers 形状）；
+                   旧版本是 [name, value] 数组。两种都接受，避免 axios 垫片在恢复时炸。 */
+                const rawHeaders = res.headers || [];
+                const pairs = Array.isArray(rawHeaders)
+                    ? rawHeaders
+                    : Object.keys(rawHeaders).map((name) => [name, rawHeaders[name]]);
+                pairs.forEach((pair) => {
                     responseHeaders[String(pair[0]).toLowerCase()] = String(pair[1]);
                 });
                 const response = {
@@ -884,7 +1570,11 @@
                 if (enc === 'base64') return base64Decode(value);
                 return utf8Encode(value);
             }
-            if (value instanceof Uint8Array) return Array.from(value);
+            if (typeof Uint8Array !== 'undefined' && value instanceof Uint8Array) return Array.from(value);
+            if (typeof ArrayBuffer !== 'undefined' && value instanceof ArrayBuffer) {
+                return Array.from(new Uint8Array(value));
+            }
+            if (value && Array.isArray(value.bytes)) return value.bytes.slice(0);
             if (Array.isArray(value)) return value.map((item) => Number(item) & 0xff);
             return utf8Encode(String(value));
         };
@@ -897,9 +1587,10 @@
         };
         const randomBytes = (size) => {
             const length = Math.max(0, Number(size) || 0);
-            let out = '';
-            for (let i = 0; i < length; i++) out += '0123456789abcdef'[Math.floor(Math.random() * 16)];
-            return out;
+            const bytes = [];
+            for (let i = 0; i < length; i++) bytes.push(Math.floor(Math.random() * 256));
+            // LX 官方返回 Buffer；插件随后会 `.toString('hex')` 或交给 Buffer.from。
+            return GentlyBuffer.from(bytes);
         };
         const unsupported = (name) => () => {
             const message = 'LX 兼容暂不支持 ' + name
@@ -1629,6 +2320,125 @@
     })();
 
     // ================================================================ require
+    /* Node 内置模块的**最小映射**：社区插件在顶层就 require('crypto') / require('url')。
+       不实现完整 Node API，只覆盖拼签名、取 host、Buffer 这几类实际用法。 */
+    const nodeCrypto = {
+        createHash(algorithm) {
+            const chunks = [];
+            const push = (value, encoding) => {
+                if (value === undefined || value === null) return;
+                const buf = GentlyBuffer.from(value, encoding);
+                for (const b of buf.bytes) chunks.push(b);
+            };
+            return {
+                update(value, encoding) { push(value, encoding); return this; },
+                digest(encoding) {
+                    const bytes = hashBytes(String(algorithm || 'sha256').toLowerCase(), chunks);
+                    if (encoding === 'hex') return hexEncode(bytes);
+                    if (encoding === 'base64') return base64Encode(bytes);
+                    return new GentlyBuffer(bytes);
+                },
+            };
+        },
+        createHmac(algorithm, key) {
+            const chunks = [];
+            const keyBytes = GentlyBuffer.from(key).bytes;
+            return {
+                update(value, encoding) {
+                    for (const b of GentlyBuffer.from(value, encoding).bytes) chunks.push(b);
+                    return this;
+                },
+                digest(encoding) {
+                    const bytes = hmacBytes(String(algorithm || 'sha256').toLowerCase(), keyBytes, chunks);
+                    if (encoding === 'hex') return hexEncode(bytes);
+                    if (encoding === 'base64') return base64Encode(bytes);
+                    return new GentlyBuffer(bytes);
+                },
+            };
+        },
+        randomBytes(size) {
+            const bytes = [];
+            for (let i = 0; i < Number(size || 0); i++) bytes.push(Math.floor(Math.random() * 256));
+            return GentlyBuffer.from(bytes);
+        },
+        randomUUID() {
+            const hex = [];
+            for (let i = 0; i < 16; i++) hex.push(Math.floor(Math.random() * 256));
+            const text = hexEncode(hex);
+            return text.slice(0, 8) + '-' + text.slice(8, 12) + '-4' + text.slice(13, 16) + '-a'
+                + text.slice(17, 20) + '-' + text.slice(20);
+        },
+    };
+    const nodeQuerystring = {
+        stringify: (value) => qs.stringify(value),
+        parse: (value) => qs.parse(value),
+        escape: (value) => encodeURIComponent(value),
+        unescape: (value) => decodeURIComponent(value),
+    };
+    const nodeUrl = {
+        URL: GentlyURL,
+        URLSearchParams: GentlyURLSearchParams,
+        parse: (value) => {
+            try {
+                const parsed = new GentlyURL(value);
+                return {
+                    href: parsed.href,
+                    protocol: parsed.protocol,
+                    host: parsed.host,
+                    hostname: parsed.hostname,
+                    port: parsed.port,
+                    pathname: parsed.pathname,
+                    search: parsed.search,
+                    hash: parsed.hash,
+                    query: parsed.search.replace(/^\?/, ''),
+                };
+            } catch (err) {
+                return {};
+            }
+        },
+        format: (value) => {
+            if (typeof value === 'string') return value;
+            const protocol = value.protocol || 'https:';
+            const host = value.host || value.hostname || '';
+            return protocol + '//' + host + (value.pathname || '/')
+                + (value.search || (value.query ? '?' + value.query : ''));
+        },
+        resolve: (base, path) => {
+            try { return new GentlyURL(path, base).toString(); } catch (err) { return String(path); }
+        },
+    };
+    const nodePath = {
+        sep: '/',
+        join: function () {
+            const parts = Array.prototype.slice.call(arguments).map(String).filter(Boolean);
+            return parts.join('/').replace(/\/+/g, '/');
+        },
+        basename: (value) => String(value).split('/').filter(Boolean).pop() || '',
+        dirname: (value) => {
+            const parts = String(value).split('/');
+            parts.pop();
+            return parts.join('/') || '/';
+        },
+        extname: (value) => {
+            const name = String(value).split('/').pop() || '';
+            const index = name.lastIndexOf('.');
+            return index <= 0 ? '' : name.slice(index);
+        },
+    };
+    const nodeUtil = {
+        format: function () { return Array.prototype.slice.call(arguments).join(' '); },
+        inspect: (value) => {
+            try { return JSON.stringify(value); } catch (err) { return String(value); }
+        },
+        promisify: (fn) => function () {
+            const args = Array.prototype.slice.call(arguments);
+            return new Promise((resolve, reject) => {
+                fn.apply(null, args.concat([(err, result) => err ? reject(err) : resolve(result)]));
+            });
+        },
+    };
+    const nodeBuffer = {Buffer: GentlyBuffer};
+
     const modules = {
         'he': () => he,
         'axios': () => axios,
@@ -1637,6 +2447,12 @@
         'qs': () => qs,
         'big-integer': () => bigInteger,
         'cheerio': () => cheerio,
+        'crypto': () => nodeCrypto,
+        'url': () => nodeUrl,
+        'querystring': () => nodeQuerystring,
+        'buffer': () => nodeBuffer,
+        'path': () => nodePath,
+        'util': () => nodeUtil,
     };
     const moduleNames = Object.keys(modules);
     const cache = {};
@@ -1648,7 +2464,22 @@
     }
 
     globalThis.require = function (name) {
-        const key = String(name);
+        let key = String(name).trim();
+        /* `node:crypto` → `crypto`；`crypto-js/aes` 这类子路径归一到主包
+           （官方包的子路径就是同一套 API 的不同入口，垫片里只有一个实现）。 */
+        if (key.indexOf('node:') === 0) key = key.slice(5);
+        /* crypto-js 的官方子路径入口（`crypto-js/aes` 直接就是 AES 对象）。 */
+        if (key.indexOf('crypto-js/') === 0) {
+            const part = key.slice('crypto-js/'.length).toLowerCase();
+            const base = cryptoJs;
+            const subpath = {
+                aes: base.AES, md5: base.MD5, sha1: base.SHA1, sha256: base.SHA256,
+                hmac: base.HmacSHA256, pbkdf2: base.PBKDF2,
+                enc: base.enc, lib: base.lib, mode: base.mode, pad: base.pad,
+            };
+            if (subpath[part]) return subpath[part];
+            key = 'crypto-js';
+        }
         if (Object.prototype.hasOwnProperty.call(cache, key)) return cache[key];
         if (!Object.prototype.hasOwnProperty.call(modules, key)) {
             // 关键：把可执行的说明放进槽位。QuickJS 的异常文本穿不过 rquickjs 的 Display，

@@ -46,6 +46,26 @@ module.exports = {
 "#;
 
 #[test]
+fn utf8_bom_does_not_hide_the_header() {
+    // Windows 记事本 / 部分打包工具会写 UTF-8 BOM。以前首行 `\u{feff}// @id` 认不出来，
+    // 自有 ABI 被误判成「没有元数据」，用户只看到「插件清单不合法」。
+    let source = "\u{feff}// @id demo-bom\n// @name BOM 演示\n// @version 1.0.0\n// @author tester\n// @hosts example.com\nmodule.exports = { async search() { return []; }, async getMediaSource() { return null; } };\n";
+    let parsed = gently_core::plugin::parse_source_compat(source, false)
+        .expect("带 BOM 的头部也应被识别");
+    assert_eq!(parsed.manifest.id, "demo-bom");
+    assert_eq!(parsed.manifest.name, "BOM 演示");
+}
+
+#[test]
+fn preview_and_install_share_the_same_size_limit() {
+    assert_eq!(
+        gently_core::plugin::MAX_SOURCE_BYTES,
+        gently_core::plugin::MAX_PLUGIN_BYTES,
+        "预览与安装的体积上限必须一致，否则 1–8 MiB 的插件会在预览阶段失败"
+    );
+}
+
+#[test]
 fn reads_metadata_and_capabilities_from_module_exports() {
     let result = probe_source(CJS_PLUGIN).expect("CommonJS 插件应能加载");
     assert_eq!(result.metadata.get("platform").map(String::as_str), Some("demo-cjs"));
@@ -95,6 +115,61 @@ module.exports = {
 
 /// `qs` 与 `big-integer` 是 R146 补进固定清单的两个纯 JS 垫片：
 /// 网易云一类插件用它们拼查询串、做 RSA 的 `modPow`，缺了会在 require 处直接失败。
+#[test]
+fn crypto_aes_sha1_hmac_and_buffer_work_inside_the_sandbox() {
+    // 真实 MusicFree 插件（例如网易云）在顶层就用 AES-CBC 做请求签名；
+    // 这些向量由 Node 的 crypto 生成，锁住算法实现（而不是只看「函数存在」）。
+    let source = r#"
+const CryptoJS = require("crypto-js");
+const nodeCrypto = require("crypto");
+const key = CryptoJS.enc.Hex.parse("000102030405060708090a0b0c0d0e0f");
+const iv = CryptoJS.enc.Hex.parse("0f0e0d0c0b0a09080706050403020100");
+const cipher = CryptoJS.AES.encrypt(CryptoJS.enc.Utf8.parse("hello world"), key, {
+    iv: iv,
+    mode: CryptoJS.mode.CBC,
+});
+module.exports = {
+    platform: "crypto", version: "1.0.0", name: "crypto",
+    aes: cipher.toString(),
+    dec: CryptoJS.AES.decrypt(cipher, key, {iv: iv, mode: CryptoJS.mode.CBC}).toString(CryptoJS.enc.Utf8),
+    sha1: CryptoJS.SHA1("abc").toString(),
+    hmac: CryptoJS.HmacSHA256("The quick brown fox jumps over the lazy dog", "key").toString(),
+    pbkdf2: CryptoJS.PBKDF2("password", "salt", {keySize: 5, iterations: 1}).toString(),
+    buffer: Buffer.from("hello").toString("base64"),
+    atob: atob(btoa("hello")),
+    timer: typeof setTimeout,
+    nodeHash: nodeCrypto.createHash("sha1").update("abc").digest("hex"),
+    async search() { return []; },
+    async getMediaSource() { return null; },
+};
+"#;
+    let result = probe_source(source).expect("crypto / Buffer / 定时器垫片应能在探测期使用");
+    assert_eq!(
+        result.metadata.get("aes").map(String::as_str),
+        Some("P7UcDMvLUzu4KgjmgXAT6g==")
+    );
+    assert_eq!(result.metadata.get("dec").map(String::as_str), Some("hello world"));
+    assert_eq!(
+        result.metadata.get("sha1").map(String::as_str),
+        Some("a9993e364706816aba3e25717850c26c9cd0d89d")
+    );
+    assert_eq!(
+        result.metadata.get("hmac").map(String::as_str),
+        Some("f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8")
+    );
+    assert_eq!(
+        result.metadata.get("pbkdf2").map(String::as_str),
+        Some("0c60c80f961f0e71f3a9b524af6012062fe037a6")
+    );
+    assert_eq!(result.metadata.get("buffer").map(String::as_str), Some("aGVsbG8="));
+    assert_eq!(result.metadata.get("atob").map(String::as_str), Some("hello"));
+    assert_eq!(result.metadata.get("timer").map(String::as_str), Some("function"));
+    assert_eq!(
+        result.metadata.get("nodeHash").map(String::as_str),
+        Some("a9993e364706816aba3e25717850c26c9cd0d89d")
+    );
+}
+
 #[test]
 fn builtin_qs_and_big_integer_work_inside_the_sandbox() {
     let source = r#"
@@ -345,6 +420,25 @@ while (true) { Math.sqrt(12345.6789); }
     let error = probe(source, limits, Arc::new(OfflineTransport)).unwrap_err();
     assert_eq!(error.code, ErrorCode::PluginRuntimeError, "{error:?}");
     assert!(started.elapsed() < Duration::from_secs(3), "耗时 {:?}", started.elapsed());
+}
+
+#[test]
+fn real_musicfree_sample_with_aes_is_probed_when_present() {
+    // examples/wangyiyun.js 是用户提供的真实 MusicFree 插件（不入库）。
+    // 它顶层 require axios / crypto-js / qs / big-integer / dayjs / cheerio，
+    // 以前会因为 crypto-js 缺 AES 而在探测期失败；现在应能读出元数据。
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+    let sample = root.join("examples").join("wangyiyun.js");
+    let Ok(text) = std::fs::read_to_string(&sample) else {
+        println!("跳过：本地没有 examples/wangyiyun.js");
+        return;
+    };
+    let result = probe_source(&text).expect("真实 MusicFree 样本应能通过探测");
+    assert!(
+        result.metadata.get("platform").is_some() || result.metadata.get("name").is_some(),
+        "应读出平台或名称：{:?}",
+        result.metadata
+    );
 }
 
 /// 用户提供的真实样本（若在本地存在则顺带探测；文件被 .gitignore 忽略，缺失时跳过）。

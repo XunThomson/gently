@@ -191,7 +191,8 @@ fn stage_source(
 ) -> Fallible<(PluginManifest, Vec<String>, Option<String>)> {
     match source {
         InstallSource::Paste(content) => {
-            let parsed = super::compat::parse_source_compat(content, compat)?;
+            let parsed =
+                super::compat::parse_source_compat(super::manifest::strip_bom(content), compat)?;
             std::fs::write(staging.join(ENTRY_FILE), content.as_bytes())?;
             Ok((with_entry(parsed.manifest), parsed.warnings, Some(sha256_hex(content.as_bytes()))))
         }
@@ -200,7 +201,8 @@ fn stage_source(
             let text = String::from_utf8(bytes.clone()).map_err(|_| {
                 CoreError::new(ErrorCode::PluginInvalidSource, "插件文件不是 UTF-8 文本")
             })?;
-            let parsed = super::compat::parse_source_compat(&text, compat)?;
+            let parsed =
+                super::compat::parse_source_compat(super::manifest::strip_bom(&text), compat)?;
             std::fs::write(staging.join(ENTRY_FILE), &bytes)?;
             Ok((with_entry(parsed.manifest), parsed.warnings, Some(sha256_hex(&bytes))))
         }
@@ -215,7 +217,8 @@ fn stage_source(
             let text = String::from_utf8(bytes.clone()).map_err(|_| {
                 CoreError::new(ErrorCode::PluginInvalidSource, "下载的插件不是 UTF-8 文本")
             })?;
-            let parsed = super::compat::parse_source_compat(&text, compat)?;
+            let parsed =
+                super::compat::parse_source_compat(super::manifest::strip_bom(&text), compat)?;
             std::fs::write(staging.join(ENTRY_FILE), &bytes)?;
             Ok((with_entry(parsed.manifest), parsed.warnings, Some(sha256_hex(&bytes))))
         }
@@ -238,7 +241,10 @@ fn stage_source(
                     let text = String::from_utf8(bytes.clone()).map_err(|_| {
                         CoreError::new(ErrorCode::PluginInvalidSource, "插件文件不是 UTF-8 文本")
                     })?;
-                    let parsed = super::compat::parse_source_compat(&text, compat)?;
+                    let parsed = super::compat::parse_source_compat(
+                        super::manifest::strip_bom(&text),
+                        compat,
+                    )?;
                     Ok((with_entry(parsed.manifest), parsed.warnings, Some(sha256_hex(&bytes))))
                 }
             }
@@ -254,17 +260,25 @@ fn stage_dir_package(
     compat: bool,
 ) -> Fallible<(PluginManifest, Vec<String>, Option<String>)> {
     let manifest_path = staging.join("plugin.json");
-    let json = std::fs::read_to_string(&manifest_path).map_err(|err| {
-        CoreError::new(
-            ErrorCode::PluginInvalidManifest,
-            format!("目录包缺少可读的 plugin.json：{err}"),
-        )
-    })?;
-    let raw: serde_json::Value = serde_json::from_str(&json).unwrap_or(serde_json::Value::Null);
+    let json = match std::fs::read_to_string(&manifest_path) {
+        Ok(json) => json,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return stage_single_source_dir(staging, compat);
+        }
+        Err(err) => {
+            return Err(CoreError::new(
+                ErrorCode::PluginInvalidManifest,
+                format!("目录包缺少可读的 plugin.json：{err}"),
+            ))
+        }
+    };
+    let json = super::manifest::strip_bom(&json);
+    let raw: serde_json::Value = serde_json::from_str(json).unwrap_or(serde_json::Value::Null);
     let entry = raw.get("entry").and_then(|v| v.as_str()).map(str::to_string);
     let entry_source = entry
         .as_deref()
-        .and_then(|name| std::fs::read_to_string(staging.join(name)).ok());
+        .and_then(|name| std::fs::read_to_string(staging.join(name)).ok())
+        .map(|text| super::manifest::strip_bom(&text).to_string());
     if let Some(name) = entry.as_deref() {
         if !staging.join(name).is_file() {
             return Err(CoreError::new(
@@ -273,13 +287,63 @@ fn stage_dir_package(
             ));
         }
     }
-    let mut parsed = parse_manifest_json(&json, entry_source.as_deref())?;
+    let mut parsed = parse_manifest_json(json, entry_source.as_deref())?;
     // 目录包清单一定是完整的；但用户可能显式选了兼容模式（作者没写 @compat）
     if compat {
         super::compat::apply_explicit_compat(&mut parsed);
     }
     let sha = entry_source.as_deref().map(|text| sha256_hex(text.as_bytes()));
     Ok((parsed.manifest, parsed.warnings, sha))
+}
+
+/// 目录里没有 `plugin.json`：按「单文件插件目录」安装（入口 = 唯一的 `.js` / `.mjs`）。
+///
+/// 与预览侧的 `parse_single_source_dir` 同一判定；安装时直接把入口名写进清单，
+/// 运行时 `entry_path` 就能找到它（不额外生成 plugin.json，避免悄悄改用户文件）。
+fn stage_single_source_dir(
+    staging: &Path,
+    compat: bool,
+) -> Fallible<(PluginManifest, Vec<String>, Option<String>)> {
+    let mut candidates = Vec::new();
+    for entry in std::fs::read_dir(staging)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        let lower = name.to_ascii_lowercase();
+        if name.starts_with('.') || !(lower.ends_with(".js") || lower.ends_with(".mjs")) {
+            continue;
+        }
+        candidates.push((name, entry.path()));
+    }
+    candidates.sort_by(|left, right| left.0.cmp(&right.0));
+    match candidates.len() {
+        0 => Err(CoreError::new(
+            ErrorCode::PluginInvalidManifest,
+            "目录里既没有 plugin.json，也没有 .js / .mjs 插件文件",
+        )),
+        1 => {
+            let (name, path) = candidates.remove(0);
+            let bytes = read_limited(&path)?;
+            let text = String::from_utf8(bytes.clone()).map_err(|_| {
+                CoreError::new(ErrorCode::PluginInvalidSource, "插件文件不是 UTF-8 文本")
+            })?;
+            let mut parsed = super::compat::parse_source_compat(
+                super::manifest::strip_bom(&text),
+                compat,
+            )?;
+            parsed.manifest.entry = Some(name);
+            Ok((parsed.manifest, parsed.warnings, Some(sha256_hex(&bytes))))
+        }
+        _ => Err(CoreError::new(
+            ErrorCode::PluginInvalidManifest,
+            "目录里有多个 .js / .mjs 文件，无法判断入口；请直接选择其中一个文件，或补一个 plugin.json",
+        )
+        .with_details(serde_json::json!({
+            "candidates": candidates.into_iter().map(|(name, _)| name).collect::<Vec<_>>(),
+        }))),
+    }
 }
 
 /// 单文件形态落盘后入口固定为 `plugin.js`。

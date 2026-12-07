@@ -28,18 +28,68 @@ const MESSAGE_IS_FOR_USER: ReadonlySet<string> = new Set([
     'plugin.runtime_error',
     'plugin.permission_denied',
     'plugin.invalid_source',
-    'plugin.not_found',
+    'plugin.invalid_manifest',
+    'plugin.import_failed',
+    'plugin.credential_missing',
+    'plugin.duplicate_id',
+    'subscription.invalid_index',
+    'subscription.fetch_failed',
+    'library.io_error',
+    'media.blocked_address',
 ]);
 
+/**
+ * 把核心附带的结构化细节压成一句**用户能据此行动**的补充说明。
+ *
+ * 背景（R149）：插件/订阅导入失败时，真正的原因几乎都在 `details` 里
+ * （第几条非法、哪个字段、期望什么；或体积上限、HTTP 状态码），而界面以前只展示
+ * 一句「插件清单不合法」。这里只挑已知形状，未知字段不展开，避免把整段 JSON 糊到界面上。
+ */
+function detailsText(details: Record<string, unknown> | undefined): string {
+    if (!details) return '';
+    const problems = details.problems;
+    if (Array.isArray(problems) && problems.length > 0) {
+        const parts = problems.slice(0, 4).map((item) => {
+            if (!item || typeof item !== 'object') return String(item);
+            const record = item as Record<string, unknown>;
+            const where = [
+                typeof record.index === 'number' ? `#${record.index + 1}` : '',
+                typeof record.field === 'string' ? record.field : '',
+            ]
+                .filter(Boolean)
+                .join(' ');
+            const expect = typeof record.expect === 'string' ? `（${record.expect}）` : '';
+            const value = typeof record.value === 'string' ? `=${record.value}` : '';
+            return `${where}${value}${expect}`.trim();
+        });
+        const more = problems.length > 4 ? ` …+${problems.length - 4}` : '';
+        return `${parts.join('；')}${more}`;
+    }
+    if (typeof details.status === 'number') return `HTTP ${details.status}`;
+    if (typeof details.limit === 'number') {
+        const limitMb = (details.limit / 1024 / 1024).toFixed(0);
+        return `上限 ${limitMb} MB`;
+    }
+    if (typeof details.reason === 'string') return details.reason;
+    if (typeof details.path === 'string') return details.path;
+    return '';
+}
+
 /** 取本地化文案；万一某个码漏了翻译，退回核心的开发者说明而不是显示键名。 */
-export function errorText(t: TFunction, error: {code: string; message?: string}): string {
+export function errorText(
+    t: TFunction,
+    error: {code: string; message?: string; details?: Record<string, unknown>},
+): string {
     const key = errorKey(error.code);
     const text = t(key);
     const base = text === key ? (error.message ?? '') : text;
     const message = error.message?.trim() ?? '';
-    if (!MESSAGE_IS_FOR_USER.has(error.code) || !message) return base;
-    if (base.includes(message)) return base;
-    return `${base}：${message}`;
+    const detail = detailsText(error.details);
+    if (!MESSAGE_IS_FOR_USER.has(error.code)) return base;
+    const extra = detail || message;
+    if (!extra) return base;
+    if (base.includes(extra)) return base;
+    return `${base}：${extra}`;
 }
 
 

@@ -4,7 +4,7 @@ kind: reference
 last_verified: 2026-12-04
 owner: gently
 scope: 插件生态（自有 ABI / MusicFree / LX）兼容矩阵、能力边界、验证方法
-tldr: MusicFree 是**可搜索**生态（12 项能力 + 7 个固定 require 垫片，含 cheerio 子集；仍缺 AES/SHA1/Hmac/webdav）；LX 是**解析源**（只有 musicUrl/lyric/pic，无 search，标准源不进搜索；多源文件按顺序尝试）。社区仓库 76 个插件实测 72 个可导入，2 个需 webdav、2 个源码本身语法错误。
+tldr: MusicFree 是**可搜索**生态（12 项能力 + 固定 require 垫片：he/axios/dayjs/crypto-js（含 AES-CBC/ECB、SHA1、Hmac、PBKDF2）/qs/big-integer/cheerio，并补 Node 的 crypto/url/querystring/buffer/path/util 子集）；LX 是**解析源**（只有 musicUrl/lyric/pic，无 search，标准源不进搜索；多源文件按顺序尝试）。社区仓库 76 个插件实测 72 个可导入，2 个需 webdav、2 个源码本身语法错误；导入前置层（BOM / 8 MiB / URL 规范化 / 多格式订阅）已补。
 ---
 
 # 插件生态兼容矩阵
@@ -28,10 +28,16 @@ tldr: MusicFree 是**可搜索**生态（12 项能力 + 7 个固定 require 垫�
   `search(query, page, 'music')` 补第三个参数（兼容插件常用它做类型分支）。
 - 导出面：`module.exports` 与 `module.exports.default`（Parcel / esbuild 的 `__esModule` 包装）都会扫描。
 - require 垫片（固定清单，超出即报可执行错误）：
-  `he` / `axios` / `dayjs` / `crypto-js`（MD5、SHA256、Hex/Base64/Utf8/Latin1）/
-  `qs` / `big-integer`（`modPow` / `toString(radix)` / 四则 / 位运算）/
-  `cheerio`（HTML 片段解析 + 常见选择器 + 只读方法 + `append`/`remove`）。
-- 已知缺口（不要假装支持）：`crypto-js` 的 **AES / SHA1 / Hmac\* / PBKDF2**、`webdav`、
+  `he` / `axios` / `dayjs` / `crypto-js`（MD5、SHA1、SHA256、AES-CBC/ECB + PKCS7、
+  HmacMD5/SHA1/SHA256、PBKDF2、EvpKDF、Hex/Base64/Utf8/Latin1）/ `qs` /
+  `big-integer`（`modPow` / `toString(radix)` / 四则 / 位运算）/
+  `cheerio`（HTML 片段解析 + 常见选择器 + 只读方法 + `append`/`remove`）/
+  Node 子集 `crypto` / `url` / `querystring` / `buffer` / `path` / `util`。
+  `crypto-js/aes` 这类子路径会映射到主包对应对象。
+- Web 全局：`Buffer`、`atob/btoa`、`TextEncoder/TextDecoder`、`URL/URLSearchParams`、
+  `setTimeout/clearTimeout/setInterval/clearInterval`（微任务近似，忽略延时）、`queueMicrotask`、
+  `__dirname/__filename`（空串）。这些以前缺失会让插件在**导入探测**阶段直接 `xxx is not defined`。
+- 已知缺口（不要假装支持）：`webdav`、`crypto-js` 的 DES/RC4/SHA512、LX 的 AES/RSA/zlib、
   `getArtistWorks` / `getRecommendSheetTags` / `getRecommendSheetsByTag` / `importMusicSheet`（能力未登记）。
   cheerio 之外的复杂选择器 / `cheerio/...` 子路径不支持；需要这些的插件会在 require / 选择器处收到明确错误。
 
@@ -50,7 +56,19 @@ tldr: MusicFree 是**可搜索**生态（12 项能力 + 7 个固定 require 垫�
   **按声明顺序依次尝试**，第一个成功的生效；能力与音质取并集。多源**选择 UI** 未做（不区分平台，失败会继续试下一个）。
 - 已知缺口：AES / RSA / zlib；平台曲目 id 入口（LX 标准源需要外部提供 id 才能解析）。
 
-## 4. 导入与安全边界（不可省）
+## 4. 导入前置层（R149 补强）
+
+- **BOM**：单文件头部、`plugin.json`、URL 下载内容统一去 UTF-8 BOM（否则首行 `// @id` 认不出）；
+- **体积**：预览与安装统一 8 MiB（以前预览卡 1 MiB，1–8 MiB 的插件预览必失败）；
+- **目录**：没有 `plugin.json` 时，若目录里只有一个 `.js/.mjs` 就按单文件插件导入；多个则列出候选让用户选；
+- **URL**：插件直链与订阅条目都走同一份 `normalize_subscription_url`（GitHub 仓库页 / blob / raw / gist），
+  非 2xx 直接报 HTTP 状态码，不再把 404 HTML 当插件源码；
+- **订阅**：除自有 `repository.json`、MusicFree `{plugins:[…]}`，还接受 Legado/LX 风格
+  `{sources:[{name,url,version?}]}` 与顶层数组；坏条目跳过并记 warning，只有**一条都用不了**才整份拒绝；
+- **错误可见**：`errors.ts` 把 `details.problems` / `status` / `limit` 拼进文案，导入失败不再只剩一句
+  「插件清单不合法」。
+
+## 5. 导入与安全边界（不可省）
 
 1. `plugin.preview` 只读执行一次源码（探测期无出网）→ 展示元数据、能力、凭据、警告；
 2. 用户确认（`consent: true`）后才安装；
@@ -63,7 +81,7 @@ tldr: MusicFree 是**可搜索**生态（12 项能力 + 7 个固定 require 垫�
 GitHub **仓库页**（`https://github.com/<owner>/<repo>`）会自动转成 `.../HEAD/plugins.json`，
 `blob/<ref>/<path>` 会转成 raw 地址；也可以直接填原始 JSON。仓库网页里的 HTML 不会被当订阅解析。
 
-## 5. 验证方法
+## 6. 验证方法
 
 - 核心单测（不需要联网，源码内联在测试里）：
   `cargo test -p gently-core --test commonjs`（14 项：垫片 / 别名 / default 导出 / cheerio / LX 三例）；
@@ -74,7 +92,7 @@ GitHub **仓库页**（`https://github.com/<owner>/<repo>`）会自动转成 `..
 - 真机 / 打包版：`pnpm tauri dev` 或 `pnpm electron:dev`，导入自己的插件，走「预览 → 同意 → 搜索 → 播放 → 歌词」。
 - 不要用真实第三方地址写测试；`example.com` 只作占位。
 
-## 6. 路线图
+## 7. 路线图
 
 1. MusicFree：AES / SHA1 / Hmac 垫片（需要联网加 Rust crate 或纯 JS 实现）；`webdav` 模块（WebDAV 类插件）。
 2. LX：平台曲目 id 入口（导入带 id 的歌单 / 分享码）——这是让标准 LX 源真正可用的前置；多源选择 UI。

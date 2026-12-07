@@ -14,9 +14,7 @@ import {
     corePluginCredentialStatus,
 } from '../../../services/core.plugin';
 import styles from '../plugin.module.css';
-import {PluginAuth} from './plugin-auth';
-import {PluginQrLogin} from './plugin-qr-login';
-import {PluginWebLogin} from './plugin-web-login';
+import {PluginLogin} from './plugin-login';
 
 /**
  * 单个插件的**管理面板**：凭据 + 配置（契约 `plugin.credentials.*` / `plugin.config.*`）。
@@ -151,85 +149,77 @@ export function PluginSettings({plugin}: {plugin: PluginInfo}) {
 
     return (
         <div className={styles.settings}>
-            {/* 第三方授权（只有声明了 @oauth 的插件才出现） */}
-            <PluginAuth plugin={plugin} />
+            {/* 登录：OAuth2 / 内置浏览器 Cookie / 二维码 收成一张卡（R149） */}
+            <PluginLogin plugin={plugin} onConfirmed={() => void load()}/>
 
-            {/* 浏览器窗口登录（清单声明了 @login 才出现）：打开源站自己的登录页，会话自动落库 */}
-            {plugin.manifest?.webLogin && (
-                <PluginWebLogin pluginId={plugin.id} onConfirmed={() => void load()}/>
-            )}
-
-            {/* 二维码登录（插件实现了 getLoginQr/pollLoginQr 才出现） */}
-            {plugin.manifest?.capabilities?.includes('loginQr') && (
-                <PluginQrLogin
-                    pluginId={plugin.id}
-                    configured={credentials?.some((field) => field.present) ?? false}
-                    onConfirmed={() => void load()}
-                />
-            )}
-
-            {/* 凭据 */}
-            <span className={styles.label}>{t('page.plugin.credentialTitle')}</span>
-            {/* 引导：普通用户第一次看到「Cookie / token」这种词是不知道从哪来的 */}
-            <p className={styles.hint}>{t('page.plugin.credentialGuide')}</p>
-            {credentials === null ? (
-                <p className={styles.hint}>{t('common.loading')}</p>
-            ) : credentials.length === 0 ? (
-                <p className={styles.hint}>{t('page.plugin.credentialNone')}</p>
-            ) : (
-                <ul className={styles.list}>
-                    {credentials.map((field) => (
-                        <li key={field.key} className={styles.credentialRow}>
-                            <span className={styles.credentialLabel}>
-                                {field.label}{' '}
-                                <TextCell tone="muted">{field.key}</TextCell>{' '}
-                                <BadgeCell tone={field.present ? 'success' : 'muted'}>
-                                    {field.present
-                                        ? t('page.plugin.credentialPresent')
-                                        : t('page.plugin.credentialMissing')}
-                                </BadgeCell>
-                            </span>
-                            <span className={styles.actions}>
-                                <input
-                                    className={styles.input}
-                                    type={field.secret ? 'password' : 'text'}
-                                    value={drafts[field.key] ?? ''}
-                                    placeholder={t('page.plugin.credentialPlaceholder')}
-                                    onChange={(event) =>
-                                        setDrafts((prev) => ({...prev, [field.key]: event.target.value}))
-                                    }
-                                />
-                                {field.present && (
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        disabled={busy}
-                                        onClick={() => void clearCredentials(field.key)}
-                                    >
-                                        {t('page.plugin.credentialClear')}
-                                    </Button>
-                                )}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-            )}
-            {credentials !== null && credentials.length > 0 && (
-                <>
-                    <div className={styles.actions}>
-                        <Button size="sm" variant="primary" disabled={busy} onClick={() => void saveCredentials()}>
-                            {t('page.plugin.save')}
-                        </Button>
-                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void clearCredentials()}>
-                            {t('page.plugin.credentialClearAll')}
-                        </Button>
-                    </div>
-                    {/* 已知缺口必须写出来：系统凭据库不可用时是内存实现 → 重启失效 */}
-                    <p className={styles.hint}>
-                        {t(persistent === false ? 'page.plugin.credentialRestartHint' : 'page.plugin.credentialStoredHint')}
-                    </p>
-                </>
-            )}
+            {/* 手填凭据是「没有登录声明」时的兜底，不再与登录方式抢主位 */}
+            <details className={styles.advanced}>
+                <summary className={styles.advancedSummary}>
+                    {t('page.plugin.credentialAdvanced')}
+                </summary>
+                <div className={styles.advancedBody}>
+                    {/* 引导：普通用户第一次看到「Cookie / token」这种词是不知道从哪来的 */}
+                    <p className={styles.hint}>{t('page.plugin.credentialGuide')}</p>
+                    {credentials === null ? (
+                        <p className={styles.hint}>{t('common.loading')}</p>
+                    ) : credentials.length === 0 ? (
+                        <p className={styles.hint}>{t('page.plugin.credentialNone')}</p>
+                    ) : (
+                        <ul className={styles.list}>
+                            {credentials.map((field) => (
+                                <li key={field.key} className={styles.credentialRow}>
+                                    <span className={styles.credentialLabel}>
+                                        {field.label}{' '}
+                                        <TextCell tone="muted">{field.key}</TextCell>{' '}
+                                        <BadgeCell tone={field.present ? 'success' : 'muted'}>
+                                            {field.present
+                                                ? t('page.plugin.credentialPresent')
+                                                : t('page.plugin.credentialMissing')}
+                                        </BadgeCell>
+                                    </span>
+                                    <span className={styles.actions}>
+                                        <input
+                                            className={styles.input}
+                                            type={field.secret ? 'password' : 'text'}
+                                            value={drafts[field.key] ?? ''}
+                                            placeholder={t('page.plugin.credentialPlaceholder')}
+                                            onChange={(event) =>
+                                                setDrafts((prev) => ({...prev, [field.key]: event.target.value}))
+                                            }
+                                        />
+                                        {field.present && (
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                disabled={busy}
+                                                onClick={() => void clearCredentials(field.key)}
+                                            >
+                                                {t('page.plugin.credentialClear')}
+                                            </Button>
+                                        )}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {credentials !== null && credentials.length > 0 && (
+                        <>
+                            <div className={styles.actions}>
+                                <Button size="sm" variant="primary" disabled={busy} onClick={() => void saveCredentials()}>
+                                    {t('page.plugin.save')}
+                                </Button>
+                                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void clearCredentials()}>
+                                    {t('page.plugin.credentialClearAll')}
+                                </Button>
+                            </div>
+                            {/* 已知缺口必须写出来：系统凭据库不可用时是内存实现 → 重启失效 */}
+                            <p className={styles.hint}>
+                                {t(persistent === false ? 'page.plugin.credentialRestartHint' : 'page.plugin.credentialStoredHint')}
+                            </p>
+                        </>
+                    )}
+                </div>
+            </details>
 
             {/* 配置 */}
             <span className={styles.label}>{t('page.plugin.configTitle')}</span>

@@ -28,8 +28,19 @@ fn ctx() -> CoreContext {
     CoreContext::new(paths)
 }
 
-fn preview(ctx: &CoreContext, from: serde_json::Value) -> serde_json::Value {
-    serde_json::to_value(dispatch(ctx, "plugin.preview", json!({ "from": from }))).unwrap()
+fn preview(ctx: &CoreContext, mut from: serde_json::Value) -> serde_json::Value {
+    // 测试约定：`compat` 写在 from 里（它其实是命令的顶层参数），这里拆出去。
+    let compat = from
+        .as_object_mut()
+        .and_then(|object| object.remove("compat"))
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    serde_json::to_value(dispatch(
+        ctx,
+        "plugin.preview",
+        json!({ "from": from, "compat": compat }),
+    ))
+    .unwrap()
 }
 
 #[test]
@@ -104,6 +115,38 @@ fn dir_source_reads_plugin_json_and_scans_entry() {
     std::fs::create_dir_all(&no_manifest).unwrap();
     let err = preview(&ctx, json!({ "kind": "dir", "path": no_manifest.to_string_lossy() }));
     assert_eq!(err["error"]["code"], json!("plugin.invalid_manifest"));
+}
+
+#[test]
+fn dir_without_plugin_json_uses_its_single_script() {
+    // 社区里从仓库 clone 下来的插件常常只有一个 .js：不该因为缺 plugin.json 就拒绝。
+    let ctx = ctx();
+    let dir = ctx.paths.plugins.join("single-script");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("index.js"),
+        "module.exports = { platform: 'single', version: '1.0.0', name: '单文件目录', async search() { return []; }, async getMediaSource() { return null; } };\n",
+    )
+    .unwrap();
+
+    let value = preview(&ctx, json!({ "kind": "dir", "path": dir.to_string_lossy(), "compat": true }));
+    assert_eq!(value["ok"], json!(true), "{value}");
+    assert_eq!(value["data"]["manifest"]["entry"], json!("index.js"));
+}
+
+#[test]
+fn dir_with_several_scripts_asks_for_an_entry_instead_of_guessing() {
+    let ctx = ctx();
+    let dir = ctx.paths.plugins.join("many-scripts");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.js"), "module.exports = {};\n").unwrap();
+    std::fs::write(dir.join("b.js"), "module.exports = {};\n").unwrap();
+
+    let value = preview(&ctx, json!({ "kind": "dir", "path": dir.to_string_lossy(), "compat": true }));
+    assert_eq!(value["error"]["code"], json!("plugin.invalid_manifest"), "{value}");
+    let candidates = value["error"]["details"]["candidates"].as_array().unwrap();
+    assert!(candidates.contains(&json!("a.js")));
+    assert!(candidates.contains(&json!("b.js")));
 }
 
 #[test]

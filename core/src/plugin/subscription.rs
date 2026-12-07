@@ -65,6 +65,10 @@ pub struct SubscriptionIndex {
     #[serde(default)]
     pub url: Option<String>,
     pub sources: Vec<SubscriptionSourceEntry>,
+    /// 解析时被跳过的条目说明（非致命；例如某条 url 是 http 或私有地址）。
+    /// 只用于日志 / 未来的 UI 提示，不参与安装决策。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 impl SubscriptionIndex {
@@ -84,32 +88,53 @@ impl SubscriptionIndex {
 /// - 其它地址原样返回（非 GitHub 的自有 `repository.json` 不受影响）。
 pub fn normalize_subscription_url(input: &str) -> String {
     let trimmed = input.trim();
-    let Some(rest) = trimmed.strip_prefix("https://github.com/") else {
-        return trimmed.to_string();
-    };
-    let parts: Vec<&str> = rest.trim_end_matches('/').split('/').collect();
-    if parts.len() == 2 && !parts[0].is_empty() && !parts[1].is_empty() {
-        return format!(
-            "https://raw.githubusercontent.com/{}/{}/HEAD/plugins.json",
-            parts[0], parts[1]
-        );
+    /* 不把 http 自动升级成 https：那会掩盖用户填错协议，也绕过了「必须 HTTPS」
+       的安全约定（订阅与插件下载都走同一条规则）。用户应粘贴 https 地址。 */
+
+    /* GitHub 仓库页 / 文件页 / raw 页：用户从浏览器地址栏复制过来的常见形态。
+       只做通用形状转换，不内置任何具体仓库（ADR-0005）。 */
+    if let Some(rest) = trimmed.strip_prefix("https://github.com/") {
+        let parts: Vec<&str> = rest.trim_end_matches('/').split('/').collect();
+        if parts.len() == 2 && !parts[0].is_empty() && !parts[1].is_empty() {
+            return format!(
+                "https://raw.githubusercontent.com/{}/{}/HEAD/plugins.json",
+                parts[0], parts[1]
+            );
+        }
+        if parts.len() >= 5 && (parts[2] == "blob" || parts[2] == "raw") && !parts[3].is_empty() {
+            let path = parts[4..].join("/");
+            return format!(
+                "https://raw.githubusercontent.com/{}/{}/{}/{}",
+                parts[0], parts[1], parts[3], path
+            );
+        }
     }
-    if parts.len() >= 5 && parts[2] == "blob" && !parts[3].is_empty() {
-        let path = parts[4..].join("/");
-        return format!(
-            "https://raw.githubusercontent.com/{}/{}/{}/{}",
-            parts[0], parts[1], parts[3], path
-        );
+
+    /* gist 页面 → raw。多文件 gist 需要具体文件名，这里只处理单文件默认入口，
+       失败时由下载状态码给出可读错误。 */
+    if let Some(rest) = trimmed.strip_prefix("https://gist.github.com/") {
+        let parts: Vec<&str> = rest.trim_end_matches('/').split('/').collect();
+        if parts.len() == 2 && !parts[0].is_empty() && !parts[1].is_empty() {
+            return format!(
+                "https://gist.githubusercontent.com/{}/{}/raw",
+                parts[0], parts[1]
+            );
+        }
     }
+
     trimmed.to_string()
 }
 
 pub fn parse_index(json: &str) -> Fallible<SubscriptionIndex> {
-    let index: SubscriptionIndex = serde_json::from_str(json).map_err(|err| {
+    let mut index: SubscriptionIndex = serde_json::from_str(json).map_err(|err| {
         CoreError::new(ErrorCode::SubscriptionInvalidIndex, format!("索引不是合法 JSON：{err}"))
             .with_details(serde_json::json!({ "reason": err.to_string() }))
     })?;
 
+    // 先规范化每条下载地址（GitHub 文件页 / raw 页），再做安全校验。
+    for entry in &mut index.sources {
+        entry.download_url = normalize_subscription_url(&entry.download_url);
+    }
     validate_index(&index)?;
     Ok(index)
 }
@@ -127,11 +152,17 @@ pub fn parse_index(json: &str) -> Fallible<SubscriptionIndex> {
 pub fn parse_index_any(json: &str) -> Fallible<SubscriptionIndex> {
     match parse_index(json) {
         Ok(index) => Ok(index),
-        Err(primary) => match parse_plugin_list_index(json) {
-            Ok(Some(index)) => Ok(index),
-            Ok(None) => Err(primary),
-            Err(err) => Err(err),
-        },
+        Err(primary) => {
+            match parse_plugin_list_index(json) {
+                Ok(Some(index)) => Ok(index),
+                Ok(None) => match parse_sources_list_index(json) {
+                    Ok(Some(index)) => Ok(index),
+                    Ok(None) => Err(primary),
+                    Err(err) => Err(err),
+                },
+                Err(err) => Err(err),
+            }
+        }
     }
 }
 
@@ -173,26 +204,27 @@ fn parse_plugin_list_index(json: &str) -> Fallible<Option<SubscriptionIndex>> {
     let mut used_names: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     for (position, plugin) in raw.plugins.iter().enumerate() {
-        if plugin.name.trim().is_empty() {
-            problems.push(serde_json::json!({ "index": position, "field": "name" }));
-        }
-        match host_of(&plugin.url) {
-            None => problems.push(serde_json::json!({
-                "index": position, "field": "url", "value": plugin.url,
-                "expect": "https:// 开头的绝对地址"
-            })),
-            Some(_) if !plugin.url.starts_with("https://") => problems.push(serde_json::json!({
-                "index": position, "field": "url", "value": plugin.url,
-                "expect": "必须是 HTTPS"
-            })),
-            Some(host) if is_private_host(&host) => problems.push(serde_json::json!({
-                "index": position, "field": "url", "value": plugin.url,
-                "expect": "不得指向回环/内网地址"
-            })),
-            Some(_) => {}
+        let url = normalize_subscription_url(&plugin.url);
+        let invalid_reason = if plugin.name.trim().is_empty() {
+            Some("缺少 name")
+        } else if host_of(&url).is_none() {
+            Some("url 不是绝对地址")
+        } else if !url.starts_with("https://") {
+            Some("url 不是 HTTPS")
+        } else if is_private_host(&host_of(&url).unwrap_or_default()) {
+            Some("url 指向回环/内网地址")
+        } else {
+            None
+        };
+        if let Some(reason) = invalid_reason {
+            problems.push(serde_json::json!({
+                "index": position, "field": "url", "value": plugin.url, "expect": reason
+            }));
+            // 单条坏地址不再拖垮整份列表：跳过它，其余条目照常可装。
+            continue;
         }
 
-        let mut file_name = plugin_file_name(&plugin.url, position);
+        let mut file_name = plugin_file_name(&url, position);
         while used_names.contains(&file_name) {
             let stem = file_name.strip_suffix(".js").unwrap_or(&file_name);
             file_name = format!("{stem}-{}.js", position + 1);
@@ -200,13 +232,9 @@ fn parse_plugin_list_index(json: &str) -> Fallible<Option<SubscriptionIndex>> {
         used_names.insert(file_name.clone());
 
         sources.push(SubscriptionSourceEntry {
-            name: if plugin.name.trim().is_empty() {
-                format!("插件 {}", position + 1)
-            } else {
-                plugin.name.trim().to_string()
-            },
+            name: plugin.name.trim().to_string(),
             file_name,
-            download_url: plugin.url.clone(),
+            download_url: url,
             /* 版本只用于「有没有更新」的展示；不是语义化版本时退回 0.0.0（不阻断安装） */
             version: normalize_list_version(&plugin.version),
             author: String::new(),
@@ -224,12 +252,17 @@ fn parse_plugin_list_index(json: &str) -> Fallible<Option<SubscriptionIndex>> {
         });
     }
 
-    if !problems.is_empty() {
+    if sources.is_empty() {
         return Err(invalid(
-            "插件列表包含非法条目",
+            "插件列表没有可用条目",
             serde_json::json!({ "format": "plugin-list", "problems": problems }),
         ));
     }
+
+    let warnings = problems
+        .iter()
+        .map(|problem| format!("已跳过一条非法条目：{problem}"))
+        .collect::<Vec<_>>();
 
     Ok(Some(SubscriptionIndex {
         name,
@@ -237,6 +270,156 @@ fn parse_plugin_list_index(json: &str) -> Fallible<Option<SubscriptionIndex>> {
         updated_at: String::new(),
         url: None,
         sources,
+        warnings,
+    }))
+}
+
+/// Legado / LX 社区常见的 `{name?, sources:[{name,url,version?}]}` 形状，
+/// 以及顶层直接的 `[{name,url}]` 数组。
+///
+/// 与 MusicFree 列表同一策略：坏条目跳过并记 warning，只有**一条都用不了**才报错。
+fn parse_sources_list_index(json: &str) -> Fallible<Option<SubscriptionIndex>> {
+    #[derive(Deserialize)]
+    struct RawSource {
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        url: String,
+        #[serde(default, alias = "downloadUrl")]
+        download_url: String,
+        #[serde(default)]
+        version: String,
+        #[serde(default, alias = "fileName")]
+        file_name: String,
+        #[serde(default)]
+        author: String,
+        #[serde(default)]
+        description: String,
+    }
+
+    #[derive(Deserialize)]
+    struct RawEnvelope {
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        desc: String,
+        sources: Option<Vec<RawSource>>,
+    }
+
+    let (title, raw_sources) = if let Ok(list) = serde_json::from_str::<Vec<RawSource>>(json) {
+        if list.is_empty() {
+            return Ok(None);
+        }
+        (String::new(), list)
+    } else {
+        let Ok(envelope) = serde_json::from_str::<RawEnvelope>(json) else {
+            return Ok(None);
+        };
+        let Some(sources) = envelope.sources else {
+            return Ok(None);
+        };
+        let title = if !envelope.name.trim().is_empty() {
+            envelope.name
+        } else {
+            envelope.desc
+        };
+        (title, sources)
+    };
+
+    if raw_sources.is_empty() {
+        return Ok(None);
+    }
+    /* 带 `downloadUrl` / `fileName` 的 sources 是**自有 repository.json 的形状**。
+       它若已被 `parse_index` 拒绝（例如路径穿越），不能在这里用「派生安全文件名」
+       绕过原错误——那会让一次本该失败的刷新静默成功。 */
+    if raw_sources
+        .iter()
+        .any(|source| !source.download_url.is_empty() || !source.file_name.is_empty())
+    {
+        return Ok(None);
+    }
+
+    let mut sources = Vec::with_capacity(raw_sources.len());
+    let mut warnings: Vec<String> = Vec::new();
+    let mut used_names: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    for (position, raw) in raw_sources.iter().enumerate() {
+        let raw_url = if !raw.download_url.trim().is_empty() {
+            raw.download_url.as_str()
+        } else {
+            raw.url.as_str()
+        };
+        let url = normalize_subscription_url(raw_url);
+        let invalid_reason = if raw.name.trim().is_empty() {
+            Some("缺少 name")
+        } else if url.is_empty() || host_of(&url).is_none() {
+            Some("url 不是绝对地址")
+        } else if !url.starts_with("https://") {
+            Some("url 不是 HTTPS")
+        } else if is_private_host(&host_of(&url).unwrap_or_default()) {
+            Some("url 指向回环/内网地址")
+        } else {
+            None
+        };
+        if let Some(reason) = invalid_reason {
+            warnings.push(format!(
+                "第 {} 条（{}，{}）已跳过：{reason}",
+                position + 1,
+                raw.name,
+                raw_url
+            ));
+            continue;
+        }
+
+        let mut file_name = if is_plain_file_name(raw.file_name.trim()) {
+            raw.file_name.trim().to_string()
+        } else {
+            plugin_file_name(&url, position)
+        };
+        while used_names.contains(&file_name) {
+            let stem = file_name.strip_suffix(".js").unwrap_or(&file_name);
+            file_name = format!("{stem}-{}.js", position + 1);
+        }
+        used_names.insert(file_name.clone());
+
+        sources.push(SubscriptionSourceEntry {
+            name: raw.name.trim().to_string(),
+            file_name,
+            download_url: url,
+            version: normalize_list_version(&raw.version),
+            author: raw.author.trim().to_string(),
+            url: String::new(),
+            group: String::new(),
+            logo: String::new(),
+            description: raw.description.trim().to_string(),
+            tags: Vec::new(),
+            enabled: true,
+            file_size: 0,
+            updated_at: String::new(),
+            sha256: None,
+            hosts: Vec::new(),
+            qualities: Vec::new(),
+        });
+    }
+
+    if sources.is_empty() {
+        return Err(invalid(
+            "订阅列表没有可用条目",
+            serde_json::json!({ "format": "sources-list", "warnings": warnings }),
+        ));
+    }
+
+    Ok(Some(SubscriptionIndex {
+        name: if title.trim().is_empty() {
+            "插件列表".to_string()
+        } else {
+            title.trim().to_string()
+        },
+        version: String::new(),
+        updated_at: String::new(),
+        url: None,
+        sources,
+        warnings,
     }))
 }
 
@@ -530,5 +713,61 @@ mod tests {
     fn arbitrary_json_is_not_mistaken_for_a_plugin_list() {
         let err = parse_index_any(r#"{"hello": "world"}"#).unwrap_err();
         assert_eq!(err.code, ErrorCode::SubscriptionInvalidIndex);
+    }
+
+    #[test]
+    fn legado_style_sources_list_is_accepted() {
+        let json = r#"{
+            "name": "示例订阅",
+            "sources": [
+                {"name": "A", "url": "https://example.com/a.js", "version": "1.2.0"},
+                {"name": "B", "url": "https://example.com/b.js"}
+            ]
+        }"#;
+        let index = parse_index_any(json).expect("Legado 风格 sources 列表应能识别");
+        assert_eq!(index.name, "示例订阅");
+        assert_eq!(index.sources.len(), 2);
+        assert_eq!(index.sources[0].file_name, "a.js");
+        assert_eq!(index.sources[1].version, "0.0.0");
+        assert!(index.warnings.is_empty(), "{:?}", index.warnings);
+    }
+
+    #[test]
+    fn top_level_plugin_array_is_accepted() {
+        let json = r#"[
+            {"name": "A", "url": "https://example.com/a.js"},
+            {"name": "B", "url": "https://example.com/b.js"}
+        ]"#;
+        let index = parse_index_any(json).expect("顶层数组应能识别");
+        assert_eq!(index.sources.len(), 2);
+        assert_eq!(index.sources[1].version, "0.0.0");
+    }
+
+    #[test]
+    fn mixed_list_skips_bad_entries_instead_of_rejecting_everything() {
+        let json = r#"{"sources": [
+            {"name": "A", "url": "https://example.com/a.js"},
+            {"name": "bad", "url": "https://127.0.0.1/evil.js"},
+            {"name": "B", "url": "https://example.com/b.js"}
+        ]}"#;
+        let index = parse_index_any(json).expect("坏条目应被跳过，好条目仍可装");
+        assert_eq!(index.sources.len(), 2);
+        assert_eq!(index.sources[0].name, "A");
+        assert_eq!(index.sources[1].name, "B");
+        assert_eq!(index.warnings.len(), 1, "{:?}", index.warnings);
+        assert!(index.warnings[0].contains("127.0.0.1"), "{:?}", index.warnings);
+    }
+
+    #[test]
+    fn own_index_normalizes_github_blob_download_urls() {
+        let json = GOOD.replace(
+            "https://example.com/plugins/example.js",
+            "https://github.com/acme/demo/blob/main/plugin.js",
+        );
+        let index = parse_index(&json).expect("GitHub 文件页应被规范化为 raw 地址");
+        assert_eq!(
+            index.sources[0].download_url,
+            "https://raw.githubusercontent.com/acme/demo/main/plugin.js"
+        );
     }
 }

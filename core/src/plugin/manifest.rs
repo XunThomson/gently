@@ -13,8 +13,11 @@ use crate::contract::{CoreError, ErrorCode, Fallible};
 /// 头部元数据只扫描文件前 N 行（沿用 Legado 社区约定，避免整文件扫描）。
 pub const HEADER_SCAN_LINES: usize = 60;
 
-/// 单文件插件的大小上限：插件是脚本，超过这个体量基本可以确定有问题。
-pub const MAX_SOURCE_BYTES: u64 = 1024 * 1024;
+/// 单文件插件的预览体积上限。
+///
+/// 必须与安装侧 `install::MAX_PLUGIN_BYTES` 一致：R148 之前预览卡 1 MiB、安装放 8 MiB，
+/// 1–8 MiB 的打包插件在预览阶段必失败，用户只看得到一句「参数不合法」。
+pub const MAX_SOURCE_BYTES: u64 = super::install::MAX_PLUGIN_BYTES;
 
 /// ABI 函数名清单（**唯一一份**）。
 ///
@@ -316,6 +319,7 @@ pub fn header_is_complete(source: &str) -> bool {
 ///
 /// `source` 传入入口文件内容时同样会做能力预扫描；不传则只解析声明。
 pub fn parse_manifest_json(json: &str, entry_source: Option<&str>) -> Fallible<ParsedPlugin> {
+    let json = strip_bom(json);
     let raw: serde_json::Value = serde_json::from_str(json).map_err(|err| {
         CoreError::new(ErrorCode::PluginInvalidManifest, format!("plugin.json 不是合法 JSON：{err}"))
             .with_details(serde_json::json!({ "reason": err.to_string() }))
@@ -329,10 +333,19 @@ pub fn parse_manifest_json(json: &str, entry_source: Option<&str>) -> Fallible<P
 /// 头部字段：key → 多个值（同名字段可重复出现，用逗号分隔也会展开）。
 type Header = Vec<(String, String)>;
 
+/// 去掉 UTF-8 BOM。
+///
+/// Windows 记事本 / 部分打包工具写出的 UTF-8 文件带 BOM：`\u{feff}// @id` 会让首行
+/// 认不出头部，进而把自有 ABI 误判成「没有元数据」。JSON 带 BOM 也会被 serde 拒绝。
+pub fn strip_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
 fn parse_header(source: &str) -> Header {
     let mut header: Header = Vec::new();
 
     for line in source.lines().take(HEADER_SCAN_LINES) {
+        let line = strip_bom(line);
         let trimmed = line.trim_start();
         let Some(rest) = trimmed.strip_prefix("//") else { continue };
         let Some(at) = rest.trim_start().strip_prefix('@') else { continue };
@@ -826,7 +839,10 @@ fn is_loopback_http(url: &str) -> bool {
 }
 
 /// 兼容模式内置的 `require` 清单（**唯一实现**在 `sandbox/compat.js`，这里只用于预览提示）。
-pub const BUILTIN_REQUIRE_MODULES: [&str; 7] = ["he", "axios", "dayjs", "crypto-js", "qs", "big-integer", "cheerio"];
+pub const BUILTIN_REQUIRE_MODULES: [&str; 13] = [
+    "he", "axios", "dayjs", "crypto-js", "qs", "big-integer", "cheerio",
+    "crypto", "url", "querystring", "buffer", "path", "util",
+];
 
 /// 静态扫出 `require("...")` 里的模块名（只用于预览提示，不作安全判断）。
 ///
