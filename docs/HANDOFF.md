@@ -28,7 +28,7 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 
 | 提交 | 来源 | 内容 |
 |---|---|---|
-| `b689dd4` 及其之前的 11 个 | 项目原工作 | `feat/electron-host` 上的功能，非本次整理 |
+| `b689dd4` 及其之前的 11 个 | 项目原工作 | 原 `feat/electron-host` 分支上的功能（该分支已删除，提交都在本分支里），非本次整理 |
 | `d50b62b` | 本次拆分 | 安装根目录（`gently-root.json`）+ 系统目录选择器（`IFileOpenDialog`） |
 | `48d3737` | 本次拆分 | 用户数据备份 / 恢复（`backup.export` / `backup.import`，不含凭据） |
 | `3279439` | 本次拆分 | 播放顺序合并为单项四选一（`PlayModeButton` 取代 shuffle + repeat 两个按钮） |
