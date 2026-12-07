@@ -884,10 +884,12 @@
       "dataDirSource": "来源",
       "dataDirSourceDefault": "系统默认位置",
       "dataDirSourcePortable": "便携版（跟着程序目录走）",
+      "dataDirSourceRoot": "安装根目录（由 gently-root.json 指定）",
       "dataDirSourcePointer": "迁移后的位置（由指针文件记住）",
       "dataDirSourceOverride": "环境变量 GENTLY_DATA_DIR 指定",
       "dataDirDefaultBase": "默认位置",
       "dataDirPortableHint": "当前是便携版：数据默认放在程序所在目录的 data 子目录里。放一个空的 portable.txt 到 exe 旁边即可启用。",
+      "dataDirRootHint": "安装根目录：{{root}}。程序与用户数据都跟随这个目录（数据在它下面的 data 子目录）。",
       "dataDirTarget": "迁移到",
       "dataDirTargetPlaceholder": "C:/path/to/gently-data",
       "dataDirMove": "迁移到该目录",
@@ -964,7 +966,13 @@
     "music": "音乐",
     "data": "应用数据",
     "searchPlaceholder": "在当前位置搜索文件夹",
-    "hiddenCrumb": "被折叠的上级目录"
+    "hiddenCrumb": "被折叠的上级目录",
+    "address": "路径地址",
+    "addressPlaceholder": "输入或粘贴完整路径，回车跳转",
+    "go": "跳转",
+    "notADirectory": "这个路径不是文件夹",
+    "collapse": "收起",
+    "expand": "展开"
   },
   "pathField": {
     "pickerTitle": "选择目录",

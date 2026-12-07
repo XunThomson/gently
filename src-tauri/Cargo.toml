@@ -30,5 +30,13 @@ tracing = "0.1"
 # 日志 guard 的类型来自这里（真正的初始化在 core::logging）
 tracing-appender = { workspace = true }
 
+[target.'cfg(windows)'.dependencies]
+# 系统目录选择器：直接调 Windows Shell 的 IFileOpenDialog，避免新增 dialog 插件依赖
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 android-native-keyring-store = "0.5"

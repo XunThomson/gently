@@ -13,13 +13,33 @@
 
 import type {BrowseDirDto, CoreResult, CreatedDirDto, PathCheckDto} from '../api';
 import {coreAvailable, coreSystem} from './core.bridge';
+import {invokeHostEntry, isHost} from './host';
 
 /** 选择器作用域：不同入口各自记一份「最近目录」 */
-export type PathScope = 'scan' | 'download' | 'dataDir' | 'plugin' | 'skin';
+export type PathScope = 'scan' | 'download' | 'dataDir' | 'plugin' | 'skin' | 'backup';
 
 /** 交互式选择是否可用（需要本机核心提供目录枚举）。 */
 export function pathPickerAvailable(): boolean {
     return coreAvailable();
+}
+
+/**
+ * 系统目录选择器（主分支默认）。
+ *
+ * - Windows/Tauri：宿主命令 `pick_directory`（Shell `IFileOpenDialog`，可多选）；
+ * - Electron：主进程 `dialog.showOpenDialog({properties:['openDirectory']})`；
+ * - 浏览器 / 无宿主 / 平台不支持：返回 `null`，调用方回退到应用内选择器。
+ *
+ * 取消返回 `[]`，与「不可用」区分开。
+ */
+export async function pickSystemDirectory(multiple: boolean): Promise<string[] | null> {
+    if (!isHost()) return null;
+    try {
+        const result = await invokeHostEntry<string[]>('pick_directory', {multiple});
+        return Array.isArray(result) ? result.filter((item) => typeof item === 'string') : [];
+    } catch {
+        return null;
+    }
 }
 
 export function browseDir(path?: string): Promise<CoreResult<BrowseDirDto>> {
@@ -74,7 +94,7 @@ export function clearRecentDirs(scope?: PathScope): void {
     try {
         if (scope) localStorage.removeItem(storageKey(scope));
         else {
-            for (const key of ['scan', 'download', 'dataDir', 'plugin', 'skin'] as PathScope[]) {
+            for (const key of ['scan', 'download', 'dataDir', 'plugin', 'skin', 'backup'] as PathScope[]) {
                 localStorage.removeItem(storageKey(key));
             }
         }

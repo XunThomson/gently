@@ -1,27 +1,32 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {PathProblem} from '../../../api';
 import {errorText} from '../../../i18n/errors';
 import {
     checkPath,
     pathPickerAvailable,
+    pickSystemDirectory,
     readRecentDirs,
     rememberDir,
     type PathScope,
 } from '../../../services/path.service';
+import {customPickerEnabled} from '../../../config/picker';
 import {recordPathMetric} from '../../../utils/pathMetrics';
 import {parsePathList, sanitizePath, splitPathList} from '../../../utils/pathInput';
 import {Button} from '../button';
 import {IconChevronDown, IconClose, IconFolderOpen} from '../icon';
 import {OverflowMenu} from '../overflow-menu';
-import {DirectoryPicker} from '../directory-picker';
+/* 自制选择器是**独立分支**：懒加载，只有启用分支或原生对话框不可用时才下载这段代码。 */
+const DirectoryPicker = lazy(() =>
+    import('../directory-picker').then((module) => ({default: module.DirectoryPicker})),
+);
 import styles from './PathField.module.css';
 
 /**
- * 路径输入（R146）：**交互式选择优先、手动输入兜底**。
+ * 路径输入（R146 / R149）：**系统选择器优先、手动输入兜底**。
  *
  * 用户裁决的落地方式：
- * 1. 默认（且唯一显眼的）动作是「选择目录」——桌面 / 移动端都先走选择器；
+ * 1. 默认「选择目录」先调**系统目录对话框**；没有原生实现时才回退到应用内选择器；
  * 2. 手动输入**默认折叠**在「高级 / 无法选择？手动输入路径」里，不是主按钮、不自动聚焦；
  * 3. 手动输入必须过校验（规范化 / 存在 / 目录 / 读写 / 敏感位置），错误按行定位，
  *    粘贴自动清理引号与多余空白，可一键「改用选择器」；
@@ -107,7 +112,69 @@ export function PathField({
         if (manualOpen) setManual(value);
     }, [manualOpen, value]);
 
+    /**
+     * 系统选择器选中后：仍逐行过 `pathCheck`（存在/目录/可写/敏感），
+     * 不能因为来自系统对话框就跳过约束。多选目录与已有值去重合并。
+     */
+    const applyPicked = async (picked: string[]) => {
+        setApplyError(null);
+        setChecking(true);
+        const problems: LineProblem[] = [];
+        const normalized: string[] = [];
+        for (let index = 0; index < picked.length; index += 1) {
+            const line = picked[index];
+            const result = await checkPath(line);
+            if (!result.ok) {
+                problems.push({line: index + 1, path: line, problems: []});
+                setApplyError(errorText(t, result.error));
+                continue;
+            }
+            const issues = result.data.problems.filter((problem) => {
+                if (!requireExisting && problem === 'notFound') return false;
+                if (!requireWritable && problem === 'notWritable') return false;
+                return true;
+            });
+            if (issues.length > 0) {
+                problems.push({line: index + 1, path: line, problems: issues as PathProblem[]});
+                continue;
+            }
+            normalized.push(result.data.normalized);
+        }
+        setChecking(false);
+        if (problems.length > 0) {
+            setLineProblems(problems);
+            recordPathMetric('manualRejected');
+            return;
+        }
+        if (normalized.length === 0) return;
+        const merged = multiple
+            ? Array.from(new Set([...paths, ...normalized]))
+            : normalized.slice(0, 1);
+        onChange(merged.join('\n'));
+        for (const path of merged) rememberDir(scope, path);
+        recordPathMetric('pickerPick');
+    };
+
     const openPicker = () => {
+        /* 主分支：系统目录对话框；没有原生实现时回退到应用内选择器 */
+        if (!customPickerEnabled) {
+            recordPathMetric('pickerOpen');
+            void (async () => {
+                const picked = await pickSystemDirectory(multiple);
+                if (picked === null) {
+                    /* 平台没有原生对话框：回退到应用内选择器（不重复记 pickerOpen） */
+                    setRecent(readRecentDirs(scope));
+                    setPickerOpen(true);
+                    return;
+                }
+                if (picked.length === 0) {
+                    recordPathMetric('pickerCancel'); // 用户取消
+                    return;
+                }
+                await applyPicked(picked);
+            })();
+            return;
+        }
         setRecent(readRecentDirs(scope));
         setPickerOpen(true);
     };
@@ -351,17 +418,21 @@ export function PathField({
                 </div>
             )}
 
-            <DirectoryPicker
-                open={pickerOpen}
-                title={pickerTitle ?? t('pathField.pickerTitle')}
-                scope={scope}
-                initialPath={paths[0]}
-                onClose={() => setPickerOpen(false)}
-                onPick={(path) => {
-                    onChange(multiple ? [...paths, path].join('\n') : path);
-                    setPickerOpen(false);
-                }}
-            />
+            {pickerOpen && (
+                <Suspense fallback={null}>
+                    <DirectoryPicker
+                        open
+                        title={pickerTitle ?? t('pathField.pickerTitle')}
+                        scope={scope}
+                        initialPath={paths[0]}
+                        onClose={() => setPickerOpen(false)}
+                        onPick={(path) => {
+                            onChange(multiple ? [...paths, path].join('\n') : path);
+                            setPickerOpen(false);
+                        }}
+                    />
+                </Suspense>
+            )}
         </div>
     );
 }

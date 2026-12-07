@@ -884,10 +884,12 @@
       "dataDirSource": "Source",
       "dataDirSourceDefault": "System default location",
       "dataDirSourcePortable": "Portable build (follows the program folder)",
+      "dataDirSourceRoot": "Install root (set by gently-root.json)",
       "dataDirSourcePointer": "Moved location (remembered by a pointer file)",
       "dataDirSourceOverride": "Set by the GENTLY_DATA_DIR environment variable",
       "dataDirDefaultBase": "Default location",
       "dataDirPortableHint": "This is a portable build: data defaults to the data folder next to the executable. Drop an empty portable.txt beside the exe to enable it.",
+      "dataDirRootHint": "Install root: {{root}}. Both the program and user data follow this folder (data lives in its data subfolder).",
       "dataDirTarget": "Move to",
       "dataDirTargetPlaceholder": "C:/path/to/gently-data",
       "dataDirMove": "Move to this folder",
@@ -964,7 +966,13 @@
     "music": "Music",
     "data": "App data",
     "searchPlaceholder": "Search folders here",
-    "hiddenCrumb": "Collapsed parent folders"
+    "hiddenCrumb": "Collapsed parent folders",
+    "address": "Path address",
+    "addressPlaceholder": "Type or paste a full path, then press Enter",
+    "go": "Go",
+    "notADirectory": "This path is not a folder",
+    "collapse": "Collapse",
+    "expand": "Expand"
   },
   "pathField": {
     "pickerTitle": "Choose a folder",

@@ -214,11 +214,14 @@ fn analyze(raw: &str) -> Analysis {
     let normalized = candidate
         .canonicalize()
         .unwrap_or_else(|_| lexical_normalize(&candidate));
-    Analysis {path: Some(normalized), problems}
+    /* canonicalize 在 Windows 上会带 `\\?\`；返回给界面/扫描前就剥掉，
+       否则 `normalize_source_path_str` 折叠分隔符后会得到 `/?/D:/…`（R149）。 */
+    let normalized = crate::paths::strip_windows_verbatim(&normalized.to_string_lossy());
+    Analysis {path: Some(PathBuf::from(normalized)), problems}
 }
 
 fn display(path: &Path) -> String {
-    path.to_string_lossy().to_string()
+    crate::paths::strip_windows_verbatim(&path.to_string_lossy())
 }
 
 #[cfg(windows)]

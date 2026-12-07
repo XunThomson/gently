@@ -13,20 +13,24 @@
     font-size: var(--font-size-sm);
 }
 
+/* 路径值与操作按钮**固定两行**：长路径只在自己的框里省略，
+   操作按钮永远在下一行左对齐；不会再因为 nowrap 按钮把整行/整张卡撑宽。 */
 .row {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
+    align-items: stretch;
     gap: var(--space-2);
+    width: 100%;
     min-width: 0;
-    flex-wrap: wrap;
 }
 
 .value {
     display: flex;
-    flex: 1;
+    flex: 1 1 auto;
     align-items: center;
+    width: 100%;
     min-width: 0;
+    max-width: 100%;
     min-height: var(--space-8);
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--border-subtle);
@@ -105,8 +109,10 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: flex-start;
     gap: var(--space-2);
+    width: 100%;
+    max-width: 100%;
     min-width: 0;
 }
 

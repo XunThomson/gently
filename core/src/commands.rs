@@ -446,7 +446,9 @@ fn system_data_dir(ctx: &CoreContext) -> Fallible<serde_json::Value> {
         "pointerHome": slash(&meta.pointer_home),
         // 便携版：数据默认跟着 exe 走（`<exe 目录>/data`）
         "portable": meta.portable,
-        // default / portable / pointer / override —— 界面按它解释「为什么是这个目录」
+        // 安装根目录（有 `gently-root.json` 时）：程序与用户数据都跟着它走
+        "root": meta.root.as_deref().map(slash),
+        // default / portable / root / pointer / override —— 界面按它解释「为什么是这个目录」
         "source": meta.source,
         "dbPath": slash(&ctx.paths.db),
         // 指针文件在，说明用户迁移过（下次启动会读它）

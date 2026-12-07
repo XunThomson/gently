@@ -19,6 +19,13 @@ pub const DATA_LOCATION_FILE: &str = "data-location.json";
 /// 便携版标记文件（放在 **exe 同目录**）：存在则默认把数据放在 `<exe 目录>/data`。
 pub const PORTABLE_MARKER: &str = "portable.txt";
 
+/// 安装根目录标记（放在 **exe 同目录**）：`{ "root": "<绝对路径>" }`。
+///
+/// 安装器（或首次启动向导）用它记录用户选择的安装/数据根目录；数据落在
+/// `<root>/data`。与 `portable.txt` 的区别：root 可以不是 exe 所在目录
+/// （安装器允许把程序装在一处、数据放在另一处），而 portable 固定跟随 exe。
+pub const ROOT_MARKER: &str = "gently-root.json";
+
 /// 数据根目录是怎么定下来的（`system.dataDir` 如实上报，设置页据此解释）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -27,6 +34,8 @@ pub enum DataDirSource {
     Default,
     /// 便携版：exe 同目录下的 `data`
     Portable,
+    /// 安装根目录标记：`<root>/data`（安装器 / 首启向导写入）
+    Root,
     /// 用户迁移后写入的指针文件
     Pointer,
     /// 环境变量 `GENTLY_DATA_DIR` 显式覆盖（调试 / 绿色部署用）
@@ -41,6 +50,8 @@ pub struct DataRootMeta {
     /// 指针文件所在目录（默认 = `default_base`；便携版 = exe 同目录）
     pub pointer_home: PathBuf,
     pub portable: bool,
+    /// 安装根目录（有 `gently-root.json` 时）；`system.dataDir` 会如实上报。
+    pub root: Option<PathBuf>,
     pub source: DataDirSource,
 }
 
@@ -51,6 +62,7 @@ impl DataRootMeta {
             default_base: base.to_path_buf(),
             pointer_home: base.to_path_buf(),
             portable: false,
+            root: None,
             source: DataDirSource::Default,
         }
     }
@@ -87,6 +99,33 @@ pub fn write_data_location(pointer_home: &Path, target: &Path) -> std::io::Resul
     Ok(file)
 }
 
+/// 读安装根目录标记（缺失 / 坏 JSON / 相对路径一律当没有）。
+pub fn read_root_marker(dir: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(dir.join(ROOT_MARKER)).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let raw = value.get("root")?.as_str()?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(raw);
+    path.is_absolute().then_some(path)
+}
+
+/// 写安装根目录标记（安装器 / 首启向导用）。返回写入的文件路径。
+pub fn write_root_marker(dir: &Path, root: &Path) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let file = dir.join(ROOT_MARKER);
+    let temp = dir.join(format!("{ROOT_MARKER}.tmp"));
+    std::fs::write(
+        &temp,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "root": root.to_string_lossy().replace('\\', "/"),
+        }))?,
+    )?;
+    std::fs::rename(&temp, &file)?;
+    Ok(file)
+}
+
 /// 删掉指针文件（回到默认目录）。没有指针时也算成功。
 pub fn clear_data_location(pointer_home: &Path) -> std::io::Result<()> {
     match std::fs::remove_file(pointer_home.join(DATA_LOCATION_FILE)) {
@@ -102,11 +141,12 @@ pub fn clear_data_location(pointer_home: &Path) -> std::io::Result<()> {
  * 优先级（高 → 低）：
  * 1. `GENTLY_DATA_DIR` 环境变量（显式覆盖，调试与绿色部署用）；
  * 2. **指针文件**（用户在设置页迁移过数据 → 记住新位置）；
- * 3. **便携版**：exe 同目录有 `portable.txt` → `<exe 目录>/data`；
- * 4. 系统默认目录。
+ * 3. **安装根目录标记** `gently-root.json`：`<root>/data`（安装器 / 首启向导写入）；
+ * 4. **便携版**：exe 同目录有 `portable.txt` → `<exe 目录>/data`；
+ * 5. 系统默认目录。
  *
- * 便携版把指针文件放在 exe 同目录而不是 `%APPDATA%`：便携版本身的意义就是
- * 「不往系统里留东西」，把状态写到用户漫游目录里会自相矛盾。
+ * 便携版 / 安装根目录把指针文件放在 exe 同目录而不是 `%APPDATA%`：
+ * 这两者的意义就是「程序与数据跟着安装目录走」，把状态写到用户漫游目录里会自相矛盾。
  */
 pub fn resolve_data_paths(
     default_base: &Path,
@@ -114,7 +154,8 @@ pub fn resolve_data_paths(
     env_override: Option<&str>,
 ) -> (AppPaths, DataDirSource) {
     let portable = exe_dir.map(|dir| dir.join(PORTABLE_MARKER).is_file()).unwrap_or(false);
-    let pointer_home = match (portable, exe_dir) {
+    let root = exe_dir.and_then(read_root_marker);
+    let pointer_home = match (portable || root.is_some(), exe_dir) {
         (true, Some(dir)) => dir.to_path_buf(),
         _ => default_base.to_path_buf(),
     };
@@ -122,6 +163,7 @@ pub fn resolve_data_paths(
         default_base: default_base.to_path_buf(),
         pointer_home: pointer_home.clone(),
         portable,
+        root: root.clone(),
         source: DataDirSource::Default,
     };
 
@@ -141,6 +183,17 @@ pub fn resolve_data_paths(
             ..meta_base
         };
         return (paths, DataDirSource::Pointer);
+    }
+
+    /* 安装根目录：程序装在 `<root>`，用户数据放在 `<root>/data`。
+       这是用户「选择安装目录」后真正生效的落点。 */
+    if let Some(root) = root {
+        let mut paths = AppPaths::resolve(root.join("data"));
+        paths.meta = DataRootMeta {
+            source: DataDirSource::Root,
+            ..meta_base
+        };
+        return (paths, DataDirSource::Root);
     }
 
     if portable {
@@ -383,10 +436,44 @@ pub fn normalize_source_path(path: &Path) -> String {
     normalize_source_path_str(&path.to_string_lossy())
 }
 
+/// 去掉 Windows verbatim 前缀（`\\?\D:\…` / `\\?\UNC\…`）。
+///
+/// `fsbrowse` 的 `canonicalize()` 在 Windows 上会返回 `\\?\` 前缀；如果原样入库，
+/// 再经 `normalize_source_path_str` 折叠 `//` 就会变成 `/?/D:/…`（R149 实测的真 bug：
+/// 本地曲目 id/path 全坏，播放解析找不到文件）。
+pub fn strip_windows_verbatim(raw: &str) -> String {
+    let raw = raw.trim();
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{rest}");
+    }
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        return rest.to_string();
+    }
+    if let Some(rest) = raw.strip_prefix("//?/") {
+        return rest.to_string();
+    }
+    /* 旧版本折叠后的形态：`/?/D:/…`。只有后面确实像盘符时才修，避免误伤 POSIX 路径 */
+    if let Some(rest) = raw.strip_prefix("/?/") {
+        let bytes = rest.as_bytes();
+        if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+            return rest.to_string();
+        }
+    }
+    raw.to_string()
+}
+
 /// [`normalize_source_path`] 的字符串版（库里存的是字符串，清理时要按同一份规则比较）。
 pub fn normalize_source_path_str(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    for ch in raw.replace('\\', "/").chars() {
+    let raw = strip_windows_verbatim(raw);
+    let replaced = raw.replace('\\', "/");
+    /* UNC 的 `//server/share` 两个前导斜杠有语义，不能被折叠成一个 */
+    let (prefix, body) = if replaced.starts_with("//") && !replaced.starts_with("//?/") {
+        ("//", &replaced[2..])
+    } else {
+        ("", replaced.as_str())
+    };
+    let mut out = String::with_capacity(replaced.len());
+    for ch in body.chars() {
         if ch == '/' {
             if !out.ends_with('/') {
                 out.push('/');
@@ -398,7 +485,7 @@ pub fn normalize_source_path_str(raw: &str) -> String {
     while out.len() > 1 && out.ends_with('/') {
         out.pop();
     }
-    out
+    format!("{prefix}{out}")
 }
 
 /// `<appData>/gently/` 下的全部路径。
@@ -514,6 +601,21 @@ mod tests {
         let p = AppPaths::resolve("/tmp/gently");
         assert_eq!(p.db, PathBuf::from("/tmp/gently/gently.db"));
         assert_eq!(p.subscriptions, PathBuf::from("/tmp/gently/subscriptions"));
+    }
+
+    #[test]
+    fn strips_windows_verbatim_before_collapsing_slashes() {
+        /* R149 真 bug：`\\?\D:\…` 经 // 折叠变成 `/?/D:/…`，本地曲目因此打不开 */
+        assert_eq!(
+            normalize_source_path_str(r"\\?\D:\path\to\Music\a.m4s"),
+            "D:/path/to/Music/a.m4s"
+        );
+        assert_eq!(normalize_source_path_str("//?/D:/path/to/Music/a.m4s"), "D:/path/to/Music/a.m4s");
+        assert_eq!(normalize_source_path_str("/?/D:/path/to/Music/a.m4s"), "D:/path/to/Music/a.m4s");
+        assert_eq!(
+            normalize_source_path_str(r"\\?\UNC\server\share\a.m4s"),
+            "//server/share/a.m4s"
+        );
     }
 
     #[test]

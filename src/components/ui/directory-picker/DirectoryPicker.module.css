@@ -100,6 +100,58 @@
     list-style: none;
 }
 
+/* 左栏目录树：箭头只负责展开，名字负责进入——与 IDEA 的树行为一致 */
+.treeList {
+    gap: 0;
+}
+
+.treeRow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.treeToggle {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--space-6);
+    height: var(--space-6);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text-tertiary);
+    cursor: pointer;
+}
+
+.treeToggle:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.treeRow .railItem {
+    flex: 1;
+    width: auto;
+    padding: var(--space-1) var(--space-2);
+}
+
+.treeChildren {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.treeHint {
+    padding: var(--space-1) var(--space-2);
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
+}
+
 .railItem {
     display: flex;
     align-items: center;
@@ -144,6 +196,32 @@
     padding: var(--space-3) var(--space-4);
     gap: var(--space-2);
     box-sizing: border-box;
+}
+
+/* 地址栏：IDEA 风格的「可编辑路径」；与面包屑是两种互补入口 */
+.addressRow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.address {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface-alt);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    box-sizing: border-box;
+}
+
+.address:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: -1px;
 }
 
 .toolbar {
@@ -288,6 +366,13 @@
     margin: 0;
     padding: 0;
     list-style: none;
+    outline: none;
+}
+
+.entries:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: -2px;
+    border-radius: var(--radius-sm);
 }
 
 .entry {
@@ -307,9 +392,16 @@
     cursor: pointer;
 }
 
-.entry:hover {
+.entry:hover,
+.entry[data-active='true'] {
     border-color: var(--border-subtle);
     background: var(--bg-surface);
+}
+
+.entry[data-active='true'] {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
 }
 
 .entryName {
@@ -393,12 +485,12 @@
 
     .rail {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--space-2);
         width: 100%;
         padding: var(--space-2) var(--space-3);
-        overflow-x: auto;
-        overflow-y: hidden;
+        overflow: visible;
         border-right: 0;
         border-bottom: 1px solid var(--border-subtle);
     }
@@ -409,6 +501,7 @@
 
     .railList {
         flex-direction: row;
+        flex-wrap: wrap;
         flex: none;
     }
 

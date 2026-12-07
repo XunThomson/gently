@@ -11,6 +11,7 @@
 
 pub mod importer;
 pub mod integrity;
+pub mod native_dialog;
 pub mod pet_watch;
 pub mod playback;
 pub mod startup_guard;
@@ -51,6 +52,14 @@ async fn core_invoke(
 /// 与 `core_invoke` 并列，**不是**它的分支：两个引擎各自一个入口，
 /// 路由都在各自的 crate 里（`pet_core::dispatch`）。时间在这里取（宿主职责），
 /// 核心因此不需要读时钟——测试传固定值就能复现。
+/// 系统目录选择器：返回选中的绝对路径；取消返回空数组。
+///
+/// 与 `core_invoke` 并列的宿主命令，不进入核心契约（系统 UI 是宿主职责）。
+#[tauri::command]
+fn pick_directory(multiple: Option<bool>) -> Result<Vec<String>, String> {
+    native_dialog::pick_directories(multiple.unwrap_or(false))
+}
+
 #[tauri::command]
 async fn pet_invoke(
     state: tauri::State<'_, AppState>,
@@ -220,6 +229,31 @@ pub fn run() {
             let exe_dir = std::env::current_exe()
                 .ok()
                 .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()));
+
+            /* 安装根目录（R149）：发行版首次启动时，如果 exe 目录可写、没有 portable
+               / 已有数据目录、默认位置也还没有数据库，就把 **exe 所在目录**记为根，
+               用户数据落在 `<exe>/data`。这样安装器让用户选的安装目录就是 root。
+               `debug_assertions` 下不做：`tauri dev` 不该把数据写进 target/debug。 */
+            if !cfg!(debug_assertions) {
+                if let Some(dir) = exe_dir.as_deref() {
+                    let has_existing_data = default_base.join("gently.db").is_file();
+                    if !has_existing_data
+                        && !dir.join(gently_core::paths::PORTABLE_MARKER).is_file()
+                        && gently_core::paths::read_root_marker(dir).is_none()
+                    {
+                        let probe = dir.join(".gently-root-probe");
+                        if std::fs::write(&probe, b"ok").is_ok() {
+                            let _ = std::fs::remove_file(&probe);
+                            if let Err(err) = gently_core::paths::write_root_marker(dir, dir) {
+                                eprintln!("写入安装根目录标记失败（继续用系统默认目录）：{err}");
+                            } else {
+                                eprintln!("安装根目录：{}（用户数据在 data/ 下）", dir.display());
+                            }
+                        }
+                    }
+                }
+            }
+
             let env_override = std::env::var("GENTLY_DATA_DIR").ok();
             let (paths, source) = gently_core::paths::resolve_data_paths(
                 &default_base,
@@ -330,6 +364,7 @@ pub fn run() {
             import_audio_dir,
             imported_dir,
             import_progress,
+            pick_directory,
             web_login::web_login
         ])
         .build(tauri::generate_context!())

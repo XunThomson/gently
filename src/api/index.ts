@@ -577,7 +577,7 @@ export interface SystemPathsDto {
  * - `pointer`：用户在设置页迁移过，指针文件记着新位置；
  * - `override`：环境变量 `GENTLY_DATA_DIR` 显式指定（调试 / 绿色部署）。
  */
-export type DataDirSource = 'default' | 'portable' | 'pointer' | 'override';
+export type DataDirSource = 'default' | 'portable' | 'root' | 'pointer' | 'override';
 
 /** `system.dataDir`：数据目录现在在哪、为什么在那儿。 */
 export interface DataDirInfoDto {
@@ -589,6 +589,8 @@ export interface DataDirInfoDto {
     pointerHome: string;
     /** 便携版（exe 同目录有 `portable.txt`） */
     portable: boolean;
+    /** 安装根目录（exe 同目录有 `gently-root.json` 时） */
+    root?: string | null;
     source: DataDirSource;
     /** SQLite 文件路径 */
     dbPath: string;

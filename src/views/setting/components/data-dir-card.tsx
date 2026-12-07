@@ -48,6 +48,8 @@ export function DataDirCard({mobile = false}: {mobile?: boolean}) {
         switch (info.source) {
             case 'portable':
                 return t('page.setting.dataDirSourcePortable');
+            case 'root':
+                return t('page.setting.dataDirSourceRoot');
             case 'pointer':
                 return t('page.setting.dataDirSourcePointer');
             case 'override':
@@ -144,6 +146,11 @@ export function DataDirCard({mobile = false}: {mobile?: boolean}) {
             )}
 
             {info?.portable && <p className={styles.hint}>{t('page.setting.dataDirPortableHint')}</p>}
+            {info?.source === 'root' && (
+                <p className={styles.hint}>
+                    {t('page.setting.dataDirRootHint', {root: info.root ?? info.current})}
+                </p>
+            )}
 
             {/* R146：数据目录迁移是高风险动作，绝对路径最不该手抄——
                 默认用应用内目录浏览器，手输折叠在「高级」里并做完整性校验 */}

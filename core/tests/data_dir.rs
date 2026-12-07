@@ -9,7 +9,8 @@ use std::path::Path;
 
 use gently_core::paths::{
     clear_data_location, migrate_data_dir, read_data_location, resolve_data_paths,
-    write_data_location, AppPaths, DataDirSource, DATA_LOCATION_FILE, PORTABLE_MARKER,
+    write_data_location, write_root_marker, AppPaths, DataDirSource, DATA_LOCATION_FILE,
+    PORTABLE_MARKER, ROOT_MARKER,
 };
 
 #[test]
@@ -34,6 +35,30 @@ fn portable_marker_moves_data_next_to_the_exe() {
     // 便携版的指针也放在 exe 同目录：不往 %APPDATA% 里留东西
     assert_eq!(paths.meta.pointer_home, exe_dir);
     assert!(paths.meta.portable);
+}
+
+#[test]
+fn root_marker_puts_user_data_under_the_selected_install_root() {
+    let base = common::temp_dir("datadir-root-base");
+    let exe_dir = common::temp_dir("datadir-root-exe");
+    let root = common::temp_dir("datadir-root-target");
+
+    write_root_marker(&exe_dir, &root).unwrap();
+    assert!(exe_dir.join(ROOT_MARKER).is_file());
+
+    let (paths, source) = resolve_data_paths(&base, Some(&exe_dir), None);
+    assert_eq!(source, DataDirSource::Root);
+    assert_eq!(paths.data, root.join("data"));
+    assert_eq!(paths.meta.root.as_deref(), Some(root.as_path()));
+    // 根标记与便携版一样把指针放在 exe 同目录，程序与数据跟随安装目录
+    assert_eq!(paths.meta.pointer_home, exe_dir);
+
+    // 用户之后在设置页迁移过数据 → 指针优先于安装根
+    let moved = common::temp_dir("datadir-root-moved");
+    write_data_location(&exe_dir, &moved).unwrap();
+    let (paths, source) = resolve_data_paths(&base, Some(&exe_dir), None);
+    assert_eq!(source, DataDirSource::Pointer);
+    assert_eq!(paths.data, moved);
 }
 
 #[test]

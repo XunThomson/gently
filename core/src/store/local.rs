@@ -64,6 +64,50 @@ fn row_of(row: &Row<'_>) -> rusqlite::Result<LocalTrackRow> {
 }
 
 impl Store {
+    /// 修复旧版本写入的非法本地路径（`\\?\D:\…` 被折叠成 `/?/D:/…`）。
+    ///
+    /// 只在打开库时跑一次；`/`、`\`、verbatim 前缀三种写法统一成 `local:D:/…`。
+    /// 新路径已存在时删除旧行（同一文件不能再留两条）。返回修复条数。
+    pub fn repair_local_paths(&self) -> Fallible<usize> {
+        let conn = self.lock()?;
+        let rows: Vec<(String, String)> = {
+            let mut stmt = conn.prepare("SELECT id, path FROM local_tracks")?;
+            let mapped = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            mapped.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+
+        let mut changed = 0usize;
+        for (old_id, old_path) in rows {
+            let path = crate::paths::normalize_source_path_str(&old_path);
+            let id = format!("local:{path}");
+            if id == old_id && path == old_path {
+                continue;
+            }
+
+            /* 目标 id/path 已被另一行占用：删旧行，避免 UNIQUE 冲突。
+               两行内容相同，保留更早的那条更稳（added_at 不丢）。 */
+            let conflict: Option<String> = conn
+                .query_row(
+                    "SELECT id FROM local_tracks WHERE (id = ?1 OR path = ?2) AND id <> ?3 LIMIT 1",
+                    params![&id, &path, &old_id],
+                    |row| row.get(0),
+                )
+                .ok();
+            if conflict.is_some() {
+                conn.execute("DELETE FROM local_tracks WHERE id = ?1", [&old_id])?;
+                tracing::warn!(id = %old_id, path = %old_path, "删除重复的本地曲目行");
+            } else {
+                conn.execute(
+                    "UPDATE local_tracks SET id = ?1, path = ?2 WHERE id = ?3",
+                    params![&id, &path, &old_id],
+                )?;
+                tracing::info!(from = %old_id, to = %id, "修复本地曲目路径");
+            }
+            changed += 1;
+        }
+        Ok(changed)
+    }
+
     /// 批量写入（一次事务）：扫描可能一次几千条，逐条提交会把 WAL 撑爆。
     ///
     /// 返回 (新增, 更新)：已存在的行只更新元数据与 `updated_at`，`added_at` 保持不变。
@@ -328,6 +372,24 @@ mod tests {
         let row = store.get_local_track("local:a").unwrap().unwrap();
         assert_eq!(row.size, 2048);
         assert_eq!(row.added_at, added_at, "added_at 是「加入曲库的时间」，更新不该改写");
+    }
+
+    #[test]
+    fn repairs_legacy_verbatim_collapsed_paths() {
+        let store = store();
+        let mut broken = input("x", "同一首", "", "");
+        broken.id = "local:/?/D:/path/to/Music/x.m4s".into();
+        broken.path = "/?/D:/path/to/Music/x.m4s".into();
+        broken.file_name = "x.m4s".into();
+        store.upsert_local_tracks(&[broken]).unwrap();
+
+        assert_eq!(store.repair_local_paths().unwrap(), 1);
+        let row = store
+            .get_local_track("local:D:/path/to/Music/x.m4s")
+            .unwrap()
+            .expect("修复后应按规范 id 找到");
+        assert_eq!(row.path, "D:/path/to/Music/x.m4s");
+        assert!(store.get_local_track("local:/?/D:/path/to/Music/x.m4s").unwrap().is_none());
     }
 
     #[test]

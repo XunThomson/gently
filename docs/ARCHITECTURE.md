@@ -271,7 +271,8 @@ views/
 - 列表列定义集中在 `src/config/table.config.tsx`，视图只做组合。
 - **空间不足的兜底是组件级能力**（R146）：`DataTable` 用容器实测宽度（`useElementWidth`）+ 纯函数
   `resolveTableLayout` 决定可见列与内联操作数；`OverflowMenu` 是通用「行尾竖向 ⋯」浮层；
-  路径输入用 `PathField`（交互式主按钮 + 折叠手输）与 `DirectoryPicker`（应用内目录浏览器）。
+  路径输入用 `PathField`（系统目录对话框 + 折叠手输）；`DirectoryPicker` 是
+  `VITE_CUSTOM_PICKER=1`/无原生实现时的应用内分支，默认不进入主流程。
 - 视图统一用 `<Page>` 提供标题 / 副标题 / 工具条，保证间距规格一致。
 - **一个页面可以覆盖形状相同的多个对象**：`views/collection` 用 `/collection/:kind/:source/:id`
   同时承载源侧专辑与精选歌单（`catalog.album` / `catalog.playlist`）——它们都是
@@ -813,13 +814,19 @@ OpenAPI-over-HTTP 代码生成、Postgres/Redis/BullMQ/Docker。**新增**的必
     16 向看向、热区点击穿透、走动门控读 `pet.tick` 的 motion），不新增契约。
   - 入口：`pnpm electron:dev`（daemon + Vite + esbuild watch）/ `pnpm electron:start`（打包后的 `dist/`）。
 - 后续本地文件、下载落盘、插件运行时等能力同样从 `services/` 进入，视图不直接调用宿主 API。
-- **数据目录（R87）**：根目录由 `core/src/paths.rs::resolve_data_paths` 裁决，
-  优先级 `GENTLY_DATA_DIR` 环境变量 > 迁移指针文件 > 便携版（exe 同目录有 `portable.txt`
-  → `<exe>/data`）> 系统默认（`app_data_dir`）。`src-tauri/src/lib.rs` 只负责把
-  「默认目录 / exe 目录 / 环境变量」三样喂给它。迁移走 `system.dataDir.move`：
-  拷贝（跳过 cache/logs/SQLite 旁挂文件）→ 数据库副本 `PRAGMA quick_check` 自检 →
-  写指针 → **下次启动生效**；旧目录不删。重启由宿主命令 `app_restart`（`AppHandle::request_restart`）
-  发起，核心不认识「进程」。
+- **数据目录（R87 / R149）**：根目录由 `core/src/paths.rs::resolve_data_paths` 裁决，
+  优先级 `GENTLY_DATA_DIR` 环境变量 > 迁移指针文件 > 安装根标记 `gently-root.json`
+  （`<root>/data`）> 便携版（exe 同目录有 `portable.txt` → `<exe>/data`）> 系统默认
+  （`app_data_dir`）。发行版首次启动时若 exe 目录可写、默认位置还没有数据库，宿主会写
+  `gently-root.json` 把 **exe 所在目录记为安装根**——用户在安装器里选的目录就是 root。
+  `src-tauri/src/lib.rs` 只负责把「默认目录 / exe 目录 / 环境变量」三样喂给它。迁移走
+  `system.dataDir.move`：拷贝（跳过 cache/logs/SQLite 旁挂文件）→ 数据库副本
+  `PRAGMA quick_check` 自检 → 写指针 → **下次启动生效**；旧目录不删。重启由宿主命令
+  `app_restart`（`AppHandle::request_restart`）发起，核心不认识「进程」。
+- **用户数据备份（R149）**：`backup.export{dir, ui?}` / `backup.import{path}`。导出只打包
+  `gently.db`（先 checkpoint WAL）、`pet/pet.db`、`plugins/`、`skins/`、`subscriptions/`、
+  `ui.json` 与 `manifest.json`，**不含凭据、缓存、日志与下载媒体**；恢复解压到新目录并通过
+  `data-location.json` 切换指针，重启生效，当前数据不被覆盖。契约见 §2 backup（2）。
 - **播放通知 / 前台服务（R112–R117，仅 Android）**：链路是
   `services/playbackBanner.service.ts` → 宿主命令 `playback_banner`
   （`active, title, artist, playing, line, position, duration`，`src-tauri/src/lib.rs`）
