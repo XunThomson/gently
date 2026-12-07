@@ -42,24 +42,23 @@ pnpm tauri dev     # 桌面端 A（Tauri）：真实核心 + SQLite + 插件沙�
 pnpm electron:dev  # 桌面端 B（Electron）：构建 sidecar + Vite + esbuild watch + electron
 ```
 
-浏览器预览是开发态兜底，不是产品形态；真实数据、持久化与插件都在桌面端。
+浏览器预览只是开发态兜底；真实数据、持久化与插件都在桌面端。
 
 ## 命令
 
 | 命令 | 作用 |
 |---|---|
-| `pnpm typecheck` | `tsc --noEmit` |
-| `pnpm typecheck:electron` | Electron 主进程 / 预加载类型 |
-| `pnpm smoke` | 冒烟测试：状态层、全部组件可渲染、i18n / CSS token 守卫、假宿主下的桌面端分支 |
+| `pnpm typecheck` / `typecheck:electron` | `tsc --noEmit`（前端 / Electron 进程） |
+| `pnpm smoke` | 冒烟：状态层、全部组件可渲染、i18n / CSS token 守卫、假宿主分支 |
 | `pnpm check:contract` | 契约守卫：文档 ↔ Rust 命令/事件清单 ↔ 前端服务层与事件常量（双向） |
 | `pnpm check:reachability` | 界面可达性：每条契约能力是否真能从界面走到 |
 | `pnpm check:pet` | 宠物域：`pet-core` 独立性 + 契约表 ↔ 清单 |
-| `pnpm docs:index` | 从条目元数据生成三层文档索引（README 路由 / 分册目录 / AGENTS 高频） |
+| `pnpm docs:index` | 生成三层文档索引（README / 分册目录 / AGENTS 高频） |
 | `pnpm docs:check` | 文档守卫：条目格式、链接、锚点、token 预算、生成物漂移、真实日志检索 |
-| `pnpm verify` | 一次跑完：docs:check + typecheck + smoke + 契约 + 可达性 + cargo test（两个 core + 宿主）+ check:pet |
+| `pnpm verify` | 一次跑完：docs:check + verify:docs + 类型（含 Electron）+ smoke + 契约 + 可达性 + cargo test（core / pet-core / 宿主 / sidecar）+ check:pet |
 | `pnpm build` | `tsc && vite build`（只构建前端） |
 | `pnpm electron:dev` / `electron:build` / `electron:start` | Electron 宿主：开发（sidecar + Vite + watch）/ 构建主进程 / 生产形态运行 |
-| `pnpm ui:capture -- -Launch -AssertRendered -Output release/screenshots/boot.png -Kill` | （仅 Windows）截屏 / 驱动打包版做视觉走查 |
+| `pnpm ui:capture -- -Launch -AssertRendered -Output release/screenshots/boot.png -Kill` | （仅 Windows）截屏 / 驱动打包版 |
 | `node scripts/android-cdp.mjs ping\|eval\|tap\|shot\|net` | 真机 WebView 的 CDP 驱动（debug 包） |
 | `pwsh -File scripts/pet-window.ps1 -Drag -Output release/screenshots/pet.png` | （仅 Windows）驱动宠物窗口：拖动 / 走动 / 截图 |
 | `pnpm package:portable` | 离线可用的便携版 zip（输出在 `release/`） |
@@ -98,4 +97,4 @@ pnpm electron:dev  # 桌面端 B（Electron）：构建 sidecar + Vite + esbuild
 
 ## 许可
 
-MIT（见 [Cargo.toml](Cargo.toml)）。
+MIT（[Cargo.toml](Cargo.toml)）。
