@@ -312,6 +312,16 @@ interface CoreError {code: CoreErrorCode; message: string; details?: Record<stri
 - 本地曲目（`local:`）不需要下载 → `common.invalid_argument`；下载地址与播放共用同一套
   「公网 HTTPS、不得指向本机/内网」校验（`plugin::transport::require_public_https`）。
 
+### backup（2）
+
+用户数据整包备份与恢复。**不包含凭据 / 令牌**（凭据在系统凭据库，命令层没有读值出口）；
+也不包含 `cache/`、`logs/` 与 `downloads/` 里的媒体文件。
+
+| 命令 | 说明 |
+|---|---|
+| `backup.export{dir, ui?}` | 在 `dir` 下生成 `gently-backup-<YYYYMMDD-HHMMSS>.zip`，返回 `{path, files, bytes, credentialsIncluded:false}`。内容：`gently.db`（先 checkpoint WAL）、`pet/pet.db`（若有）、`plugins/`、`skins/`、`subscriptions/`、`ui.json`（前端传入的 localStorage 偏好）与 `manifest.json`（`schemaVersion` / `appVersion` / `createdAt` / 来源目录）。`dir` 不可写 → `library.io_error` |
+| `backup.import{path}` | 校验 zip 并解压到**新数据目录**（`<data 父目录>/gently-import-<时间>`），写 `data-location.json` 指针，返回 `{target, files, bytes, requiresRestart:true, ui?, credentialsIncluded:false}`；**当前数据不被覆盖**，重启后生效。非法路径 / 无数据 / 版本过高 → `common.invalid_argument`；数据库副本 `PRAGMA quick_check` 失败 → `library.io_error`（指针不动） |
+
 ### skin（6）
 `skin.list` · `skin.preview{from}` · `skin.install{from}` · `skin.remove{id}` ·
 `skin.setActive{id|null}` · `skin.export{id, format?:'json'|'file'}`

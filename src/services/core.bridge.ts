@@ -13,6 +13,8 @@
  */
 
 import type {
+    BackupExportDto,
+    BackupImportDto,
     BrowseDirDto,
     CacheClearKind,
     CacheClearResultDto,
@@ -101,6 +103,9 @@ export const coreSystem = {
     pathCheck: (path: string) => invokeCore<PathCheckDto>('system.pathCheck', {path}),
     /** 新建一层目录（父目录必须已存在）；已存在时 created=false */
     pathCreate: (path: string) => invokeCore<CreatedDirDto>('system.pathCreate', {path}),
+    backupExport: (dir: string, ui?: unknown) =>
+        invokeCore<BackupExportDto>('backup.export', ui === undefined ? {dir} : {dir, ui}),
+    backupImport: (path: string) => invokeCore<BackupImportDto>('backup.import', {path}),
 };
 
 /**

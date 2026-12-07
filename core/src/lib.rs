@@ -14,6 +14,7 @@
 //! - [`oauth`]：第三方授权（通用 OAuth 2.0 授权码 + PKCE，端点由插件清单声明）；
 //! - [`logging`]：tracing 初始化。
 
+pub mod backup;
 pub mod cache;
 pub mod catalog;
 pub mod login_qr;

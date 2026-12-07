@@ -712,6 +712,34 @@ export interface SystemApi {
     pathCheck(input: {path: string}): Promise<CoreResult<PathCheckDto>>;
     /** 新建一层目录（父目录必须已存在）；已存在时返回 `created=false` */
     pathCreate(input: {path: string}): Promise<CoreResult<CreatedDirDto>>;
+    /**
+     * 导出用户数据备份（zip）：数据库 / 宠物库 / 插件 / 皮肤 / 订阅 / UI 偏好。
+     * **不含凭据**；返回实际文件路径与统计。
+     */
+    backupExport(input: {dir: string; ui?: unknown}): Promise<CoreResult<BackupExportDto>>;
+    /**
+     * 从备份恢复：解压到**新数据目录**并写指针，**下次启动生效**。
+     * 当前数据不会被覆盖；恢复前请让用户先导出一次。
+     */
+    backupImport(input: {path: string}): Promise<CoreResult<BackupImportDto>>;
+}
+
+export interface BackupExportDto {
+    path: string;
+    files: number;
+    bytes: number;
+    /** 恒为 false：凭据不进备份 */
+    credentialsIncluded: boolean;
+}
+
+export interface BackupImportDto {
+    target: string;
+    files: number;
+    bytes: number;
+    requiresRestart: boolean;
+    /** 备份里的 UI 偏好（前端自行决定是否应用） */
+    ui?: unknown;
+    credentialsIncluded: boolean;
 }
 
 export type CacheClearKind = 'media' | 'catalog' | 'covers' | 'all';

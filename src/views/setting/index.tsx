@@ -24,6 +24,7 @@ import {CacheSettings} from './components/cache-settings';
 import {LyricsSettings} from './components/lyrics-settings';
 import {DiagnosticsCard} from './components/diagnostics-card';
 import {BackgroundCard} from './components/background-card';
+import {BackupCard} from './components/backup-card';
 import {DataDirCard} from './components/data-dir-card';
 import {PetCard} from './components/pet-card';
 import {WallpaperAssistant} from './components/wallpaper-assistant';
@@ -380,6 +381,8 @@ export default function SettingView() {
                         {/* 数据目录：默认在用户目录，可迁到别的盘（便携版默认跟着 exe 走）——
                             手机上由系统分配、不能在应用内迁移，所以只显示一句说明 */}
                         <DataDirCard mobile={mobile}/>
+                        <div className={styles.blockDivider}/>
+                        <BackupCard/>
                     </Section>
 
                     {/* ---------- 关于与诊断（危险操作放最后一组） ---------- */}

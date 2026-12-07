@@ -51,6 +51,7 @@ export type {
     PetTickInput,
     PetTickResult,
 } from './core.pet';
+export {coreBackupExport, coreBackupImport} from './core.backup';
 export {oauthBegin, oauthCancel, oauthListen, oauthSignOut, oauthStatus} from './core.oauth';
 export type {OAuthChangedPayload} from './core.oauth';
 export {

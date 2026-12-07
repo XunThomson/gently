@@ -94,6 +94,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "download.resume",
     "download.remove",
     "download.clearFinished",
+    // backup（2）：用户数据整包备份 / 恢复（不含凭据；恢复下次启动生效）
+    "backup.export",
+    "backup.import",
     // skin（6）
     "skin.list",
     "skin.preview",

@@ -86,7 +86,8 @@ fn command_manifest_is_well_formed() {
     // R87：新增 `system.dataDir` / `system.dataDir.move`（数据目录可查、可迁移）
     // R135：新增 `playback.diagnose`（上游回的是不是音频 → 界面才能分开说明失败原因）
     // R146：新增 `system.browse` / `system.pathCheck` / `system.pathCreate`（交互式目录选择）
-    assert_eq!(command_count(), 79, "契约命令数变化时必须同步文档与前端类型");
+    // R149：新增 `backup.export` / `backup.import`（用户数据备份 / 恢复）
+    assert_eq!(command_count(), 81, "契约命令数变化时必须同步文档与前端类型");
 
     let mut seen = std::collections::HashSet::new();
     for name in COMMAND_NAMES {
@@ -95,7 +96,7 @@ fn command_manifest_is_well_formed() {
         assert!(
             [
                 "system", "plugin", "auth", "catalog", "library", "recommend", "playback",
-                "download", "skin"
+                "download", "skin", "backup"
             ]
             .contains(&domain),
             "未知域前缀：{name}"
