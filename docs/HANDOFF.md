@@ -21,6 +21,7 @@ tldr: 2026-12-07 按团队规范整改的交接卡；未提交项逐条列在 §
 
 当前工作区无未提交项。再出现未提交项时按下面格式逐条登记，否则 `verify-docs` 的 handoff-ownership 会失败：
 `- \`路径\`：原因 / 谁接 / 期限`
+
 ## 2. 本次做完的
 
 - 第三方仓移出 `public/`（1.9 MB，含两个 `.git`，会被 vite 原样复制进 `dist/`）→ `C:\path\to\workspace\public\gently-external\public-skills\`；并删除过期产物 `dist/skills`。
@@ -30,6 +31,8 @@ tldr: 2026-12-07 按团队规范整改的交接卡；未提交项逐条列在 §
 - 无主文件出仓：26.9 MB 录屏与调试图移到 `gently-external/media/`；`.gitignore` 增加 `.tmp/`、`examples/Recording*.mp4`、`examples/bug/`。
 - gotchas：7 个分册补齐 `status/owner/scope/tldr`；**10 条高频条目**补 `- check:`（4 条指向现有脚本/测试，6 条 `none:` 带复核日期）。
 - 接入检查器：`scripts/verify-docs.mjs` + `scripts/verify-docs.config.json` + `scripts/checks/`；`package.json` 加 `verify:docs`；`scripts/verify.mjs` 增加一步（紧跟 docs:check），不覆盖既有 verify。
+- **工具链修复（本次引入并已修复）**：新增 `rust-toolchain.toml` 后 rustup 重同步把命名的 `1.97.1` 工具链装成残缺状态（缺 `rustc` / `rustdoc`），`cargo test` 的 doctest 报 `rustdoc.exe ... 系统找不到指定的文件`。已 `rustup toolchain uninstall 1.97.1` 后按默认 profile 重装，`rustc/rustdoc +1.97.1` 均可用。代价：每台机器首次会下载一次该工具链。
+- **验证**：`node scripts/verify.mjs` 全绿（11 步：docs:check / verify:docs / typecheck / typecheck:electron / smoke 643 / 契约 / 可达性 / 核心单测 / 宠物独立性 / 宠物单测 / 宿主单测 / sidecar 编译）。
 
 ## 3. 接受债务（已进基线，不是"已解决"）
 
