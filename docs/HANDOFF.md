@@ -4,7 +4,7 @@ kind: state
 last_verified: 2026-12-07
 owner: gently
 scope: 交接包：接手顺序、门禁怎么工作、接受债务、已知坑、外部产物、下一步、回滚
-tldr: 交给 gentlyagent。接手先读 AGENTS.md → docs/STATE.md → 本文件；门禁是 `pnpm verify`（含 `verify:docs` 的基线），101 条已知债新增即失败；分支 chore/v3.0-remediation，工作区干净、未 push。
+tldr: 交给 gentlyagent。接手先读 AGENTS.md → docs/STATE.md → 本文件；门禁是 `pnpm verify`（11 步，含 `verify:docs` 的基线），101 条已知债新增即失败；分支 chore/v3.0-split（原 WIP 快照 f833088 已按目的拆成 6 个提交，树内容与原 436a047 逐字节相同），工作区干净、未 push。
 ---
 
 # HANDOFF — gently 交接包（2026-12-07）
@@ -20,19 +20,31 @@ node scripts/verify-docs.mjs --profile fast --mode pre-commit   # ~0.1s，pre-co
 pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫（改文档后必跑）
 ```
 
-- 当前分支：`chore/v3.0-remediation`，工作区干净；`master` 是它的祖先（本分支比 master 多 16 个提交，其中 11 个是原本未合并的 Electron 宿主工作）。
+- 当前分支：`chore/v3.0-split`。`master` 是它的祖先；本分支比 master 多 **23** 个提交 = 11 个原有 Electron 宿主工作 + 6 个「WIP 快照按目的拆分」+ 6 个文档 / 工具链整理。
+- 与拆分前的 `chore/v3.0-remediation`（已留作 `backup/pre-split`，指向 `436a047`）**内容完全相同**：`git diff 436a047 chore/v3.0-split` 为空。
 - **未 push**。合主线是分支策略决定，没做。
 
 ## 1. 提交构成（谁改的）
 
 | 提交 | 来源 | 内容 |
 |---|---|---|
-| `b689dd4` 及其之前的 11 个 | 项目原工作（Electron 宿主） | `feat/electron-host` 上的功能，非本次整理 |
-| `f833088` | 本次整理 | **安全快照**：整理前工作区的 96 改 / 4 删 / 14 新增源码。混了备份卡、播放模式、目录选择器、Electron 宿主等多件事，**合主线前请按目的拆分** |
-| `2d4feab` | 本次整理 | 工具链锁定：`.nvmrc` 24.22.2、`rust-toolchain.toml` 1.97.1、`.gitignore` 临时区 |
-| `c03d0e6` | 本次整理 | AGENTS 153→86 行、STATE 74→47 行、19 条约束下沉 `CONVENTIONS.md`、ROADMAP 与草稿归档、gotchas 元信息 + 10 条 `check:` |
-| `00fb3c8` | 本次整理 | 接入 `verify-docs`（7 个单职责 check + 基线），`verify.mjs` 加一步，不覆盖既有 verify |
-| `3a5b823`/`382c19a` | 本次整理 | 交接记录与数字修正 |
+| `b689dd4` 及其之前的 11 个 | 项目原工作 | `feat/electron-host` 上的功能，非本次整理 |
+| `d50b62b` | 本次拆分 | 安装根目录（`gently-root.json`）+ 系统目录选择器（`IFileOpenDialog`） |
+| `48d3737` | 本次拆分 | 用户数据备份 / 恢复（`backup.export` / `backup.import`，不含凭据） |
+| `3279439` | 本次拆分 | 播放顺序合并为单项四选一（`PlayModeButton` 取代 shuffle + repeat 两个按钮） |
+| `7bd3761` | 本次拆分 | MusicFree 垫片补强（crypto-js / cheerio 子集）+ 导入前置层（BOM、单 `.js` 目录包、地址规范化与 HTTP 状态） |
+| `304898d` | 本次拆分 | 外壳 / 诊断（debugLog、诊断卡、启动屏兜底）/ 开发名单 `devFeatures` / 文档同步；删除 4 张过期 mascot 草稿图 |
+| `30c3e0c` | 本次拆分 | Electron 宿主与 `services/host` 抽象收口 |
+| `2249eb4` | 本次整理 | 工具链锁定：`.nvmrc` 24.22.2、`rust-toolchain.toml` 1.97.1、`.gitignore` 临时区 |
+| `b16c0a3` | 本次整理 | AGENTS 153→86 行、STATE 74→47 行、19 条约束下沉 `CONVENTIONS.md`、ROADMAP 与草稿归档、gotchas 元信息 + 10 条 `check:` |
+| `1475523` | 本次整理 | 接入 `verify-docs`（7 个单职责 check + 基线），`verify.mjs` 加一步，不覆盖既有 verify |
+| `b528691`/`a8ac174`/`75860d4` | 本次整理 | 交接记录与数字修正 |
+
+拆分说明（重要，别按名字调顺序）：
+
+- 6 个拆分提交的**顺序有真实依赖**，不是按功能名排的：`picker` 提供 `PathScope` 的 `'backup'` 成员 → `backup` 依赖它；`other` 提供 `src/utils/debugLog.ts` → `host` 依赖它。因此顺序是 picker → backup → playmode → plugincompat → other → host。
+- 每个拆分提交都单独跑过 `pnpm typecheck`（6/6 通过）；`git diff f833088` 在拆分末端为空，即六个提交合起来与原快照逐字节一致。
+- 跨用途的文件按 hunk 拆分（`core/src/commands.rs`、`src/api/index.ts`、i18n、`docs/STATE.md` 等）；少数同一 hunk 内混了两件事的（如 i18n 的 `failureLocalMissing` 与播放顺序文案）按主要目的归属。
 
 ## 2. 门禁怎么工作（接活前先读这段）
 
@@ -62,6 +74,8 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 3. **pnpm 解析**：`package.json` 已钉 `pnpm@11.28.5`。此前 `pnpm` 实际解析到另一个仓库的 `node_modules`，别再靠手动改 PATH 绕。
 4. **两处本机环境副作用入库**：`.cargo/config.toml` 固定 `target-dir`（注释写「约 5 GB」，实测 34.4 GB）、`Cargo.toml` 为本机 MSVC bug 固化 `[profile.dev] debug = 0`。换机器前先复核，别当仓库约定。
 5. **`check-commands` 与文档绑死**：它校验契约章节锚点，拆文档会先红它——拆文档前先参数化。
+6. **受限沙箱里 `pnpm verify` 会假失败**：`smoke` 经 vite 的 `optimizeSafeRealPathSync` 调 `spawn`，DSH 的 workspace-write 沙箱禁止子进程管道 → 报 `spawn EPERM`（本轮实测，换到完全访问后 11 步全绿）。看到这条先怀疑环境，不要改代码去「修」。
+7. **Agent 切分支会短暂改写工作区**：拆分 / 逐个提交跑 `pnpm typecheck` 时需要 checkout 旧提交，`AGENTS.md` 会瞬间变回旧版；确认 `git status` 干净、HEAD 回到目标分支再动手。
 
 ## 5. 仓库外的产物（本次会话移出的，不在 git 里）
 
@@ -70,7 +84,7 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 
 ## 6. 下一步（按顺序）
 
-1. 拆 `f833088` 快照：按目的分提交（备份卡 / 播放模式 / 目录选择器 / Electron 宿主 / 其它），拆完再谈合主线。
+1. **复核拆分**：确认 6 个提交的分组与顺序可接受；认可后把 `chore/v3.0-remediation` 指向拆分历史（或删除旧分支），再谈合主线。
 2. `check-commands` 支持多文件锚点 → 拆契约与 ARCHITECTURE → 更新基线（单独提交）。
 3. pre-commit 接 `node scripts/verify-docs.mjs --profile fast --mode pre-commit`（约 80 ms）。
 4. 收尾债：cargo 测试夹具清理、logo canonical 源、WebView2 四条合并、`bgc.mp4` 的 LFS 评估。
@@ -78,14 +92,16 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 ## 7. 回滚
 
 ```bash
-git reset --hard b689dd4     # 丢掉全部整理（含快照），回到原 Electron 宿主 HEAD
-git reset --hard f833088     # 只丢整理，保留 WIP 快照
+git reset --hard backup/pre-split     # 回到拆分前（436a047，等于原 chore/v3.0-remediation）
+git reset --hard b689dd4              # 丢掉全部整理（含拆分），回到原 Electron 宿主 HEAD
 ```
 
 外置目录还原：`Move-Item ...\gently-external\public-skills .\public\skills`。
 
 ## 8. 本次整理的验证记录
 
+- 拆分后 `git diff 436a047 chore/v3.0-split` 为空（逐字节一致）；拆分末端 `git diff f833088` 亦为空。
+- 6 个拆分提交逐个 `pnpm typecheck` 通过（顺序按 §1 的依赖排列）。
 - `node scripts/verify.mjs` **全绿**（11 步：docs:check / verify:docs / typecheck / typecheck:electron / smoke 643 / 契约 81 条 / 可达性 / 核心单测 / 宠物独立性 / 宠物单测 / 宿主单测 / sidecar 编译）。
 - `pnpm verify:docs` → 新增 error 0（基线内 101 条已折叠）；`pnpm docs:check` 通过。
 - 干净夹具 0 error、坏夹具 5 类各命中一次（检查器自身验收，记录在 skill 的 CHANGELOG）。
