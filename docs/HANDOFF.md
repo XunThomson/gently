@@ -11,12 +11,12 @@ tldr: 2026-12-07 按团队规范整改的交接卡；未提交项逐条列在 §
 
 ## 1. 未提交改动归属
 
-本次整改已全部提交（`git log --oneline f833088..HEAD`）：
+本次整改已全部提交（`git log --oneline f833088..HEAD`，含 wip 快照共 5 个提交）：
 
 | 提交 | 内容 |
 |---|---|
 | `chore(env)` | `.nvmrc` / `rust-toolchain.toml` / `.gitignore` 临时区 |
-| `docs` | AGENTS 153→100、STATE 74→49、`CONVENTIONS.md` 下沉、ROADMAP 与草稿归档、gotchas 元信息与 10 条 check |
+| `docs` | AGENTS 153→86、STATE 74→47、`CONVENTIONS.md` 下沉、ROADMAP 与草稿归档、gotchas 元信息与 10 条 check |
 | `feat(docs)` | `verify-docs` 接入（单职责 checks + 基线）、package.json 的 `verify:docs` 与 `engines/packageManager` |
 
 当前工作区无未提交项。再出现未提交项时按下面格式逐条登记，否则 `verify-docs` 的 handoff-ownership 会失败：
