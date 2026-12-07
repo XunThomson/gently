@@ -4,7 +4,7 @@ kind: state
 last_verified: 2026-12-07
 owner: gently
 scope: 交接包：接手顺序、门禁怎么工作、接受债务、已知坑、外部产物、下一步、回滚
-tldr: 交给 gentlyagent。接手先读 AGENTS.md → docs/STATE.md → 本文件；门禁是 `pnpm verify`（11 步，含 `verify:docs` 的基线），101 条已知债新增即失败；分支 chore/v3.0-remediation（原 WIP 快照 f833088 已按目的拆成 6 个提交，树内容与原 436a047 逐字节相同，旧历史压在 tag pre-split-436a047），工作区干净、未 push。
+tldr: 交给 gentlyagent。接手先读 AGENTS.md → docs/STATE.md → 本文件；门禁是 `pnpm verify`（11 步，含 `verify:docs` 的基线），101 条已知债新增即失败；整理结果已 FF 合入本地 master（原 WIP 快照按目的拆成 6 个提交，拆分前原样压在 tag pre-split-436a047），工作区干净、未 push。
 ---
 
 # HANDOFF — gently 交接包（2026-12-07）
@@ -20,9 +20,9 @@ node scripts/verify-docs.mjs --profile fast --mode pre-commit   # ~0.1s，pre-co
 pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫（改文档后必跑）
 ```
 
-- 当前分支：`chore/v3.0-remediation`（拆分后的历史）。`master` 是它的祖先；构成见 §1：11 个原有 Electron 宿主工作 + 6 个「WIP 快照按目的拆分」+ 6 个文档 / 工具链整理，外加交接文档自身的更新。
+- 当前分支：`master`（已合入整理结果，`f88414a`）。构成见 §1：11 个原有 Electron 宿主工作 + 6 个「WIP 快照按目的拆分」+ 6 个文档 / 工具链整理，外加交接文档自身的更新。
 - 拆分前的原样只有一个 tag：`pre-split-436a047`（= `436a047`）。分支名不再保留两份，避免「哪个分支才是最新」的歧义。
-- **未 push**。合主线是分支策略决定，没做。
+- **本地已合入 master，未 push**。`master` 的远程同步（GitHub / local_vm / mini-server 三个 remote）仍待决定。
 
 ## 1. 提交构成（谁改的）
 
@@ -85,7 +85,7 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 
 ## 6. 下一步（按顺序）
 
-1. **复核拆分**：确认 6 个提交的分组与顺序可接受（历史已重排，分支已收敛为 `chore/v3.0-remediation`，拆分前原样在 tag `pre-split-436a047`），然后谈合主线。
+1. **推送与评审**：整理结果已 FF 合入本地 `master`（`f88414a`），远端尚未同步；先决定推哪个 remote（`github` / `local_vm` / `mini-server`）。
 2. `check-commands` 支持多文件锚点 → 拆契约与 ARCHITECTURE → 更新基线（单独提交）。
 3. pre-commit 接 `node scripts/verify-docs.mjs --profile fast --mode pre-commit`（约 80 ms）。
 4. 收尾债：cargo 测试夹具清理、logo canonical 源、WebView2 四条合并、`bgc.mp4` 的 LFS 评估。
@@ -93,8 +93,9 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 ## 7. 回滚
 
 ```bash
-git reset --hard pre-split-436a047    # 回到拆分前（= 原 436a047）
-git reset --hard b689dd4              # 丢掉全部整理（含拆分），回到原 Electron 宿主 HEAD
+git reset --hard 3ad53d3             # 回到合入前的 master（R143）
+git reset --hard pre-split-436a047   # 回到拆分前（= 原 436a047）
+git reset --hard b689dd4             # 丢掉全部整理（含拆分），回到原 Electron 宿主 HEAD
 ```
 
 外置目录还原：`Move-Item ...\gently-external\public-skills .\public\skills`。
@@ -105,4 +106,5 @@ git reset --hard b689dd4              # 丢掉全部整理（含拆分），回�
 - 6 个拆分提交逐个 `pnpm typecheck` 通过（顺序按 §1 的依赖排列）。
 - `node scripts/verify.mjs` **全绿**（11 步：docs:check / verify:docs / typecheck / typecheck:electron / smoke 643 / 契约 81 条 / 可达性 / 核心单测 / 宠物独立性 / 宠物单测 / 宿主单测 / sidecar 编译）。
 - `pnpm verify:docs` → 新增 error 0（基线内 101 条已折叠）；`pnpm docs:check` 通过。
+- 合入 `master` 后重跑 `pnpm verify`：11 步全绿（工作区仅交接文档改动）。
 - 干净夹具 0 error、坏夹具 5 类各命中一次（检查器自身验收，记录在 skill 的 CHANGELOG）。

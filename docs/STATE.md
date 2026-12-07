@@ -15,7 +15,7 @@ tldr: 桌面端与安卓均已落地；当前在 Electron 宿主分支收口，�
 
 - **桌面端完整**：契约 81 条命令 / 9 类事件全部由本机核心（Rust）实现——SQLite 本机库、插件沙箱（QuickJS）、皮肤、下载、订阅、用户数据备份（`backup.export/import`）；无服务器（ADR 0003）。
 - **安卓 P0–P4 已落地并真机验证**（9 路由走查无溢出/无报错）；构建 `pnpm build:android`（debug APK → `release/`，带 SHA256）。
-- **Electron 宿主（分支 `feat/electron-host`）**：`src-electron` + `daemon` sidecar 与 Tauri 共用同一份核心与渲染层（`services/host/**` 抽象）；`pnpm verify` 已纳入 Electron 类型检查与 sidecar 编译。
+- **Electron 宿主**：`src-electron` + `daemon` sidecar 与 Tauri 共用同一份核心与渲染层（`services/host/**` 抽象）；`pnpm verify` 已纳入 Electron 类型检查与 sidecar 编译。原先的 `feat/electron-host` 分支已并入 `master`。
 - **开发内容隔离**：`src/config/devFeatures.ts` 是唯一名单（`hot` / `immersion` / `pet`），构建期常量裁掉路由/菜单/设置分组/窗口/chunk；生产实测无 Pet/VinylStage chunk。
 - **宠物 Beta 1.0**：独立 crate（`pet-core`）/ 独立库 / 独立窗口；面板是独立 `pet-panel` 窗口（R145，R149 补 capabilities 与设置入口）；整体在开发名单，不进生产。
 - **路径与安装根**：桌面默认走系统目录对话框（Tauri `IFileOpenDialog` / Electron `dialog`），自制 IDEA 选择器保留为 `VITE_CUSTOM_PICKER=1` 分支；`gently-root.json` 让「安装目录 = root」。
