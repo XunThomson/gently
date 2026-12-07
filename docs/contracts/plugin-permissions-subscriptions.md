@@ -11,6 +11,8 @@ tldr: 插件网络限于清单声明的 hosts；没有头部元数据的社区�
 
 > 本册是[契约](local-core-api.md)分册；`见 §N` 为原编号。
 
+## 5. 插件 ABI（续：权限与兼容）
+
 ### 5.3 权限边界（社区资源按外部输入处理）
 
 - 安装必须 `plugin.preview` → 展示权限与凭据需求 → `plugin.import({consent:true})`；

@@ -43,7 +43,6 @@ Rust 本机核心
 > **前端 `src/plugins/**` 不是插件 ABI**：那是浏览器 mock 兜底用的最小接口
 > （search + resolveUrl）。插件 ABI 由核心定义，见 §5。
 
-
 ## 10. 与 v0.1 的差异（变更记录）
 
 v0.1 → v0.2 的逐条改动见 [archive/contracts-changelog.md](../archive/contracts-changelog.md)（历史记录，不作当前依据）。

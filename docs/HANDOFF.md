@@ -107,4 +107,5 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
 - `node scripts/verify.mjs` **全绿**（11 步：docs:check / verify:docs / typecheck / typecheck:electron / smoke 643 / 契约 81 条 / 可达性 / 核心单测 / 宠物独立性 / 宠物单测 / 宿主单测 / sidecar 编译）。
 - `pnpm verify:docs` → 新增 error 0（基线内 101 条已折叠）；`pnpm docs:check` 通过。
 - 合入 `master` 后重跑 `pnpm verify`：11 步全绿（工作区仅交接文档改动）。
+- 契约拆分（2026-12-07）：`check-commands` 跨 8 册汇总后仍是 81 条命令 / 9 类事件 / 26 个错误码全一致；拆分后 `pnpm verify` 11 步全绿；`pnpm verify:docs` 新增 error 0（基线 101 → 99，两条契约超限已解决）。
 - 干净夹具 0 error、坏夹具 5 类各命中一次（检查器自身验收，记录在 skill 的 CHANGELOG）。
