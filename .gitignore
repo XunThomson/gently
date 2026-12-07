@@ -69,3 +69,8 @@ Desktop.ini
 *.njsproj
 *.sln
 *.sw?
+
+# ── 临时与一次性产物（唯一临时根；用完清理，不要入库）────────────────────────
+.tmp/
+examples/Recording*.mp4
+examples/bug/
