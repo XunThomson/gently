@@ -62,7 +62,7 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 |---|---|---|
 | ~~`docs/ARCHITECTURE.md`~~ | **已拆**（2026-12-07）：总览 + 3 册（[界面](architecture-ui.md) / [功能页](architecture-features.md) / [核心与宿主](architecture-core.md)），每册 ≤311 行 / ≤8.1k token；`ANDROID-INFRA-ASSESSMENT.md` 随评估落地移入 `docs/archive/` | 已解决；基线两条随之移除 |
 | ~~`docs/contracts/local-core-api.md`~~ | **已拆**（2026-12-07）：8 个分册，每册 ≤150 行 / ≤5k token；`check-commands` 改为跨分册按「命令清单 / 事件清单 / 信封与错误码」标题汇总；变更记录移入 `docs/archive/contracts-changelog.md` | 已解决；基线两条随之移除 |
-| ADR 0001/0002/0006/0007/0010 | 超 100 行 | 压成「背景 / 决策 / 理由 / 被否决方案」四段 |
+| ~~ADR 0001/0002/0006/0007/0010~~ | **已压**（2026-12-07）：都按「背景 / 决策 / 理由 / 被否决方案 / 后果」重写，≤70 行 / ≤1.5k token；压缩前全文在 `docs/archive/adr/*-full.md` | 已解决；基线 9 条随之移除 |
 | gotchas 存量 88 条 | 缺 `check:` 字段 | 复发时补齐；**新条强制**（本轮已给 10 条高频补上） |
 | `src/assets/bgc.mp4` 34 MB + `.m4s` 4.2 MB | 已入 git | 评估 Git LFS 或移出（会改构建路径，单独立项） |
 | `public/logo.png`(300 KB) 与 `src-tauri/icons/icon.png` | 内容哈希相同 | 决定 canonical 源；**两条消费路径都要在**（web 与 Tauri），用构建期生成/同步，不要手删一个 |
@@ -86,7 +86,7 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 ## 6. 下一步（按顺序）
 
 1. **推送与评审**：整理结果已 FF 合入本地 `master`（`f88414a`），远端尚未同步；先决定推哪个 remote（`github` / `local_vm` / `mini-server`）。
-2. ~~拆 `docs/ARCHITECTURE.md`~~：已拆成总览 + 3 册（2026-12-07），与契约拆册一起把「文档超限」债务清完；下一步是 ADR 瘦身（§3 第 3 行）。
+2. ~~拆 `docs/ARCHITECTURE.md`~~：已拆成总览 + 3 册（2026-12-07）；ADR 也已压缩。文档超限债清完，剩 gotchas `check:` / 素材体积 / WebView2 合并三条工程债。
 3. pre-commit 接 `node scripts/verify-docs.mjs --profile fast --mode pre-commit`（约 80 ms）。
 4. 收尾债：cargo 测试夹具清理、logo canonical 源、WebView2 四条合并、`bgc.mp4` 的 LFS 评估。
 
