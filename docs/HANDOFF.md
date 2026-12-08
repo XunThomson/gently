@@ -20,9 +20,9 @@ node scripts/verify-docs.mjs --profile fast --mode pre-commit   # ~0.1s，pre-co
 pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫（改文档后必跑）
 ```
 
-- 当前分支：`master`（已合入整理结果，`f88414a`）。构成见 §1：11 个原有 Electron 宿主工作 + 6 个「WIP 快照按目的拆分」+ 6 个文档 / 工具链整理，外加交接文档自身的更新。
-- 拆分前的原样只有一个 tag：`pre-split-436a047`（= `436a047`）。分支名不再保留两份，避免「哪个分支才是最新」的歧义。
-- **本地已合入 master，未 push**。`master` 的远程同步（GitHub / local_vm / mini-server 三个 remote）仍待决定。
+- 当前分支：`master`。构成见 §1：11 个原有 Electron 宿主工作 + 6 个「WIP 快照按目的拆分」+ 6 个文档 / 工具链整理，外加收尾期的文档与基线提交。
+- 拆分前的原样只有两个 tag：`pre-split-436a047`（= `436a047`）、`remote-local_vm-master-80fff9c`（强推前的远端旧线）。
+- **远端**：`local_vm` 已同步到 `924d0d2`（2026-12-07 与 2026-12-08 两轮推送）；之后两个提交（G81 合并 + 基线 85）**还没推出去**——2026-12-08 20:30 起 `192.0.2.10:3000` 不可达（ping 也不通，VM 应该没开）。`github` / `mini-server` 从未同步。
 
 ## 1. 提交构成（谁改的）
 
@@ -116,4 +116,5 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
 - 架构拆分（2026-12-07）：总览 + 3 册，每册 ≤8.1k token；`ANDROID-INFRA-ASSESSMENT.md` 归档后基线再由 99 → 97。
 - ADR 压缩（2026-12-07）：5 份超限 ADR 压到 ≤70 行 / ≤1.5k token，全文移入 `docs/archive/adr/`，基线 97 → 88。
 - 文档超限债至此清完；`pnpm verify` 在压缩后重跑仍 11 步全绿。
+- G81 合并（2026-12-08）：四条 WebView2 坑合成一条；`docs:index` 重新生成 AGENTS 高频段与分册目录；基线 88 → 85（三条 lessons 已解决）。
 - 干净夹具 0 error、坏夹具 5 类各命中一次（检查器自身验收，记录在 skill 的 CHANGELOG）。
