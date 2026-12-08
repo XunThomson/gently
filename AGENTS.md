@@ -22,7 +22,7 @@
 - [G57](docs/gotchas/playback.md#g57) 安卓上 `play()` 可能既不成功也不报错：谁 await 它谁永久卡住
 - [G71](docs/gotchas/ui.md#g71) 「白屏」不等于「报错」：没有异常的白要主动检测
 - [G75](docs/gotchas/windows.md#g75) 桌面 tauri dev 没有任何窗口：先怀疑 WebView2 会话
-- [G81](docs/gotchas/windows.md#g81) 最小化几分钟后「软件自己刷新了」：WebView 会冻结/丢弃后台页面
+- [G81](docs/gotchas/windows.md#g81) 最小化/唤醒/Alt+Tab 后「软件自己刷新了」：WebView 会冻结、丢弃或重挂（含黑屏）
 <!-- docs:hot:end -->
 
 ## 1. 产品目标

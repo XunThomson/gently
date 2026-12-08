@@ -24,10 +24,7 @@ tldr: 该领域踩坑条目；按触发词检索，勿整册顺读。
 | [G76](#g76) | Windows 管理员也写不进去：先查文件完整性级别，不是 ACL | Access is denied, Failed to write to output file, esbuild.exe, Low Mandatory Level |
 | [G77](#g77) | Tauri setup 的 os error 5：WebView2 数据目录与降权 | os error 5, 拒绝访问, Failed to setup app, WebView2 数据目录 |
 | [G78](#g78) | Low 完整性进程会让 WebView2 起不来，日志也不落盘 | WebView2 初始化失败, Low Mandatory Level, S-1-16-4096, 日志不落盘 |
-| [G81](#g81) | 最小化几分钟后「软件自己刷新了」：WebView 会冻结/丢弃后台页面 | 软件自己刷新了, background throttling, freeze, discard |
-| [G90](#g90) | Windows 唤醒后 WebView 前端被 Chromium 重载（外部根因） | 唤醒后重载, state 归零, Chromium 重载, tauri issues 8304 |
-| [G91](#g91) | Alt+Tab 每次 visible 都无条件 unminimize 会惊动 WebView2 | Alt+Tab, unminimize, visibilitychange, WebView2 重载 |
-| [G96](#g96) | IDE 编辑后 Alt+Tab 回窗：黑屏 + 启动 loading（0×0 被当成 regular / 重载启动屏被藏掉） | Alt+Tab, 黑屏, loading, 启动屏 |
+| [G81](#g81) | 最小化/唤醒/Alt+Tab 后「软件自己刷新了」：WebView 会冻结、丢弃或重挂（含黑屏） | 软件自己刷新了, background throttling, discard, 路由回首页 |
 | [G98](#g98) | 本地曲目 id 变成 `local:/?/D:/…`：`\\?\` 被折叠坏了，点播放必失败 | 本地音乐无法播放, local:/?/, \\?\, 路径前缀 |
 <!-- toc:end -->
 
@@ -146,71 +143,21 @@ last_verified: 2026-11-14
 - 验证：`icacls` 与 `whoami /groups` 显示 Medium，进程令牌 `S-1-16-8192`（日志 `进程完整性级别 integrity="Medium" rid=Some(8192)`）、出现 `msedgewebview2.exe`、`EBWebView` 时间更新、`logs` 出现当天文件、主窗口 12 秒内可见（R142 复测见 `release/screenshots/r142-desktop.png`）。
 
 <a id="g81"></a>
-## G81 最小化几分钟后「软件自己刷新了」：WebView 会冻结/丢弃后台页面
+## G81 最小化/唤醒/Alt+Tab 后「软件自己刷新了」：WebView 会冻结、丢弃或重挂（含黑屏）
 
 <!-- gotcha
 area: windows
-triggers: 软件自己刷新了, background throttling, freeze, discard, navigator.locks, gently:background-keepalive, backgroundThrottling, 路由回首页
+triggers: 软件自己刷新了, background throttling, discard, 路由回首页, Alt+Tab, 黑屏, 睡眠唤醒, WebView2 重载
 platform: desktop
-source: R144
-last_verified: 2026-11-14
--->
-
-- 现象：窗口放后台或最小化一段时间再回来，页面重新加载、路由回首页、播放与宠物位置状态重置，严重时界面卡住；不是应用自己调了 `location.reload()`。
-- 根因：Chromium / WebView2 的 background throttling 会在页面隐藏约 5 分钟后 freeze 甚至 discard 整个页面，Tauri 的 `backgroundThrottling` 配置在 Windows / Android 上不生效。
-- 规避：`utils/backgroundKeepAlive.ts` 首帧前 `navigator.locks.request('gently:background-keepalive', () => new Promise(() => {}))` 持锁阻止冻结/丢弃（老 WebView 静默跳过）；`tauri.conf.json` 三个窗口带 `--disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding`，并保留 wry 默认的 `--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`。恢复兜底：`sessionStorage` 记最后路由 + 启动标记（冷启动仍回首页）、宠物 `onMoved` 停稳后落盘锚点且 `showPetWindow` 对已可见窗口不重摆位、播放进度走 `gently:last-playback`（R113）。
-- 验证：`navigator.locks.query()` 里能看到 `gently:background-keepalive`；最小化 ≥10 分钟回来路由、播放条、宠物位置都在，不再出现首页闪一下。
-- check: none:外部根因（Chromium discard），无法自动化 2026-12-07
-
-<a id="g90"></a>
-## G90 Windows 唤醒后 WebView 前端被 Chromium 重载（外部根因）
-
-<!-- gotcha
-area: windows
-triggers: 唤醒后重载, state 归零, Chromium 重载, tauri issues 8304, backgroundKeepAlive.ts, boot-splash, 睡眠唤醒, 任务栏恢复
-platform: windows
-source: R145
-last_verified: 2026-11-14
--->
-
-- 现象：Windows 11 上后台一段时间（睡眠/唤醒、任务栏恢复）后回到应用，前端 state 归零、看着像重启，但 Rust 侧进程与数据库没有重启（Tauri issue https://github.com/tauri-apps/tauri/issues/8304）。
-- 根因：这是 Chromium/WebView2 在唤醒/恢复时的页面重载，不是 React 状态层能阻止的；应用层只能让重载可恢复、不可见。
-- 规避：`utils/backgroundKeepAlive.ts` 首帧前持 Web Lock；`utils/lastRoute.ts` / `lastPlayback.ts` 恢复最后页面与暂停态播放；`index.html` 检测同会话 reload 直接隐藏 `#boot-splash`；`wakeMainWindow` 只 `unminimize + setFocus`，不再 `show()`。
-- 验证：最小化 2 分钟、被其他窗口遮挡 20 秒均未复现；真正的睡眠/唤醒仍需用户现场日志才能继续定位。
-
-<a id="g91"></a>
-## G91 Alt+Tab 每次 visible 都无条件 unminimize 会惊动 WebView2
-
-<!-- gotcha
-area: windows
-triggers: Alt+Tab, unminimize, visibilitychange, WebView2 重载, wakeMainWindow, isMinimized
-platform: windows
-source: R146
-last_verified: 2026-11-14
--->
-
-- 现象：用户切到 IDE/浏览器再切回，程序重载成启动状态；本地最小化/遮挡测试却复现不了。
-- 根因：候选是 `wakeMainWindow()` 在每次 `visibilitychange=visible` 都调用 `unminimize()`，Tauri 把它翻译成一次窗口 restore，部分 WebView2 组合下会重新挂载控制器。
-- 规避：先 `isMinimized()`，只有确实最小化才 `unminimize()`，其余只 `setFocus()`；同一套窗口恢复仍保留路由 / 暂停态播放 / 隐藏 reload 启动屏。
-- 验证：Notepad 切走 2s 再切回，页面 marker 不变；真正睡眠唤醒仍无法本地复现。
-
-<a id="g96"></a>
-## G96 IDE 编辑后 Alt+Tab 回窗：黑屏 + 启动 loading（0×0 被当成 regular / 重载启动屏被藏掉）
-
-<!-- gotcha
-area: windows
-triggers: Alt+Tab, 黑屏, loading, 启动屏, 0x0, innerWidth, shell mode, backgroundThrottling
-platform: windows
-source: R149
+source: R144/R145/R146/R149
 last_verified: 2026-12-05
 -->
 
-- 现象：在 IDE 里输入几秒后按 Alt+Tab 回到 Gently，整窗黑一帧到数秒并像重新启动；Tauri 与 Electron 都能复现，但 Rust 进程没有重启。
-- 根因：三条叠加。①恢复瞬间 `window.innerWidth/innerHeight` 可能为 0×0，`useShellMode` 把它当 `regular`，真实尺寸（mini/regular）到位后整棵外壳**再重建一次**，与 WebView 合成层恢复撞车；②同会话重载时 `index.html` 用 `html.is-resuming #boot-splash{display:none}` 把启动屏藏掉，React 还没挂上时页面只剩 WebView 的黑色合成面；③`body` 有 `background-color` 过渡，而主题变量是 JS 后注入的，重载时 `transparent → #121212` 会形成 alpha 渐变（日志 `bodyBg` 0.016→1），就是「有外壳但没背景」的那几帧。
-- 规避：`resolveStableShellMode()` 在尺寸不可用时**沿用上一次稳定形态**（sessionStorage 记一份，重载后接上）；`is-resuming` 时启动屏不再画图标遮罩，但 `body` 从**第一帧**就有不透明主题底且关闭背景过渡（`html.is-resuming:not([data-window]) body`）；启动屏淡出后移除 `is-resuming`，恢复用户主题。Electron 主窗口 `backgroundThrottling:false` + 非透明 `backgroundColor`；`visibilitychange` 只在「可见且没有焦点」时 `wakeMainWindow()`，Alt+Tab 已经拿到焦点就不再 `setFocus` 惊动 WebView2。
-- 验证：打包版 Alt+Tab 往返（浅/深主题各一次）；`resolveStableShellMode('mini',0,0)==='mini'` 冒烟断言；生产 `dist` 不再产出 Pet/VinylStage chunk（另见 G94）。
-- 诊断：Electron dev（`localhost:1420`）里出现 `navType=reload` 先看 `[vite] beforeFullReload`——改源码会整页重载，不是 Alt+Tab；打包版没有 HMR，才是真实现场。
-- 注意：这不能阻止 Chromium 自己 discard 页面（G90/G81 的外部根因），但能让「恢复/重载」不再表现为黑屏，并把重建次数压到 0。
+- 现象：窗口放后台、最小化、Alt+Tab 或睡眠唤醒回来，页面重新加载、路由回首页、播放与宠物位置重置；严重时黑屏一帧到数秒、看着像重启，但 Rust 进程与数据库没重启。Tauri 与 Electron 都能复现。
+- 根因：三条同源叠加，都是 WebView2 的生命周期，不是 React 状态层。①Chromium background throttling 在页面隐藏约 5 分钟后 freeze 甚至 discard 整页（Tauri 的 `backgroundThrottling` 在 Windows/Android 不生效）；②唤醒/恢复时 WebView2 会重载页面（外部根因，tauri #8304）；`wakeMainWindow` 若在每次 `visible` 都无条件 `unminimize`，等于每次 Alt+Tab 都惊动一次 WebView2；③恢复瞬间 `innerWidth/innerHeight` 可能为 0×0，`useShellMode` 当成 `regular`，真实尺寸到位后外壳再重建一次；同会话重载又把启动屏藏掉、`body` 背景过渡从 transparent 渐变，于是「有外壳没背景」的黑屏。
+- 规避：`utils/backgroundKeepAlive.ts` 首帧前 `navigator.locks.request('gently:background-keepalive', () => new Promise(() => {}))` 持锁阻止冻结/丢弃（老 WebView 静默跳过）；`tauri.conf.json` 三个窗口带 `--disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding` 并保留 wry 默认 features；恢复链路：`lastRoute` + `lastPlayback` + 宠物 `onMoved` 锚点落盘；`wakeMainWindow` 先 `isMinimized()` 才 `unminimize()`，只在「可见且无焦点」时调；`resolveStableShellMode()` 尺寸不可用时沿用上一次稳定形态；`is-resuming` 首帧用不透明主题底并关掉背景过渡；Electron 主窗口 `backgroundThrottling:false` + 非透明 `backgroundColor`。
+- 验证：`navigator.locks.query()` 能看到 `gently:background-keepalive`；最小化 ≥10 分钟 / Alt+Tab 往返（浅深主题各一次，打包版无 HMR 才是现场）后路由、播放条、宠物位置都在；`resolveStableShellMode('mini',0,0)==='mini'` 冒烟断言。真正的睡眠/唤醒仍需用户现场日志才能完全定位（外部根因）。
+- check: none:外部根因（Chromium discard），无法自动化 2026-12-07
 
 <a id="g98"></a>
 ## G98 本地曲目 id 变成 `local:/?/D:/…`：`\\?\` 被折叠坏了，点播放必失败

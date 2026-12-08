@@ -66,7 +66,7 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 | gotchas 存量 88 条 | 缺 `check:` 字段 | 复发时补齐；**新条强制**（本轮已给 10 条高频补上） |
 | `src/assets/bgc.mp4` 34 MB + `.m4s` 4.2 MB | 已入 git | 评估 Git LFS 或移出（会改构建路径，单独立项） |
 | `public/logo.png`(300 KB) 与 `src-tauri/icons/icon.png` | 内容哈希相同 | 决定 canonical 源；**两条消费路径都要在**（web 与 Tauri），用构建期生成/同步，不要手删一个 |
-| WebView2 discard 家系 G81/G90/G91/G96 | 同根因 4 条 | 合并成一条（`last_verified` 取最新），旧号留跳转 |
+| ~~WebView2 discard 家系 G81/G90/G91/G96~~ | **已合并**（2026-12-07）：一条 G81（冻结 / 丢弃 / 唤醒重载 / Alt+Tab 黑屏，`last_verified` 取最新的 2026-12-05）；G90/G91/G96 按 schema「退役条目不留在检索面」删掉（编号不复用），archive 轮次里的 `§90` 引用改指 G81 | 已解决；基线 3 条 lessons 随之移除 |
 
 ## 4. 已知坑（会咬人的）
 
@@ -82,6 +82,11 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 
 - `C:\path\to\workspace\public\gently-external\public-skills\`：243 文件 / 1.9 MB，两个第三方仓副本（各带 `.git`）。原本在 `public/skills/`，会被 vite 原样复制进 `dist/`（本轮还删了一次过期产物 `dist/skills`）。要还原就移回 `public/skills`；确认不需要可整目录删除。
 - `C:\path\to\workspace\public\gently-external\media\`：26.3 MB 录屏 + 1 张调试图（原 `examples/` 下未跟踪文件）。
+
+### 5.1 未提交的本地改动（非本会话产物，等所有者确认）
+
+- `pets/gently-mascot/atlas.png`（2026-12-08 11:55 被替换成 2.29 MB 版本）与未跟踪的 `pets/gently-mascot/atlas_.png`（1.55 MB 旧图集）：
+  不是本会话改的。要么是替换宠物图集（应连旧图一起提交），要么是本地实验（`atlas_.png` 应删除）。**确认前不要提交**。
 
 ## 6. 下一步（按顺序）
 

@@ -23,7 +23,7 @@ tldr: 桌面端与安卓均已落地；当前在 Electron 宿主分支收口，�
 - **调试与观测**：`utils/debugLog.ts` 记录 boot/DOM/Profiler/focus/命令与宿主事件（脱敏 + 耗时 + traceId），设置页「关于与诊断」可复制/下载；核心侧 `GENTLY_DEBUG=1` 打开 tracing。
 - **验证口径**：R149 `pnpm verify` 全绿（文档 / 类型 / Electron 类型 / 冒烟 643 / 契约 81 条 / 可达性 / 核心单测 / 宿主单测 / sidecar / 宠物独立性）。
 - **文档治理门禁**：`pnpm verify:docs`（带基线，88 条已知债，新增即失败）已并入 `pnpm verify`；债务与移除条件见 [`HANDOFF.md`](HANDOFF.md) §3。
-- **未完成**：①后台唤醒重载仍未定位（Tauri #8304，用 Web Lock + 路由/播放快照 + 隐藏启动屏降低影响，见 G90）；②MusicFree 垫片缺 AES/SHA1/Hmac 与 `webdav`，cheerio 只做子集；③LX 标准源没有 search，「外部平台曲目 id」入口未做。
+- **未完成**：①后台唤醒重载仍未定位（Tauri #8304，用 Web Lock + 路由/播放快照 + 隐藏启动屏降低影响，见 G81）；②MusicFree 垫片缺 AES/SHA1/Hmac 与 `webdav`，cheerio 只做子集；③LX 标准源没有 search，「外部平台曲目 id」入口未做。
 
 ## 2. 最近三轮
 
@@ -37,7 +37,7 @@ tldr: 桌面端与安卓均已落地；当前在 Electron 宿主分支收口，�
 
 - 完整索引见 [`gotchas/README.md`](gotchas/README.md)，按 `AGENTS.md` §0 分层加载。
 - 事件名点号 → G02；新窗口 capabilities → G30；安卓出包 custom-protocol → G74；播不出声先看代理 → G56；白屏主动检测 → G71。
-- 行操作换行撑歪行高 → G92；3D 贴真实封面要 CORS → G93；Alt+Tab 回窗黑屏 → G96；解析失败旧音频还在响 → G97；本地 ref 的 `/`·`\` 变体要归一 → G98。
+- 行操作换行撑歪行高 → G92；3D 贴真实封面要 CORS → G93；Alt+Tab 回窗黑屏 → G81；解析失败旧音频还在响 → G97；本地 ref 的 `/`·`\` 变体要归一 → G98。
 
 ## 4. 下一步
 
