@@ -4,7 +4,7 @@ kind: state
 last_verified: 2026-12-07
 owner: gently
 scope: 交接包：接手顺序、门禁怎么工作、接受债务、已知坑、外部产物、下一步、回滚
-tldr: 交给 gentlyagent。接手先读 AGENTS.md → docs/STATE.md → 本文件；门禁是 `pnpm verify`（11 步，含 `verify:docs` 的基线），85 条已知债新增即失败；整理结果已 FF 合入本地 master（原 WIP 快照按目的拆成 6 个提交，拆分前原样压在 tag pre-split-436a047），工作区干净、未 push。
+tldr: 交给 gentlyagent。接手先读 AGENTS.md → docs/STATE.md → 本文件；门禁是 `pnpm verify`（11 步，含 `verify:docs` 的基线），基线已清空（0 条已知债），新增 error 即失败；整理结果已 FF 合入本地 master（原 WIP 快照按目的拆成 6 个提交，拆分前原样压在 tag pre-split-436a047），工作区干净、未 push。
 ---
 
 # HANDOFF — gently 交接包（2026-12-07）
@@ -51,7 +51,7 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 
 - 唯一入口 `pnpm verify`（`scripts/verify.mjs` 的 `steps` 数组）。文档治理那一步在 `docs:check` 之后。
 - `verify-docs` = 团队 skill 装进来的检查器：`scripts/checks/`（7 个单职责脚本）+ `scripts/verify-docs.config.json` + 仓库根 `.verify-baseline.json`。
-- **基线语义**：基线里的 85 条是「已接受的债」，判定只看 **新增 error = 0**；修好一条会从「已解决」里显示。**改基线必须单独提交并写理由**。
+- **基线语义**：基线现在**为空**（85 条已全部解决）：判定只看 **新增 error = 0**；新出现的超限先修，确实要接受才登记基线。**改基线必须单独提交并写理由**。
 - 加文档类别 / 调上限：改 `verify-docs.config.json` 的 `classes`。上限按采用时实测 ×1.15 写死，**之后不随实测涨**。
 - 加检查：优先扩展现有 check；单文件 >400 行、或阻断/告警语义不同，才新建脚本。
 - 想让 Agent 自动跑：命令写进 `AGENTS.md`（agents.md 约定：列出的命令会被尝试执行）。
@@ -63,9 +63,9 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 | ~~`docs/ARCHITECTURE.md`~~ | **已拆**（2026-12-07）：总览 + 3 册（[界面](architecture-ui.md) / [功能页](architecture-features.md) / [核心与宿主](architecture-core.md)），每册 ≤311 行 / ≤8.1k token；`ANDROID-INFRA-ASSESSMENT.md` 随评估落地移入 `docs/archive/` | 已解决；基线两条随之移除 |
 | ~~`docs/contracts/local-core-api.md`~~ | **已拆**（2026-12-07）：8 个分册，每册 ≤150 行 / ≤5k token；`check-commands` 改为跨分册按「命令清单 / 事件清单 / 信封与错误码」标题汇总；变更记录移入 `docs/archive/contracts-changelog.md` | 已解决；基线两条随之移除 |
 | ~~ADR 0001/0002/0006/0007/0010~~ | **已压**（2026-12-07）：都按「背景 / 决策 / 理由 / 被否决方案 / 后果」重写，≤70 行 / ≤1.5k token；压缩前全文在 `docs/archive/adr/*-full.md` | 已解决；基线 9 条随之移除 |
-| gotchas 存量 88 条 | 缺 `check:` 字段 | 复发时补齐；**新条强制**（本轮已给 10 条高频补上） |
-| `src/assets/bgc.mp4` 34 MB + `.m4s` 4.2 MB | 已入 git | 评估 Git LFS 或移出（会改构建路径，单独立项） |
-| `public/logo.png`(300 KB) 与 `src-tauri/icons/icon.png` | 内容哈希相同 | 决定 canonical 源；**两条消费路径都要在**（web 与 Tauri），用构建期生成/同步，不要手删一个 |
+| ~~gotchas 存量条目~~ | **已补齐**（2026-12-08）：95 条全部带 `check:`——3 条 `test:`、8 条 `script:`、74 条 `none:`（带复核日期与原因） | 已解决；基线随之清空 |
+| `src/assets/bgc.mp4` 34 MB + `.m4s` 4.2 MB | 已入 git | **决定（2026-12-08）：不引入 Git LFS**——`local_vm` 的 Gitea 是否支持 LFS 未验证，且已推送历史要做 filter-repo 重写（远端当前不可达，风险不可控）。真正要省体积得先改构建（`BackgroundVideo` 的静态 import 改成可缺失），属独立立项；在此之前保持现状，`src/assets/README.md` 已说明可缺省。 |
+| `public/logo.png`(300 KB) 与 `src-tauri/icons/icon.png` | 内容哈希相同 | **决定（2026-12-08）：canonical = `src-tauri/icons/icon.png`**（打包器直接消费它）；`public/logo.png` 是 web 派生物，应由构建前脚本拷贝生成、不进 git。实施需要改 `package.json` 的 `prebuild` 并验证一次打包，单独提交，不混在文档收尾里。 |
 | ~~WebView2 discard 家系 G81/G90/G91/G96~~ | **已合并**（2026-12-07）：一条 G81（冻结 / 丢弃 / 唤醒重载 / Alt+Tab 黑屏，`last_verified` 取最新的 2026-12-05）；G90/G91/G96 按 schema「退役条目不留在检索面」删掉（编号不复用），archive 轮次里的 `§90` 引用改指 G81 | 已解决；基线 3 条 lessons 随之移除 |
 
 ## 4. 已知坑（会咬人的）
@@ -83,17 +83,20 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 - `C:\path\to\workspace\public\gently-external\public-skills\`：243 文件 / 1.9 MB，两个第三方仓副本（各带 `.git`）。原本在 `public/skills/`，会被 vite 原样复制进 `dist/`（本轮还删了一次过期产物 `dist/skills`）。要还原就移回 `public/skills`；确认不需要可整目录删除。
 - `C:\path\to\workspace\public\gently-external\media\`：26.3 MB 录屏 + 1 张调试图（原 `examples/` 下未跟踪文件）。
 
-### 5.1 未提交的本地改动（非本会话产物，等所有者确认）
+### 5.1 本机未提交改动（非仓库产物）
 
-- `pets/gently-mascot/atlas.png`（2026-12-08 11:55 被替换成 2.29 MB 版本）与未跟踪的 `pets/gently-mascot/atlas_.png`（1.55 MB 旧图集）：
-  不是本会话改的。要么是替换宠物图集（应连旧图一起提交），要么是本地实验（`atlas_.png` 应删除）。**确认前不要提交**。
+- `pets/gently-mascot/atlas.png` 与未跟踪的 `pets/gently-mascot/atlas_.png`：所有者确认为**开发预备测试状态**
+  （换图集做试验），不是本会话产物，也**不要提交**；定稿后再一次性替换或回滚。
 
 ## 6. 下一步（按顺序）
 
-1. **推送与评审**：整理结果已 FF 合入本地 `master`（`f88414a`），远端尚未同步；先决定推哪个 remote（`github` / `local_vm` / `mini-server`）。
-2. ~~拆 `docs/ARCHITECTURE.md`~~：已拆成总览 + 3 册（2026-12-07）；ADR 也已压缩。文档超限债清完，剩 gotchas `check:` / 素材体积 / WebView2 合并三条工程债。
+1. **推送**：`local_vm` 落后本地若干提交（2026-12-08 20:30 起 `192.0.2.10:3000` 不可达，VM 应该是关的）；
+   起来后 `git push local_vm master` 即可。`github` / `mini-server` 从未同步，按需决定。
+2. **资产管线（独立任务，不混文档提交）**：logo canonical 落地——`src-tauri/icons/icon.png` 为源，
+   加 `prebuild` 脚本生成 `public/logo.png` 并从 git 移除派生物，跑一次打包验证；`bgc.mp4` 保持现状，
+   真要瘦身先把 `BackgroundVideo` 的静态 import 改成可缺失。
 3. pre-commit 接 `node scripts/verify-docs.mjs --profile fast --mode pre-commit`（约 80 ms）。
-4. 收尾债：cargo 测试夹具清理、logo canonical 源、WebView2 四条合并、`bgc.mp4` 的 LFS 评估。
+4. cargo 测试夹具清理（`core/tests/common` 用 drop guard，别再把 `%TEMP%` 堆满）。
 
 ## 7. 回滚
 
@@ -110,11 +113,12 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
 - 拆分末端 `git diff f833088` 为空（逐字节一致）；整个分支与拆分前 `436a047` 的差异只有 `docs/HANDOFF.md`。
 - 6 个拆分提交逐个 `pnpm typecheck` 通过（顺序按 §1 的依赖排列）。
 - `node scripts/verify.mjs` **全绿**（11 步：docs:check / verify:docs / typecheck / typecheck:electron / smoke 643 / 契约 81 条 / 可达性 / 核心单测 / 宠物独立性 / 宠物单测 / 宿主单测 / sidecar 编译）。
-- `pnpm verify:docs` → 新增 error 0（基线内 85 条已折叠）；`pnpm docs:check` 通过。
+- `pnpm verify:docs` → 新增 error 0（基线为空）；`pnpm docs:check` 通过。
 - 合入 `master` 后重跑 `pnpm verify`：11 步全绿（工作区仅交接文档改动）。
 - 契约拆分（2026-12-07）：`check-commands` 跨 8 册汇总后仍是 81 条命令 / 9 类事件 / 26 个错误码全一致；拆分后 `pnpm verify` 11 步全绿；`pnpm verify:docs` 新增 error 0（基线 101 → 99）。
 - 架构拆分（2026-12-07）：总览 + 3 册，每册 ≤8.1k token；`ANDROID-INFRA-ASSESSMENT.md` 归档后基线再由 99 → 97。
 - ADR 压缩（2026-12-07）：5 份超限 ADR 压到 ≤70 行 / ≤1.5k token，全文移入 `docs/archive/adr/`，基线 97 → 88。
 - 文档超限债至此清完；`pnpm verify` 在压缩后重跑仍 11 步全绿。
 - G81 合并（2026-12-08）：四条 WebView2 坑合成一条；`docs:index` 重新生成 AGENTS 高频段与分册目录；基线 88 → 85（三条 lessons 已解决）。
+- gotchas `check:` 补齐（2026-12-08）：95 条全部带 `check:`（3 `test:` / 8 `script:` / 74 `none:` 带复核日期），lessons 错误 85 → 0，**基线随之清空**；`pnpm verify` 11 步全绿。
 - 干净夹具 0 error、坏夹具 5 类各命中一次（检查器自身验收，记录在 skill 的 CHANGELOG）。
