@@ -69,6 +69,7 @@ last_verified: 2026-11-14
 - 根因：`interface.music.163.com` + `type=3` 的 803 只下发 `MUSIC_A_T`（25 个），没有 `MUSIC_U`；游客令牌不是登录态。
 - 规避：只认 `MUSIC_U`；只拿到游客令牌就抛错不写凭据；8821 先按「已扫码」、约 12 秒后才判过期。
 - 验证：离线夹具区分「803 带 `MUSIC_U`」与「只有 `MUSIC_A_T`」，前者才写凭据；真实账号需用户自己登录，代码里不预置凭据。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g06"></a>
 ## G06 二维码确认窗口只有约 2 秒
@@ -85,6 +86,7 @@ last_verified: 2026-11-14
 - 根因：服务端二维码确认窗口约 2 秒，人工操作很难抢在轮询周期内。
 - 规避：二维码只作尽力而为入口；主路径是「打开登录页窗口 + 自动读 webview 会话」（`catalog.loginWeb`），不模仿第三方登录接口、不绕过风控。
 - 验证：本机回环探针可在 700ms 内读到 Cookie；真实站点登录需用户手动完成一次。
+- check: none:需真机或人工复现 2026-12-08
 
 <a id="g07"></a>
 ## G07 媒体代理不跟随 302 会被 WebView 当混合内容拦掉
@@ -101,6 +103,7 @@ last_verified: 2026-11-14
 - 根因：代理 `redirects(0)` 把 302 原样交给 `tauri://` 页面，页面跟随到 `http CDN` 属混合内容。
 - 规避：代理自己跟随（≤3 跳）并转发 Range；只服务回环 token + 白名单目录。
 - 验证：起两台本地 HTTP 服务的 302 回归测试；真实源收藏曲目从卡 0:00 变为正常播放。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g10"></a>
 ## G10 `track.id` 已经带源前缀，别再拼一次
@@ -117,6 +120,7 @@ last_verified: 2026-11-14
 - 根因：核心给的 `track.id` 已是 `source:rawId`，再拼 `lyrics:<source>:<id>` 就成双前缀。
 - 规避：统一走 `utils/lyricsSyncCache.ts` 的 `rawTrackIdOf` / `appliedLyricsRef`；取词引用只拼一次。
 - 验证：冒烟的歌词来路 / 完整引用断言；打包版切歌再回仍保留手动来路。
+- check: none:需真机或人工复现 2026-12-08
 
 <a id="g11"></a>
 ## G11 本地扫描：`.m4s`、路径归一化、ID3 链式元数据
@@ -133,6 +137,7 @@ last_verified: 2026-11-14
 - 根因：白名单漏 `.m4s`；Windows 路径分隔符与重复分隔符未归一化；symphonia 的 ID3v2 在链式元数据里。
 - 规避：补 `m4s/m4b/m4r` + `ignored` 统计；路径归一化只留一份实现；mp3 同时读链式元数据。
 - 验证：扫描夹具（mp3/flac/无封面/m4s/重复分隔符）+ 1000 文件性能测试。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g15"></a>
 ## G15 候选 `qualities` 不能写死成 standard
@@ -149,6 +154,7 @@ last_verified: 2026-11-14
 - 根因：核心 `merge_tracks` / `catalog_detail` / 收藏快照曾把 `qualities` 固定成 `["standard"]`；前端又直接用全局 preferredQuality，没有按源降级。
 - 规避：候选 qualities 必须来自插件清单（`PluginHost::qualities`），前端用 `pickQuality(candidate.qualities, preferredQuality)` 取该源实际支持的档位；清单只代表声明能力，单曲能否拿到以 `getMediaSource` / `ResolvedMedia.quality` 为准。
 - 验证：核心 merge 测试断言候选保留 `["high","standard"]`；冒烟断言 `pickQuality(['standard'], 'high') === 'standard'`。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g20"></a>
 ## G20 插件导入后「要重启才生效」
@@ -165,6 +171,7 @@ last_verified: 2026-11-14
 - 根因：`PluginActions.load()` 有 `loaded` 守卫（启动时读过一次就再也不读）；导入面板又自己 `plugin.list` 了一份「已导入」，装完只刷新它自己那份；`core.sources` 的按源路由缓存也还认为这个 id「不属于核心」。
 - 规避：任何改变插件集合的动作（导入 / 订阅安装 / 启停 / 卸载 / 改优先级）之后必须调 `plugin.reload()`（强制重读 + `invalidateCoreSources()`）；列表只留 store 那一份，视图不要各自 `plugin.list`。
 - 验证：`smoke` 的 `fake: plugin.reload() 立刻读到新导入的插件（不需要重启）`。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g22"></a>
 ## G22 休眠回来放不了：媒体元素状态 + 流地址 TTL
@@ -181,6 +188,7 @@ last_verified: 2026-11-14
 - 根因：① 系统掐断媒体元素（`paused` 变 true 或元素进 error 态），`audioUrl` 没变 → 没有 effect 重跑；② 回环流代理 token 只有 **30 分钟** TTL、上游直链更短，旧地址必然失效；③ `audioEngine.load()` 对同地址直接 return，error 态永远修不回来。
 - 规避：`audioEngine.load()` 在 `error` 存在时不跳过；`resume()`/`reload()`/`hadError()` + 在 focus / visibilitychange / pageshow / 5s 心跳上做恢复；恢复失败且是错误态 → `recoverPlayback()`（重新解析、**保留进度**）；媒体报错时另给同一批源**一次**自动重解析机会（按 `playId` 限次）。
 - 验证：`smoke` 的 `store: 休眠回来媒体报错会先自动重新解析并接着播（进度不丢）` 与 `自动重解析也只给一次` 两条。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g56"></a>
 ## G56 「播不出声」先看代理回了什么：上游常用 HTTP 200 + HTML 错误页冒充媒体
@@ -231,6 +239,7 @@ last_verified: 2026-11-14
 - 根因：上次在放什么、放到哪只存在内存 store 里，页面一重载就丢。
 - 规避：`utils/lastPlayback.ts` 把「上次在放什么 + 放到哪」写进 `localStorage`（`gently:last-playback`），启动时恢复成**暂停态**（自动出声违反自动播放策略）；恢复出来的状态没有 `audioUrl`，所以 `toggle()` 必须区分「有地址的暂停」与「没地址的暂停」，后者先 `recoverPlayback()`（重新解析、保留进度）；写盘要节流（`setProgress` 里每 10 秒落一次，换歌 / 暂停用 `force`，`stop()` 清掉）；恢复时用 `candidatesOf(track)` 补一条候选，`seek()` 走 `ensure()` 把定位挂到 `loadedmetadata`（否则恢复后点播放从 0 开始）。不要持久化队列（可能上千条、来源随时变）。
 - 验证：真机复测 `150/271` → 冷启动 `restored=150` → 点播放 `156/271`（接着放，不是从 0 开始）。
+- check: none:需真机或人工复现 2026-12-08
 
 <a id="g60"></a>
 ## G60 前台服务的 active 不等于 playing：一暂停就把通知和 MediaSession 一起关了
@@ -247,6 +256,7 @@ last_verified: 2026-11-14
 - 根因：前端把两个概念当成一个值传下去（`syncPlaybackBanner(playing, …)`），于是暂停 = `active=false` → Kotlin `stopService()` → 前台服务退出 → `MediaSession.release()`。
 - 规避：**`active` = 有没有当前曲目**（决定服务起不起），**`playing` = 在不在播**（只决定按钮图标与 `PlaybackState`），暂停时服务必须留着；传输动作由原生 `evaluateJavascript("window.__gentlyMediaAction('toggle')")` 回到页面的 `toggle/next/prev`（原生不拥有播放状态，别走 Tauri 插件事件那条单向管道）；MediaSession 用 framework 的 `android.media.session`（API 21+）+ `Notification.MediaStyle`，不引 `androidx.media`。
 - 验证：`adb shell input keyevent 127`（暂停）/`126`（播放）/`87`（下一首）/`88`（上一首），暂停后 `dumpsys media_session` 仍要有 `Media button session is com.xun.gently/gently-playback` 且 `state=PlaybackState {state=2 …}`（2=PAUSED，3=PLAYING），再读页面 `[role=slider]` 的 `aria-valuenow` 对照。
+- check: none:需真机或人工复现 2026-12-08
 
 <a id="g61"></a>
 ## G61 通知栏歌词：只在页面算一行，别把时间轴搬进原生
@@ -263,6 +273,7 @@ last_verified: 2026-11-14
 - 根因：歌词行由页面算（`currentLyricLine(lines, elapsed)`，没命中就空串），一行文字作为 `playback_banner` 的第 5 个参数下去，Kotlin 侧只做 `setContentText(if (line.isNotBlank()) line else artist)` + `MediaMetadata` 的 `METADATA_KEY_DISPLAY_SUBTITLE`；原生一旦存时间轴，「播到哪」就有两处真相。
 - 规避：推送频率靠去重键管，`playbackBannerKey()` 把 `line` 也算进去，所以只有**换行**才推一次；播放进度那种每 250ms 的更新绝不能直接打到原生（跨进程 IPC + 重建通知，发热且闪）。
 - 验证：判据是通知面板实体截图（系统界面必须 `adb exec-out screencap -p > x.png`，`node scripts/android-cdp.mjs shot` 只有 WebView 画面；`cmd statusbar expand-notifications` 之后等 1~2 秒再截）+ `dumpsys media_session` 的 `metadata: size=3`（三个 key 都在）；注意 `description=标题, 歌手, null` 的第三项是 ALBUM，恒为 null，不是 `DISPLAY_SUBTITLE`。
+- check: none:需真机或人工复现 2026-12-08
 
 <a id="g62"></a>
 ## G62 给通知/锁屏喂进度：时长是异步到的、位置跳变要算跳变
@@ -279,6 +290,7 @@ last_verified: 2026-11-14
 - 根因：`duration` 是异步到手的事实——曲目铺上界面时常是 0（列表显示 `0:00`），要等媒体元素 `loadedmetadata` 才回写；位置还会自己跳（恢复上次曲目时先报一次 `0`、再跳到续播点 `seek(231)`），只认「用户 seek」就会一直停在 0。
 - 规避：同步通知的 effect 必须把 `duration` 放进依赖（只依赖换歌 / 播放暂停 / 换歌词行，原生侧会停在「时长未知 → 不画进度条」）；`setProgress` 里也要判**大跨度跳变**（> 2 秒算，正常 250ms～1s 的小步不算），`seekSeq` 因此是「位置跳变计数」；三处必须一致——`position` 用页面快照、`speed` 播放时 1f **暂停时必须 0f**、时长未知时 `position` 给 `PLAYBACK_POSITION_UNKNOWN(-1)`；别为「看得见」去声明 `ACTION_SEEK_TO`（某些 ROM 会画出能拖但拖不动的进度条）。
 - 验证：本机 ROM（EMUI 10 / Android 10）的通知、控制中心媒体卡、锁屏媒体卡都不画进度条，判据只能读 `dumpsys media_session` 的 `state=PlaybackState {… position=…}`；暂停后 `speed` 应为 `0f`，时长未知时 `position=-1`。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g94"></a>
 ## G94 「LX 源」没有 search：别把它当可搜索音源
@@ -295,6 +307,7 @@ last_verified: 2026-12-04
 - 根因：LX 官方自定义源 API **只有 `musicUrl` / `lyric` / `pic`，没有 search**（[官方文档](https://lxmusic.toside.cn/desktop/custom-source)）。LX 的搜索由应用自己实现，源只负责「给定平台曲目 id → 解析播放地址/歌词/封面」。我们的应用没有平台内置搜索，所以 LX 源无法独立产生曲目。
 - 规避：R148 起沙箱提供 `lx` 兼容层并按**解析源**导入（`musicUrl`→`getMediaSource`、`lyric`→`getLyric`；**只有扩展源声明了 search 才有 Search 能力**）。标准 LX 源**不会进搜索**，UI 必须标 `LX 解析源`，不得写成「可搜索音源」；要搜歌用 MusicFree 插件。一个文件里的多个源会按声明顺序依次尝试（`tx/wy/kg/kw/mg`），第一个成功的生效；多源选择 UI 仍未做。将来接「平台曲目 id」入口时，仍按「解析增强，不是音源」呈现。
 - 验证：`cargo test -p gently-core --test commonjs lx_sources_are_accepted_as_resolve_only`、`lx_probe_exposes_source_metadata`、`lx_extension_source_may_declare_search`；`cargo test -p gently-core --test host lx_source_resolves_media_and_lyric_through_the_host`、`lx_multi_source_tries_in_order_and_unions_capabilities`；契约 §5.4 的 LX 说明与 ADR-0006 的能力边界。
+- check: test:cargo test -p gently-core --test commonjs
 
 <a id="g97"></a>
 ## G97 当前曲目解析失败时，上一首的 `<audio>` 还在响：进度和 UI 一起错位
@@ -314,3 +327,4 @@ last_verified: 2026-12-05
 - 验证：`library.local` 单曲解析失败 + 上一首正在播时，旧音频立即停、进度不再走；`local_history_merges_slash_variants` 单测；打包版点本地/最近播放实听。
 
 <!-- entries:end -->
+- check: none:目前无自动化检查 2026-12-08

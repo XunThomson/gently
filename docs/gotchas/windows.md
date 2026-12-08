@@ -44,6 +44,7 @@ last_verified: 2026-11-14
 - 根因：WebView2 走 DirectComposition，`PrintWindow` 拿不到合成结果；透明窗口更没有可画的背景。
 - 规避：截整屏（`Graphics.CopyFromScreen`）再裁窗口矩形；或临时给窗口加不透明背景色再截。
 - 验证：整屏截图里能明确看到宠物窗口压在别的应用上面。
+- check: none:需真机或人工复现 2026-12-08
 
 <a id="g34"></a>
 ## G34 截图脚本点不到控件时先把窗口设成 TOPMOST
@@ -60,6 +61,7 @@ last_verified: 2026-11-14
 - 根因：前台被别的应用（浏览器）占着，Windows 只允许前台进程抢焦点，`SetForegroundWindow` 对非前台进程只是「请求」，被静默忽略后点击落到上层窗口。
 - 规避：点击前用 `SetWindowPos(hwnd, HWND_TOPMOST, …, SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW)` 把窗口提到最上层，截完 `HWND_NOTOPMOST` 还原；比 `SetForegroundWindow` 可靠且不动别的应用。
 - 验证：同一坐标 `click:1057,27` 能稳定打开设置页（`r97-pet-preview.png`）。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g49"></a>
 ## G49 受限会话里命令没输出、HTTPS 全失败不等于环境坏了
@@ -76,6 +78,7 @@ last_verified: 2026-11-14
 - 根因：沙箱禁止 piped stdio（拿不到子进程 stdout/stderr）与凭据/TLS 访问，是会话限制，不是机器状态。
 - 规避：必须捕获时用 `Start-Process -RedirectStandardOutput <文件>`；判断装没装优先看文件事实（`toolchains/<tc>/lib/rustlib/<triple>`、`$NDK_HOME\...\llvm-ar.exe`）；网络只信 TCP 连通性与 `web_fetch`，逐端点 HTTP 码留给普通终端复测。
 - 验证：`scripts/android-env.ps1` 把这两类降级成 WAIT 而不是 MISS。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g75"></a>
 ## G75 桌面 tauri dev 没有任何窗口：先怀疑 WebView2 会话
@@ -109,6 +112,7 @@ last_verified: 2026-11-14
 - 根因：`esbuild.exe` 的文件完整性级别是 `Mandatory Label\Low Mandatory Level`；Windows MIC 规定 Low IL 进程不能写 Medium IL 及以上对象，即使 DACL 给了完全控制，esbuild 继承低完整性令牌后仍被内核挡住，与是否管理员无关。
 - 规避：高完整性终端执行 `icacls "<…>\@esbuild\win32-x64\esbuild.exe" /setintegritylevel Medium` 后重跑；清理重装依赖无效，因为 pnpm 建硬链接/覆盖文件不会清除已有 MIC 标签；同一机制也会落在 `gently.exe` / `WebView2Loader.dll` 上（见 [G78](#g78)），只修 `esbuild.exe` 不够。
 - 验证：`icacls` 显示 `Medium Mandatory Level`、`Low` 消失（父目录没有 Low 说明标签直接落在文件上，不是继承），Vite 能正常写 `.vite`，dev 启动不再报错。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g77"></a>
 ## G77 Tauri setup 的 os error 5：WebView2 数据目录与降权
@@ -125,6 +129,7 @@ last_verified: 2026-11-14
 - 根因：Windows「管理员保护」场景下进程拿到的 `%LOCALAPPDATA%` 是临时管理员账户的路径，Tauri 拿它当 WebView2 数据目录，而 WebView2 会主动降权为普通用户，降权后无权访问该目录；它与前端 `Access is denied`（见 [G76](#g76)）是两条独立链路，分开排查。
 - 规避：优先在 `setup` 里用 `WebviewWindowBuilder::data_directory()` 指向降权后仍可写的路径（如 `%PROGRAMDATA%\gently\webview` 或当前用户目录，窗口改到 `setup` 里建才能先定数据目录）；把项目移出 `Program Files`；不需要时用普通权限启动。
 - 验证：`setup` 日志里能看到实际数据目录、当前用户与一次目录写测试结果，启动不再停在 `os error 5` 并能显示窗口。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g78"></a>
 ## G78 Low 完整性进程会让 WebView2 起不来，日志也不落盘
@@ -141,6 +146,7 @@ last_verified: 2026-11-14
 - 根因：标准登录令牌带 `TOKEN_MANDATORY_POLICY_NEW_PROCESS_MIN`，新进程 IL 取「父进程 IL」与「exe 文件 IL」的较小值，所以从 Medium 终端启动的 Low `gently.exe` 仍是 Low；MIC 规定 Low 进程不能写 Medium 对象，而 `%LOCALAPPDATA%\com.xun.gently\EBWebView` 与 `%APPDATA%\...` 都是 Medium，WebView2 因此无法初始化、日志也无法落盘。
 - 规避：必须从「以管理员身份运行」的 PowerShell（High IL）先关闭所有 `gently.exe`，跑 `pwsh -File scripts/check-integrity.ps1 -Fix`（等价 `icacls "<仓库路径>" /setintegritylevel "(OI)(CI)Medium" /T`），再从普通 PowerShell（不是 DSH/受限终端）启动。只修 `esbuild.exe` 不够：根目录/构建产物/交付物要一起修，否则问题只是从 Vite 转移到 WebView2。编辑完成后再修复，或把项目复制到普通用户目录构建/运行，不要长期用管理员权限跑播放器。
 - 验证：`icacls` 与 `whoami /groups` 显示 Medium，进程令牌 `S-1-16-8192`（日志 `进程完整性级别 integrity="Medium" rid=Some(8192)`）、出现 `msedgewebview2.exe`、`EBWebView` 时间更新、`logs` 出现当天文件、主窗口 12 秒内可见（R142 复测见 `release/screenshots/r142-desktop.png`）。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g81"></a>
 ## G81 最小化/唤醒/Alt+Tab 后「软件自己刷新了」：WebView 会冻结、丢弃或重挂（含黑屏）
@@ -176,3 +182,4 @@ last_verified: 2026-12-05
 - 验证：`strips_windows_verbatim_before_collapsing_slashes`、`repairs_legacy_verbatim_collapsed_paths` 单测；用真实 `%APPDATA%` 库副本跑 daemon，修复后 `playback.resolve` 返回 `audio/mp4` 回环地址，打包版点本地曲目 0:05/4:30 实听。
 
 <!-- entries:end -->
+- check: none:目前无自动化检查 2026-12-08

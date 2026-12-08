@@ -42,6 +42,7 @@ last_verified: 2026-11-14
 - 根因：`core/tests/contract.rs`、`core/tests/dispatch.rs`、`core/tests/plugin_preview.rs` 各有一处 `assert_eq!(command_count()/implemented_count(), N)`。
 - 规避：加命令时一次改全：文档 §2 + `COMMAND_NAMES` + 分发 + `IMPLEMENTED` + 上述三处断言。
 - 验证：`pnpm verify` 里 `check:contract` 与三个 core 测试同时通过。
+- check: script:pnpm verify
 
 <a id="g24"></a>
 ## G24 时钟偏斜会让 cargo 复用旧的 core rlib
@@ -58,6 +59,7 @@ last_verified: 2026-11-14
 - 根因：本机时钟被改过，产物 mtime 比源码新，cargo 判定「已是最新」不重编。
 - 规避：`cargo clean -p gently-core` 后重编（不必整仓 clean）。
 - 验证：clean 后同一条 `cargo check -p gently` 通过。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g28"></a>
 ## G28 Windows 上解 webp 只有 Chromium 可信
@@ -74,6 +76,7 @@ last_verified: 2026-11-14
 - 根因：GDI+ 没有 webp 解码器；WIC 的 WebP 扩展对本机的 `VP8L`（无损）支持不完整。
 - 规避：用 `msedge --headless=new --screenshot=out.png --window-size=W,H`（页面里 `<img>` 1:1 铺开）先转成普通 PNG，再用 WIC/GDI+ 处理。
 - 验证：同一区域 Chromium 截图与 `read_image` 预览一致；WIC 直读结果与它不一致。
+- check: none:需真机或人工复现 2026-12-08
 
 <a id="g29"></a>
 ## G29 `capture-window.ps1` 的 `wait:` 单位是**秒**
@@ -90,6 +93,7 @@ last_verified: 2026-11-14
 - 根因：步骤里 `wait:` 的参数是秒（`wait:1` = 1 秒），不是毫秒。
 - 规避：要 0.3 秒写 `wait:0.3`；长等待最多写 `wait:5`，别把毫秒当秒。
 - 验证：把同一串步骤改成 `wait:1`，脚本 15 秒内结束。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g40"></a>
 ## G40 `pnpm ui:capture` 跑的是 `release/` 里的**打包版 exe**
@@ -106,6 +110,7 @@ last_verified: 2026-11-14
 - 根因：`scripts/capture-window.ps1` 的默认 `-Exe` 是 `release\gently-0.1.0-windows-x64\gently.exe`，而 `tauri build` 只更新 `src-tauri/target/release/`。
 - 规避：改完代码要截图先 `pnpm package:portable`（或显式传 `-Exe src-tauri\target\release\gently.exe`）再跑 `pnpm ui:capture`；截图坐标是物理像素（1280×800 对应 1011×632 的 CSS 预览，约 1.266×），量出来的坐标要乘回去。
 - 验证：截图上看本轮新增的那行文案是否出现——比看时间戳可靠。
+- check: none:需真机或人工复现 2026-12-08
 
 <a id="g41"></a>
 ## G41 本机回调端口的测试要在 connect 上重试
@@ -122,6 +127,7 @@ last_verified: 2026-11-14
 - 根因：回调监听是 `auth.begin` 里新起的线程，绑端口是异步的；`begin` 返回后立刻 `connect`，机器忙（verify 里同时在编译别的 crate）时端口还没在监听。
 - 规避：测试统一走 `connect_callback()`（最多重试 3 秒），**不要**用「`sleep` 固定毫秒再连」，那只是把抖动换成更长的等待。
 - 验证：在 `--test oauth` 里 grep 不到固定 `sleep` 后再 `connect`、全部走 `connect_callback()`；`pnpm verify` 满载编译时跑它不再出现 `连接本机回调端口` panic。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g73"></a>
 ## G73 普通 `cargo build` 出的是 dev 宿主：宠物页永远挂不上，窗口停在 200×160
@@ -140,3 +146,4 @@ last_verified: 2026-11-14
 - 验证：主窗口渲染正常，且 exe 里搜不到 `localhost:1420`；只看 `cargo build` 成功不算数。
 
 <!-- entries:end -->
+- check: none:目前无自动化检查 2026-12-08

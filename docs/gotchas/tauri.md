@@ -75,6 +75,7 @@ last_verified: 2026-11-14
 - 根因：三个演示源无条件注册；插件列表把演示源/占位项合并进核心清单。
 - 规避：`src/plugins/index.ts` 只在没有 Tauri 宿主时动态注册演示源；核心存在却读失败时返回空并如实报错，不能拿 mock 冒充用户数据。
 - 验证：`withFakeCore()` 下各门面返回空/错误码，冒烟断言核心优先。
+- check: none:目前无自动化检查 2026-12-08
 
 <a id="g12"></a>
 ## G12 无边框窗口拖动靠 data-tauri-drag-region
@@ -91,6 +92,7 @@ last_verified: 2026-11-14
 - 根因：没有声明拖动区；Tauri 按 mousedown 路径判定，按钮/输入框会阻断，空白区需要属性。
 - 规避：标题栏 `data-tauri-drag-region="deep"`；迷你播放器只把拖动区放在顶栏，不要铺满整页，否则 `SeekBar` 的 div 拖拽会变成拖窗口。
 - 验证：打包版实测拖动；迷你进度条可拖、顶栏可拖。
+- check: none:需真机或人工复现 2026-12-08
 
 <a id="g30"></a>
 ## G30 新增 Tauri 窗口必须写进 capabilities/default.json
@@ -126,3 +128,4 @@ last_verified: 2026-11-14
 - 验证：跨窗口这条 `smoke` 覆盖不到；用打包版实图 + 「pet.db 时间戳会动」确认。
 
 <!-- entries:end -->
+- check: none:目前无自动化检查 2026-12-08
