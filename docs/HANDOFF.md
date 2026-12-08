@@ -4,7 +4,7 @@ kind: state
 last_verified: 2026-12-07
 owner: gently
 scope: 交接包：接手顺序、门禁怎么工作、接受债务、已知坑、外部产物、下一步、回滚
-tldr: 交给 gentlyagent。接手先读 AGENTS.md → docs/STATE.md → 本文件；门禁是 `pnpm verify`（11 步，含 `verify:docs` 的基线），88 条已知债新增即失败；整理结果已 FF 合入本地 master（原 WIP 快照按目的拆成 6 个提交，拆分前原样压在 tag pre-split-436a047），工作区干净、未 push。
+tldr: 交给 gentlyagent。接手先读 AGENTS.md → docs/STATE.md → 本文件；门禁是 `pnpm verify`（11 步，含 `verify:docs` 的基线），85 条已知债新增即失败；整理结果已 FF 合入本地 master（原 WIP 快照按目的拆成 6 个提交，拆分前原样压在 tag pre-split-436a047），工作区干净、未 push。
 ---
 
 # HANDOFF — gently 交接包（2026-12-07）
@@ -51,7 +51,7 @@ pnpm docs:index && pnpm docs:check   # 项目自己的文档生成器与守卫�
 
 - 唯一入口 `pnpm verify`（`scripts/verify.mjs` 的 `steps` 数组）。文档治理那一步在 `docs:check` 之后。
 - `verify-docs` = 团队 skill 装进来的检查器：`scripts/checks/`（7 个单职责脚本）+ `scripts/verify-docs.config.json` + 仓库根 `.verify-baseline.json`。
-- **基线语义**：基线里的 88 条是「已接受的债」，判定只看 **新增 error = 0**；修好一条会从「已解决」里显示。**改基线必须单独提交并写理由**。
+- **基线语义**：基线里的 85 条是「已接受的债」，判定只看 **新增 error = 0**；修好一条会从「已解决」里显示。**改基线必须单独提交并写理由**。
 - 加文档类别 / 调上限：改 `verify-docs.config.json` 的 `classes`。上限按采用时实测 ×1.15 写死，**之后不随实测涨**。
 - 加检查：优先扩展现有 check；单文件 >400 行、或阻断/告警语义不同，才新建脚本。
 - 想让 Agent 自动跑：命令写进 `AGENTS.md`（agents.md 约定：列出的命令会被尝试执行）。
@@ -110,7 +110,7 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
 - 拆分末端 `git diff f833088` 为空（逐字节一致）；整个分支与拆分前 `436a047` 的差异只有 `docs/HANDOFF.md`。
 - 6 个拆分提交逐个 `pnpm typecheck` 通过（顺序按 §1 的依赖排列）。
 - `node scripts/verify.mjs` **全绿**（11 步：docs:check / verify:docs / typecheck / typecheck:electron / smoke 643 / 契约 81 条 / 可达性 / 核心单测 / 宠物独立性 / 宠物单测 / 宿主单测 / sidecar 编译）。
-- `pnpm verify:docs` → 新增 error 0（基线内 88 条已折叠）；`pnpm docs:check` 通过。
+- `pnpm verify:docs` → 新增 error 0（基线内 85 条已折叠）；`pnpm docs:check` 通过。
 - 合入 `master` 后重跑 `pnpm verify`：11 步全绿（工作区仅交接文档改动）。
 - 契约拆分（2026-12-07）：`check-commands` 跨 8 册汇总后仍是 81 条命令 / 9 类事件 / 26 个错误码全一致；拆分后 `pnpm verify` 11 步全绿；`pnpm verify:docs` 新增 error 0（基线 101 → 99）。
 - 架构拆分（2026-12-07）：总览 + 3 册，每册 ≤8.1k token；`ANDROID-INFRA-ASSESSMENT.md` 归档后基线再由 99 → 97。

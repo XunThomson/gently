@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T13:22:33.010Z",
+  "generatedAt": "2026-12-08T12:14:14.245Z",
   "keys": [
     "lessons|no-check:docs/gotchas/android.md|G48 `rquickjs-sys 0.7` 没有 Andr",
     "lessons|no-check:docs/gotchas/android.md|G50 移动端只有一个 webview：多窗口配置会让它加载",
@@ -85,9 +85,6 @@
     "lessons|no-check:docs/gotchas/windows.md|G76 Windows 管理员也写不进去：先查文件完整性级别",
     "lessons|no-check:docs/gotchas/windows.md|G77 Tauri setup 的 os error 5：W",
     "lessons|no-check:docs/gotchas/windows.md|G78 Low 完整性进程会让 WebView2 起不来，日",
-    "lessons|no-check:docs/gotchas/windows.md|G90 Windows 唤醒后 WebView 前端被 Ch",
-    "lessons|no-check:docs/gotchas/windows.md|G91 Alt+Tab 每次 visible 都无条件 un",
-    "lessons|no-check:docs/gotchas/windows.md|G96 IDE 编辑后 Alt+Tab 回窗：黑屏 + 启动",
     "lessons|no-check:docs/gotchas/windows.md|G98 本地曲目 id 变成 `local:/?/D:/…`"
   ]
 }
