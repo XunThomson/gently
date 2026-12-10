@@ -141,6 +141,7 @@ export function PetDevPanelApp() {
     });
     const [draftNotice, setDraftNotice] = useState('');
     const [draftError, setDraftError] = useState('');
+    const [draftSpec, setDraftSpec] = useState('');
     const [mode, setMode] = useState<'basic' | 'advanced'>('basic');
 
     const refresh = async () => {
@@ -490,14 +491,12 @@ export function PetDevPanelApp() {
         }));
     };
 
-    const validateDraft = async () => {
+    const validateSpecText = async (specText: string) => {
         if (busy) return;
         setDraftNotice('');
         setDraftError('');
-        const spec = buildDraftSpec();
-        if (!spec) return;
         setBusy(true);
-        const result = await petService.validate(spec, draftAssets());
+        const result = await petService.validate(specText, draftAssets());
         setBusy(false);
         if (!result.ok || !result.data) {
             setDraftError(result.error?.message ?? t('pet.dev.error'));
@@ -510,13 +509,11 @@ export function PetDevPanelApp() {
         );
     };
 
-    const exportDraft = () => {
+    const exportSpecText = (specText: string) => {
         if (!exportDir) {
             setDraftError(t('pet.dev.exportDirRequired'));
             return;
         }
-        const spec = buildDraftSpec();
-        if (!spec) return;
         confirm({
             titleKey: 'pet.dev.confirmExportTitle',
             descKey: 'pet.dev.confirmExportDesc',
@@ -524,7 +521,7 @@ export function PetDevPanelApp() {
                 setBusy(true);
                 setDraftError('');
                 setDraftNotice('');
-                const result = await petService.export(exportDir, spec, undefined, draftAssets(), true);
+                const result = await petService.export(exportDir, specText, undefined, draftAssets(), true);
                 setBusy(false);
                 if (!result.ok || !result.data) {
                     setDraftError(result.error?.message ?? t('pet.dev.error'));
@@ -535,14 +532,12 @@ export function PetDevPanelApp() {
         });
     };
 
-    const installDraft = async () => {
+    const installSpecText = async (specText: string) => {
         if (busy) return;
-        const spec = buildDraftSpec();
-        if (!spec) return;
         setBusy(true);
         setDraftError('');
         setDraftNotice('');
-        const installed = await petService.install(spec, undefined, draftAssets());
+        const installed = await petService.install(specText, undefined, draftAssets());
         if (!installed.ok) {
             setBusy(false);
             setDraftError(installed.error?.message ?? t('pet.dev.error'));
@@ -554,6 +549,57 @@ export function PetDevPanelApp() {
         windowService.notifyPetWindowReset();
         setDraftNotice(t('pet.dev.draftInstalled', {id: id ?? draftId}));
         await refresh();
+    };
+
+    const validateDraft = () => {
+        const spec = buildDraftSpec();
+        if (spec) void validateSpecText(spec);
+    };
+
+    const exportDraft = () => {
+        const spec = buildDraftSpec();
+        if (spec) exportSpecText(spec);
+    };
+
+    const installDraft = () => {
+        const spec = buildDraftSpec();
+        if (spec) void installSpecText(spec);
+    };
+
+    const advancedSpecText = (): string | null => {
+        if (!draftSpec.trim()) {
+            setDraftError(t('pet.dev.specEmpty'));
+            return null;
+        }
+        return draftSpec;
+    };
+
+    const generateAdvancedSpec = () => {
+        const spec = buildDraftSpec();
+        if (spec) setDraftSpec(spec);
+    };
+
+    const validateAdvanced = () => {
+        const spec = advancedSpecText();
+        if (spec) void validateSpecText(spec);
+    };
+
+    const exportAdvanced = () => {
+        const spec = advancedSpecText();
+        if (spec) exportSpecText(spec);
+    };
+
+    const installAdvanced = () => {
+        const spec = advancedSpecText();
+        if (spec) void installSpecText(spec);
+    };
+
+    const changeMode = (next: 'basic' | 'advanced') => {
+        setMode(next);
+        if (next === 'advanced' && !draftSpec.trim() && mediaSlots.idle) {
+            const spec = buildDraftSpec();
+            if (spec) setDraftSpec(spec);
+        }
     };
 
     return (
@@ -570,7 +616,7 @@ export function PetDevPanelApp() {
                                 {value: 'basic', label: t('pet.dev.modeBasic')},
                                 {value: 'advanced', label: t('pet.dev.modeAdvanced')},
                             ]}
-                            onChange={setMode}
+                            onChange={changeMode}
                         />
                         <button type="button" className={styles.button} onClick={() => void refresh()}>
                             {t('pet.dev.refresh')}
@@ -582,6 +628,36 @@ export function PetDevPanelApp() {
 
             {mode === 'advanced' && (
                 <>
+            <section className={styles.card}>
+                <h2 className={styles.sectionTitle}>{t('pet.dev.specEditor')}</h2>
+                <p className={styles.hint}>{t('pet.dev.specHint')}</p>
+                <div className={styles.actions}>
+                    <button type="button" className={styles.button} onClick={generateAdvancedSpec}>
+                        {t('pet.dev.specGenerate')}
+                    </button>
+                </div>
+                <textarea
+                    className={styles.specEditor}
+                    value={draftSpec}
+                    onChange={(event) => setDraftSpec(event.target.value)}
+                    spellCheck={false}
+                    placeholder={t('pet.dev.specPlaceholder')}
+                />
+                <div className={styles.actions}>
+                    <button type="button" className={styles.button} disabled={busy} onClick={validateAdvanced}>
+                        {t('pet.dev.draftValidate')}
+                    </button>
+                    <button type="button" className={styles.button} disabled={busy || !exportDir} onClick={exportAdvanced}>
+                        {t('pet.dev.draftExport')}
+                    </button>
+                    <button type="button" className={styles.primary} disabled={busy} onClick={installAdvanced}>
+                        {t('pet.dev.draftInstall')}
+                    </button>
+                </div>
+                {draftError && <p className={styles.error}>{draftError}</p>}
+                {draftNotice && <p className={styles.hint}>{draftNotice}</p>}
+            </section>
+
             <section className={styles.card}>
                 <h2 className={styles.sectionTitle}>{t('pet.dev.state')}</h2>
                 {state ? (

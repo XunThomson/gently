@@ -284,3 +284,25 @@
     object-fit: contain;
     image-rendering: auto;
 }
+
+.specEditor {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 280px;
+    margin: var(--space-2) 0;
+    padding: var(--space-2);
+    resize: vertical;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    outline: none;
+    background: var(--surface-content);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-normal);
+    tab-size: 2;
+}
+
+.specEditor:focus {
+    border-color: var(--brand);
+}
