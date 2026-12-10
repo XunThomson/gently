@@ -19,6 +19,7 @@ interface Props {
     onFitChange: (patch: Partial<DraftAnimation>) => void;
     onDurationChange: (durations: string[]) => void;
     onFixLayout?: (frameWidth: number, frameHeight: number) => void;
+    onLayoutChange?: (patch: Partial<DraftLayout>) => void;
 }
 
 interface Box {
@@ -104,6 +105,7 @@ export function RuntimeViewport({
     onFitChange,
     onDurationChange,
     onFixLayout,
+    onLayoutChange,
 }: Props) {
     const {t} = useTranslation();
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -119,6 +121,8 @@ export function RuntimeViewport({
     const [pan, setPan] = useState({x: 0, y: 0});
     const [showGrid, setShowGrid] = useState(true);
     const [showHitbox, setShowHitbox] = useState(true);
+    const [sheetMode, setSheetMode] = useState(false);
+    const [cropDrag, setCropDrag] = useState<null | 'offset' | 'width' | 'height'>(null);
     const [drag, setDrag] = useState<null | {
         mode: 'move' | 'scale' | 'pan' | 'anchor';
         startX: number;
@@ -150,8 +154,39 @@ export function RuntimeViewport({
         layout.enabled &&
         (Math.abs(configuredCellWidth * gridColumns - (image?.naturalWidth ?? 0)) > 1 ||
             Math.abs(configuredCellHeight * gridRows - (image?.naturalHeight ?? 0)) > 1);
-    const cellWidth = layoutMismatch ? derivedCellWidth : configuredCellWidth;
-    const cellHeight = layoutMismatch ? derivedCellHeight : configuredCellHeight;
+    const cellWidth =
+        layout.autoFit && layoutMismatch ? derivedCellWidth : configuredCellWidth;
+    const cellHeight =
+        layout.autoFit && layoutMismatch ? derivedCellHeight : configuredCellHeight;
+    const cellOriginX = layout.autoFit && layoutMismatch ? 0 : Math.max(0, Number(layout.offsetX) || 0);
+    const cellOriginY = layout.autoFit && layoutMismatch ? 0 : Math.max(0, Number(layout.offsetY) || 0);
+    const cellSpacingX = layout.autoFit && layoutMismatch ? 0 : Math.max(0, Number(layout.spacingX) || 0);
+    const cellSpacingY = layout.autoFit && layoutMismatch ? 0 : Math.max(0, Number(layout.spacingY) || 0);
+    const sheetScale = image
+        ? Math.min(
+              (viewport.width - 32) / Math.max(1, image.naturalWidth),
+              (viewport.height - 32) / Math.max(1, image.naturalHeight),
+          ) * zoom
+        : 0;
+    const sheetX = image
+        ? viewport.width / 2 - (image.naturalWidth * sheetScale) / 2 + pan.x
+        : 0;
+    const sheetY = image
+        ? viewport.height / 2 - (image.naturalHeight * sheetScale) / 2 + pan.y
+        : 0;
+    const selectedRow = Math.max(
+        0,
+        Math.min(
+            gridRows - 1,
+            animation.row.trim() === '' ? animationIndex : Number(animation.row) || 0,
+        ),
+    );
+    const cellScreen = {
+        x: sheetX + (cellOriginX + (frame % gridColumns) * (cellWidth + cellSpacingX)) * sheetScale,
+        y: sheetY + (cellOriginY + selectedRow * (cellHeight + cellSpacingY)) * sheetScale,
+        width: cellWidth * sheetScale,
+        height: cellHeight * sheetScale,
+    };
 
     useEffect(() => {
         if (!source) {
@@ -291,6 +326,76 @@ export function RuntimeViewport({
             return;
         }
 
+        if (sheetMode) {
+            bodyRef.current = null;
+            setBodyBox(null);
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(
+                image,
+                sheetX,
+                sheetY,
+                image.naturalWidth * sheetScale,
+                image.naturalHeight * sheetScale,
+            );
+            const gridWidth =
+                (cellWidth * gridColumns + cellSpacingX * Math.max(0, gridColumns - 1)) *
+                sheetScale;
+            const gridHeight =
+                (cellHeight * gridRows + cellSpacingY * Math.max(0, gridRows - 1)) *
+                sheetScale;
+            const originScreenX = sheetX + cellOriginX * sheetScale;
+            const originScreenY = sheetY + cellOriginY * sheetScale;
+            if (showGrid) {
+                ctx.strokeStyle = 'rgba(139, 107, 255, 0.55)';
+                ctx.lineWidth = 1;
+                for (let column = 0; column <= gridColumns; column += 1) {
+                    const x =
+                        originScreenX +
+                        column * (cellWidth + cellSpacingX) * sheetScale;
+                    ctx.beginPath();
+                    ctx.moveTo(x, originScreenY);
+                    ctx.lineTo(x, originScreenY + gridHeight);
+                    ctx.stroke();
+                }
+                for (let row = 0; row <= gridRows; row += 1) {
+                    const y =
+                        originScreenY +
+                        row * (cellHeight + cellSpacingY) * sheetScale;
+                    ctx.beginPath();
+                    ctx.moveTo(originScreenX, y);
+                    ctx.lineTo(originScreenX + gridWidth, y);
+                    ctx.stroke();
+                }
+            }
+            ctx.fillStyle = 'rgba(139, 107, 255, 0.18)';
+            ctx.fillRect(cellScreen.x, cellScreen.y, cellScreen.width, cellScreen.height);
+            ctx.strokeStyle = '#8b6bff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(cellScreen.x, cellScreen.y, cellScreen.width, cellScreen.height);
+            if (showHitbox) {
+                ctx.strokeStyle = 'rgba(255, 110, 110, 0.9)';
+                ctx.setLineDash([4, 3]);
+                ctx.strokeRect(cellScreen.x, cellScreen.y, cellScreen.width, cellScreen.height);
+                ctx.setLineDash([]);
+            }
+            /* 裁切控制点：偏移（左上）、格宽（右中）、格高（下中）。 */
+            const cropHandles = [
+                {name: 'offset', x: originScreenX, y: originScreenY},
+                {name: 'width', x: originScreenX + cellWidth * sheetScale, y: originScreenY + (cellHeight * sheetScale) / 2},
+                {name: 'height', x: originScreenX + (cellWidth * sheetScale) / 2, y: originScreenY + cellHeight * sheetScale},
+            ];
+            for (const handle of cropHandles) {
+                ctx.fillStyle = handle.name === 'offset' ? '#ffd166' : '#8b6bff';
+                ctx.beginPath();
+                ctx.arc(handle.x, handle.y, 7, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#171a21';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+            return;
+        }
+
         const frames = Math.max(1, Math.round(Number(animation.frames) || 1));
         let sourceWidth = image.naturalWidth;
         let sourceHeight = image.naturalHeight;
@@ -306,8 +411,8 @@ export function RuntimeViewport({
                 );
                 sourceWidth = Math.max(1, cellWidth || sourceWidth);
                 sourceHeight = Math.max(1, cellHeight || sourceHeight);
-                sourceX = (frame % columns) * sourceWidth;
-                sourceY = row * sourceHeight;
+                sourceX = cellOriginX + (frame % columns) * (sourceWidth + cellSpacingX);
+                sourceY = cellOriginY + row * (sourceHeight + cellSpacingY);
             } else {
                 sourceWidth = image.naturalWidth / frames;
                 sourceHeight = image.naturalHeight;
@@ -427,11 +532,17 @@ export function RuntimeViewport({
         pan,
         showGrid,
         showHitbox,
+        sheetMode,
         layout.enabled,
+        layout.autoFit,
         layout.frameWidth,
         layout.frameHeight,
         layout.columns,
         layout.rows,
+        layout.offsetX,
+        layout.offsetY,
+        layout.spacingX,
+        layout.spacingY,
         animation,
         animationIndex,
         asset,
@@ -455,6 +566,38 @@ export function RuntimeViewport({
         const offsetX = Number(animation.fitOffsetX) || 0;
         const offsetY = Number(animation.fitOffsetY) || 0;
         const fitScale = Number(animation.fitScale) || 1;
+        if (sheetMode) {
+            const originScreenX = sheetX + cellOriginX * sheetScale;
+            const originScreenY = sheetY + cellOriginY * sheetScale;
+            const cropHandle = [
+                {name: 'offset' as const, x: originScreenX, y: originScreenY},
+                {
+                    name: 'width' as const,
+                    x: originScreenX + cellWidth * sheetScale,
+                    y: originScreenY + (cellHeight * sheetScale) / 2,
+                },
+                {
+                    name: 'height' as const,
+                    x: originScreenX + (cellWidth * sheetScale) / 2,
+                    y: originScreenY + cellHeight * sheetScale,
+                },
+            ].find((item) => Math.hypot(x - item.x, y - item.y) <= 14);
+            if (cropHandle) {
+                setCropDrag(cropHandle.name);
+                return;
+            }
+            setDrag({
+                mode: 'pan',
+                startX: x,
+                startY: y,
+                offsetX,
+                offsetY,
+                scale: fitScale,
+                panX: pan.x,
+                panY: pan.y,
+            });
+            return;
+        }
         if (event.button === 1 || event.altKey) {
             setDrag({
                 mode: 'pan',
@@ -539,6 +682,32 @@ export function RuntimeViewport({
     };
 
     const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (cropDrag) {
+            const rect = event.currentTarget.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+            const imageX = (x - sheetX) / Math.max(0.0001, sheetScale);
+            const imageY = (y - sheetY) / Math.max(0.0001, sheetScale);
+            if (cropDrag === 'offset') {
+                onLayoutChange?.({
+                    offsetX: String(Math.max(0, Math.round(imageX))),
+                    offsetY: String(Math.max(0, Math.round(imageY))),
+                });
+            } else if (cropDrag === 'width') {
+                onLayoutChange?.({
+                    frameWidth: String(
+                        Math.max(1, Math.round(imageX - cellOriginX)),
+                    ),
+                });
+            } else {
+                onLayoutChange?.({
+                    frameHeight: String(
+                        Math.max(1, Math.round(imageY - cellOriginY)),
+                    ),
+                });
+            }
+            return;
+        }
         if (!drag) return;
         const rect = event.currentTarget.getBoundingClientRect();
         const x = event.clientX - rect.left;
@@ -582,6 +751,7 @@ export function RuntimeViewport({
 
     const onPointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
         setDrag(null);
+        setCropDrag(null);
         if (event.currentTarget.hasPointerCapture(event.pointerId)) {
             event.currentTarget.releasePointerCapture(event.pointerId);
         }
@@ -621,17 +791,23 @@ export function RuntimeViewport({
                     <button type="button" className={styles.button} onClick={() => { setZoom(1); setPan({x: 0, y: 0}); }}>
                         {t('pet.studio.resetView')}
                     </button>
+                    <button type="button" className={styles.button} onClick={() => setSheetMode((value) => !value)}>
+                        {t(sheetMode ? 'pet.studio.previewMode' : 'pet.studio.sheetMode')}
+                    </button>
                 </div>
             </header>
             {layoutMismatch && image && (
                 <div className={styles.warning}>
                     <span>
-                        {t('pet.studio.layoutMismatch', {
-                            actualW: Math.round(derivedCellWidth),
-                            actualH: Math.round(derivedCellHeight),
-                            configuredW: Math.round(configuredCellWidth),
-                            configuredH: Math.round(configuredCellHeight),
-                        })}
+                        {t(
+                            layout.autoFit ? 'pet.studio.layoutMismatch' : 'pet.studio.layoutMismatchManual',
+                            {
+                                actualW: Math.round(derivedCellWidth),
+                                actualH: Math.round(derivedCellHeight),
+                                configuredW: Math.round(configuredCellWidth),
+                                configuredH: Math.round(configuredCellHeight),
+                            },
+                        )}
                     </span>
                     <button
                         type="button"

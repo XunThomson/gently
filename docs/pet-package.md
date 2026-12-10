@@ -84,7 +84,7 @@ my-pet/
 | `version` | ✅ | 语义化版本（`x.y.z`；`1.0`、`v1.2.3`、`1.2.3-rc1` 都收）；内置宠物按它决定是否自动升级 |
 | `author` / `minPetCoreVersion` | — | `author` 只做展示；`minPetCoreVersion` **真的会被比较**（R106）：高于本机核心 → 安装时报 `pet.incompatible`，留空 = 没要求 |
 | `atlas` | — | 图集文件名，**只能是纯文件名**（不允许 `/` `\` `..`）；写 `atlasLayout` 时必填 |
-| `atlasLayout` | — | 网格图集的格子与行列：`{frameWidth, frameHeight, columns, rows}`；不写就按**单行帧条**解释 |
+| `atlasLayout` | — | 网格图集的格子与行列：`{frameWidth, frameHeight, columns, rows}`；可选 `offsetX/offsetY`（第一格偏移）与 `spacingX/spacingY`（格间距），默认 0。不写就按**单行帧条**解释 |
 | `animations` | ✅ | 至少 1 个，最多 32 个；每个 `frames` 1–512、`frameMs` > 0；有 `atlasLayout` 时 `frames ≤ columns` |
 | `animations[].frameDurations` | — | 可选逐帧时长（毫秒）关键帧；长度必须等于 `frames`，每项 > 0；不写则全部用 `frameMs`，写全相同值会被序列化时省略 |
 | `animations[].row` | — | 网格里的行号（0 起）；不写按**声明顺序**取行；只能配 `atlasLayout` 用 |

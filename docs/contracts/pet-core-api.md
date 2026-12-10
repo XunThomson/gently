@@ -78,10 +78,10 @@ tldr: pet-core **Beta 1.1.0**：独立引擎（ADR 0010），因此有独立的�
 
 | 字段 | 语义 |
 |---|---|
-| `atlasLayout{frameWidth, frameHeight, columns, rows}` | 网格图集：每格 `frameWidth × frameHeight`，**一行一个动画**；缺省则按**单行帧条**（总帧数 = 各动画 `frames` 之和，横向等分）解释 |
+| `atlasLayout{frameWidth, frameHeight, columns, rows, offsetX?, offsetY?, spacingX?, spacingY?}` | 网格图集：每格 `frameWidth × frameHeight`，**一行一个动画**；偏移/间距默认 0；缺省则按**单行帧条**（总帧数 = 各动画 `frames` 之和）解释 |
 | `animations[].row` | 该动画在网格里的行号（0 起）；**不写按声明顺序取行**；只能配 `atlasLayout` |
 | `animations[].fit{scale, offsetX, offsetY}` | 该行的显示适配（R105）：整行等比缩放（0.25–2.0，默认 1）+ 原图像素微调（不超过一格）。用来对齐「各行素材画得大小不一」；`lookRows` 不受影响 |
-| `animations[].frameDurations[]` | 可选逐帧时长（毫秒）；长度必须等于 `frames`、每项 > 0；不写用 `frameMs`；状态机按逐帧边界推进，反应动作按总时长演完 |
+| `animations[].frameDurations[]` | 可选逐帧时长（毫秒）；长度必须等于 `frames`、每项 > 0；不写用 `frameMs`；状态机按逐帧边界推进 |
 
 校验（失败都是可读原因）：`frames` 不得超过 `columns`；行号必须落在 `rows` 内；有 `atlasLayout` 就必须有 `atlas`；
 写了 `row` 就必须有 `atlasLayout`；格子尺寸/行列不得为 0，`columns`/`rows` ≤ 64；
@@ -159,8 +159,7 @@ tldr: pet-core **Beta 1.1.0**：独立引擎（ADR 0010），因此有独立的�
 - 宠物**不**认识 `Track` / `AppPaths` / 音乐库；宿主把播放状态转成 `PlaybackHint`
   （`playing / elapsed_ms / lyric_active / track_hash`）再喂给 `pet.tick`；
 - 宠物**不**能暂停/切歌/改音量；
-- 宠物的数据在自己的库里（`<宿主给的目录>/pet.db`），与音乐库分开；
-  数据目录迁移会把它一起搬走，并**逐库**做完整性自检。
+- 宠物的数据在自己的库里（`<宿主给的目录>/pet.db`），与音乐库分开。
 
 ## 4. 守卫现状
 

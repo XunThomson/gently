@@ -40,6 +40,12 @@ export interface AtlasLayout {
     frameHeight: number;
     columns: number;
     rows: number;
+    /** 第一格左上角相对整图的偏移（原图像素，默认 0） */
+    offsetX?: number;
+    offsetY?: number;
+    /** 格与格之间的间距（原图像素，默认 0） */
+    spacingX?: number;
+    spacingY?: number;
 }
 
 /** 一份宠物规格里与画图有关的部分 */
@@ -101,6 +107,10 @@ export interface AtlasPlan {
     imageHeight: number;
     cellWidth: number;
     cellHeight: number;
+    originX: number;
+    originY: number;
+    spacingX: number;
+    spacingY: number;
 }
 
 /**
@@ -186,6 +196,10 @@ export function planAtlas(
             cellWidth: layout.frameWidth,
             cellHeight: layout.frameHeight,
             columns: layout.columns,
+            originX: layout.offsetX ?? 0,
+            originY: layout.offsetY ?? 0,
+            spacingX: layout.spacingX ?? 0,
+            spacingY: layout.spacingY ?? 0,
             frameX: (_animation, frame) => frame,
             frameY: (animation, index) => animation.row ?? index,
         });
@@ -205,6 +219,10 @@ export function planAtlas(
         cellWidth,
         cellHeight: imageHeight,
         columns: totalFrames,
+        originX: 0,
+        originY: 0,
+        spacingX: 0,
+        spacingY: 0,
         frameX: (_animation, frame, index) => starts[index] + frame,
         frameY: () => 0,
     });
@@ -215,6 +233,12 @@ interface CellGrid {
     cellWidth: number;
     cellHeight: number;
     columns: number;
+    /** 第一格在整图里的偏移（原图像素） */
+    originX: number;
+    originY: number;
+    /** 格与格之间的间距（原图像素） */
+    spacingX: number;
+    spacingY: number;
     /** 第 `frame` 帧落在第几列 */
     frameX: (_animation: LayoutAnimation, frame: number, index: number) => number;
     /** 第 `index` 个动画落在第几行 */
@@ -246,10 +270,20 @@ function buildPlan(
         });
         const count = Math.min(Math.max(1, animation.frames), Math.max(1, grid.columns));
         frames.push(
-            Array.from({length: count}, (_, frame) => ({
-                x: px(grid.frameX(animation, frame, index) * grid.cellWidth * scale),
-                y: px(grid.frameY(animation, index) * grid.cellHeight * scale),
-            })),
+            Array.from({length: count}, (_, frame) => {
+                const column = grid.frameX(animation, frame, index);
+                const row = grid.frameY(animation, index);
+                return {
+                    x: px(
+                        (grid.originX + column * (grid.cellWidth + grid.spacingX)) *
+                            scale,
+                    ),
+                    y: px(
+                        (grid.originY + row * (grid.cellHeight + grid.spacingY)) *
+                            scale,
+                    ),
+                };
+            }),
         );
         anchors.push({x: 0, y: 0});
     }
@@ -273,8 +307,12 @@ function buildPlan(
             const column = dir % grid.columns;
             const row = spec.lookRows![0] + Math.floor(dir / grid.columns);
             return {
-                x: px(column * grid.cellWidth * baseScale),
-                y: px(row * grid.cellHeight * baseScale),
+                x: px(
+                    (grid.originX + column * (grid.cellWidth + grid.spacingX)) * baseScale,
+                ),
+                y: px(
+                    (grid.originY + row * (grid.cellHeight + grid.spacingY)) * baseScale,
+                ),
             };
         })
         : null;
@@ -295,6 +333,10 @@ function buildPlan(
         imageHeight,
         cellWidth: grid.cellWidth,
         cellHeight: grid.cellHeight,
+        originX: grid.originX,
+        originY: grid.originY,
+        spacingX: grid.spacingX,
+        spacingY: grid.spacingY,
     };
 }
 
@@ -312,11 +354,17 @@ export function frameCell(plan: AtlasPlan, animation: number, frame: number): {c
     const offsets = plan.frames[index] ?? plan.frames[0] ?? [];
     const offset = offsets[frame] ?? offsets[0] ?? {x: 0, y: 0};
     const scale = plan.animationScales[index] ?? plan.scale;
-    const cellWidth = plan.cellWidth * scale;
-    const cellHeight = plan.cellHeight * scale;
+    const cellWidth = (plan.cellWidth + plan.spacingX) * scale;
+    const cellHeight = (plan.cellHeight + plan.spacingY) * scale;
     return {
-        column: cellWidth > 0 ? Math.round(offset.x / cellWidth) : 0,
-        row: cellHeight > 0 ? Math.round(offset.y / cellHeight) : 0,
+        column:
+            cellWidth > 0
+                ? Math.round((offset.x / scale - plan.originX) / (plan.cellWidth + plan.spacingX))
+                : 0,
+        row:
+            cellHeight > 0
+                ? Math.round((offset.y / scale - plan.originY) / (plan.cellHeight + plan.spacingY))
+                : 0,
     };
 }
 

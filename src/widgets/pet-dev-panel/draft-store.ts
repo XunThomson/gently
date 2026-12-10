@@ -54,6 +54,14 @@ export async function loadDraft(): Promise<StoredDraft | null> {
             anchorX: animation.anchorX || '0.5',
             anchorY: animation.anchorY || '0.5',
         }));
+        candidate.draft.layout = {
+            ...candidate.draft.layout,
+            autoFit: candidate.draft.layout?.autoFit !== false,
+            offsetX: candidate.draft.layout?.offsetX ?? '0',
+            offsetY: candidate.draft.layout?.offsetY ?? '0',
+            spacingX: candidate.draft.layout?.spacingX ?? '0',
+            spacingY: candidate.draft.layout?.spacingY ?? '0',
+        };
         return candidate as StoredDraft;
     } catch {
         return null;

@@ -24,6 +24,10 @@ export interface PetAtlasLayoutDto {
     frameHeight: number;
     columns: number;
     rows: number;
+    offsetX?: number | null;
+    offsetY?: number | null;
+    spacingX?: number | null;
+    spacingY?: number | null;
 }
 
 /** 宠物包素材类型（sprite 是旧图集；其余是 R150 的多媒体类型） */

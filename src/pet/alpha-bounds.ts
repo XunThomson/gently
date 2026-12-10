@@ -199,8 +199,8 @@ export function bodyHitRect(
 /** 某一格在图集里的原图矩形 */
 function cellRectInAtlas(plan: AtlasPlan, column: number, row: number): PixelRect {
     return {
-        x: column * plan.cellWidth,
-        y: row * plan.cellHeight,
+        x: plan.originX + column * (plan.cellWidth + plan.spacingX),
+        y: plan.originY + row * (plan.cellHeight + plan.spacingY),
         width: plan.cellWidth,
         height: plan.cellHeight,
     };
@@ -262,8 +262,14 @@ export function measureAtlasAlpha(
     /* look 格子没有单独的 cell 下标，只能按 lookBox 的逆运算反推（与绘制同一套取整） */
     const look = plan.lookFrames
         ? plan.lookFrames.map((offset) => {
-              const column = Math.round(offset.x / Math.max(1, plan.cellWidth * plan.scale));
-              const row = Math.round(offset.y / Math.max(1, plan.cellHeight * plan.scale));
+              const column = Math.round(
+                  (offset.x / Math.max(1, plan.scale) - plan.originX) /
+                      Math.max(1, plan.cellWidth + plan.spacingX),
+              );
+              const row = Math.round(
+                  (offset.y / Math.max(1, plan.scale) - plan.originY) /
+                      Math.max(1, plan.cellHeight + plan.spacingY),
+              );
               return scanCell(sample, cellRectInAtlas(plan, column, row), threshold);
           })
         : null;

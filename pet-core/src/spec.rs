@@ -216,6 +216,20 @@ pub struct AtlasLayout {
     pub columns: u32,
     /// 图里一共多少行
     pub rows: u32,
+    /// 第一格左上角相对整图的偏移（原图像素）
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offset_x: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offset_y: u32,
+    /// 格与格之间的间距（原图像素；没有间距填 0）
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub spacing_x: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub spacing_y: u32,
+}
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
 
 /// 行为触发条件（有限枚举，无表达式）

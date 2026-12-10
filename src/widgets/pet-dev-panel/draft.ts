@@ -89,10 +89,15 @@ export interface DraftAtlas {
 
 export interface DraftLayout {
     enabled: boolean;
+    autoFit: boolean;
     frameWidth: string;
     frameHeight: string;
     columns: string;
     rows: string;
+    offsetX: string;
+    offsetY: string;
+    spacingX: string;
+    spacingY: string;
 }
 
 export interface DraftLook {
@@ -133,7 +138,18 @@ export function emptyDraft(): DraftPet {
         author: '',
         minPetCoreVersion: '1.1.0',
         atlas: null,
-        layout: {enabled: false, frameWidth: '', frameHeight: '', columns: '', rows: ''},
+        layout: {
+            enabled: false,
+            autoFit: true,
+            frameWidth: '',
+            frameHeight: '',
+            columns: '',
+            rows: '',
+            offsetX: '0',
+            offsetY: '0',
+            spacingX: '0',
+            spacingY: '0',
+        },
         look: {enabled: false, first: '', second: ''},
         assets: [],
         animations: [],
@@ -253,12 +269,21 @@ export function toSpec(draft: DraftPet): Record<string, unknown> {
         })),
     };
     if (draft.layout.enabled) {
-        spec.atlasLayout = {
+        const layout: Record<string, number> = {
             frameWidth: Math.max(1, Math.round(numberValue(draft.layout.frameWidth, 1))),
             frameHeight: Math.max(1, Math.round(numberValue(draft.layout.frameHeight, 1))),
             columns: Math.max(1, Math.round(numberValue(draft.layout.columns, 1))),
             rows: Math.max(1, Math.round(numberValue(draft.layout.rows, 1))),
         };
+        const offsetX = Math.max(0, Math.round(numberValue(draft.layout.offsetX, 0)));
+        const offsetY = Math.max(0, Math.round(numberValue(draft.layout.offsetY, 0)));
+        const spacingX = Math.max(0, Math.round(numberValue(draft.layout.spacingX, 0)));
+        const spacingY = Math.max(0, Math.round(numberValue(draft.layout.spacingY, 0)));
+        if (offsetX) layout.offsetX = offsetX;
+        if (offsetY) layout.offsetY = offsetY;
+        if (spacingX) layout.spacingX = spacingX;
+        if (spacingY) layout.spacingY = spacingY;
+        spec.atlasLayout = layout;
     }
     if (draft.look.enabled) {
         spec.lookRows = [

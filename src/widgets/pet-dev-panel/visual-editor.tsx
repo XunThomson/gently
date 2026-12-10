@@ -19,6 +19,7 @@ import {
     type DraftAnimation,
     type DraftAsset,
     type DraftBehavior,
+    type DraftLayout,
     type DraftPet,
     type Motion,
 } from './draft';
@@ -119,6 +120,10 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
                 behavior.id === id ? {...behavior, ...patch} : behavior,
             ),
         });
+    };
+
+    const updateLayout = (patch: Partial<DraftLayout>) => {
+        update({layout: {...draft.layout, ...patch, autoFit: false}});
     };
 
     const buildAsset = async (file: File | null): Promise<DraftAsset | null> => {
@@ -423,11 +428,13 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
                                     layout: {
                                         ...draft.layout,
                                         enabled: true,
+                                        autoFit: false,
                                         frameWidth: String(frameWidth),
                                         frameHeight: String(frameHeight),
                                     },
                                 })
                             }
+                            onLayoutChange={updateLayout}
                         />
                         {dragOver && <div className={styles.dropHint}>{t('pet.studio.dropHint')}</div>}
                     </div>
@@ -622,24 +629,50 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
                         <span>{t('pet.studio.enableLayout')}</span>
                     </label>
                     {draft.layout.enabled && (
-                        <div className={styles.fieldGrid}>
-                            <label className={styles.field}>
-                                <span>{t('pet.studio.frameWidth')}</span>
-                                <input value={draft.layout.frameWidth} onChange={(event) => update({layout: {...draft.layout, frameWidth: event.target.value}})}/>
+                        <>
+                            <label className={styles.checkField}>
+                                <input
+                                    type="checkbox"
+                                    checked={draft.layout.autoFit}
+                                    onChange={(event) => update({layout: {...draft.layout, autoFit: event.target.checked}})}
+                                />
+                                <span>{t('pet.studio.autoFit')}</span>
                             </label>
-                            <label className={styles.field}>
-                                <span>{t('pet.studio.frameHeight')}</span>
-                                <input value={draft.layout.frameHeight} onChange={(event) => update({layout: {...draft.layout, frameHeight: event.target.value}})}/>
-                            </label>
-                            <label className={styles.field}>
-                                <span>{t('pet.studio.columns')}</span>
-                                <input value={draft.layout.columns} onChange={(event) => update({layout: {...draft.layout, columns: event.target.value}})}/>
-                            </label>
-                            <label className={styles.field}>
-                                <span>{t('pet.studio.rows')}</span>
-                                <input value={draft.layout.rows} onChange={(event) => update({layout: {...draft.layout, rows: event.target.value}})}/>
-                            </label>
-                        </div>
+                            <div className={styles.fieldGrid}>
+                                <label className={styles.field}>
+                                    <span>{t('pet.studio.frameWidth')}</span>
+                                    <input value={draft.layout.frameWidth} onChange={(event) => updateLayout({frameWidth: event.target.value})}/>
+                                </label>
+                                <label className={styles.field}>
+                                    <span>{t('pet.studio.frameHeight')}</span>
+                                    <input value={draft.layout.frameHeight} onChange={(event) => updateLayout({frameHeight: event.target.value})}/>
+                                </label>
+                                <label className={styles.field}>
+                                    <span>{t('pet.studio.columns')}</span>
+                                    <input value={draft.layout.columns} onChange={(event) => updateLayout({columns: event.target.value})}/>
+                                </label>
+                                <label className={styles.field}>
+                                    <span>{t('pet.studio.rows')}</span>
+                                    <input value={draft.layout.rows} onChange={(event) => updateLayout({rows: event.target.value})}/>
+                                </label>
+                                <label className={styles.field}>
+                                    <span>{t('pet.studio.offsetX')}</span>
+                                    <input value={draft.layout.offsetX} onChange={(event) => updateLayout({offsetX: event.target.value})}/>
+                                </label>
+                                <label className={styles.field}>
+                                    <span>{t('pet.studio.offsetY')}</span>
+                                    <input value={draft.layout.offsetY} onChange={(event) => updateLayout({offsetY: event.target.value})}/>
+                                </label>
+                                <label className={styles.field}>
+                                    <span>{t('pet.studio.spacingX')}</span>
+                                    <input value={draft.layout.spacingX} onChange={(event) => updateLayout({spacingX: event.target.value})}/>
+                                </label>
+                                <label className={styles.field}>
+                                    <span>{t('pet.studio.spacingY')}</span>
+                                    <input value={draft.layout.spacingY} onChange={(event) => updateLayout({spacingY: event.target.value})}/>
+                                </label>
+                            </div>
+                        </>
                     )}
                     <label className={styles.checkField}>
                         <input

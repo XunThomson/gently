@@ -109,7 +109,16 @@ fn grid_rejects_nonsense_cell_geometry() {
 #[test]
 fn layout_struct_round_trips_through_json() {
     // 序列化字段名是跨语言契约的一部分：前端按 camelCase 读
-    let layout = AtlasLayout { frame_width: 192, frame_height: 208, columns: 8, rows: 9 };
+    let layout = AtlasLayout {
+        frame_width: 192,
+        frame_height: 208,
+        columns: 8,
+        rows: 9,
+        offset_x: 0,
+        offset_y: 0,
+        spacing_x: 0,
+        spacing_y: 0,
+    };
     let text = serde_json::to_string(&layout).unwrap();
     assert_eq!(
         text,

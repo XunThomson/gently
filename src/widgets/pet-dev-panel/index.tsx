@@ -97,10 +97,15 @@ function draftFromSpec(spec: PetSpecDto, files: PetAssetInputDto[]): DraftPet {
         layout: spec.atlasLayout
             ? {
                   enabled: true,
+                  autoFit: true,
                   frameWidth: numberText(spec.atlasLayout.frameWidth, 1),
                   frameHeight: numberText(spec.atlasLayout.frameHeight, 1),
                   columns: numberText(spec.atlasLayout.columns, 1),
                   rows: numberText(spec.atlasLayout.rows, 1),
+                  offsetX: numberText(spec.atlasLayout.offsetX, 0),
+                  offsetY: numberText(spec.atlasLayout.offsetY, 0),
+                  spacingX: numberText(spec.atlasLayout.spacingX, 0),
+                  spacingY: numberText(spec.atlasLayout.spacingY, 0),
               }
             : base.layout,
         look: spec.lookRows

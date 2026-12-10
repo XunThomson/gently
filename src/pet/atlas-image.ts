@@ -35,7 +35,16 @@ export async function decodeAtlas(
     dataBase64: string,
     file: string,
     animations: {name: string; frames: number; row?: number | null}[],
-    layout: {frameWidth: number; frameHeight: number; columns: number; rows: number} | null,
+    layout: {
+        frameWidth: number;
+        frameHeight: number;
+        columns: number;
+        rows: number;
+        offsetX?: number;
+        offsetY?: number;
+        spacingX?: number;
+        spacingY?: number;
+    } | null,
     lookRows: [number, number] | null,
     displayHeight: number,
 ): Promise<DecodedAtlas | null> {
@@ -79,8 +88,8 @@ export function frameSourceRect(
     if (!(plan.cellWidth > 0) || !(plan.cellHeight > 0)) return null;
     const {column, row} = frameCell(plan, animation, frame);
     return {
-        x: column * plan.cellWidth,
-        y: row * plan.cellHeight,
+        x: plan.originX + column * (plan.cellWidth + plan.spacingX),
+        y: plan.originY + row * (plan.cellHeight + plan.spacingY),
         w: plan.cellWidth,
         h: plan.cellHeight,
     };

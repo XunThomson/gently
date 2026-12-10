@@ -1044,11 +1044,24 @@ export function createCorePet(): PetDefinition {
                 updateStatus();
                 const result = await petService.atlas(active.id);
                 if (result.ok && result.data) {
+                    const rawLayout = active.spec.atlasLayout ?? null;
+                    const atlasLayout = rawLayout
+                        ? {
+                              frameWidth: rawLayout.frameWidth,
+                              frameHeight: rawLayout.frameHeight,
+                              columns: rawLayout.columns,
+                              rows: rawLayout.rows,
+                              offsetX: rawLayout.offsetX ?? 0,
+                              offsetY: rawLayout.offsetY ?? 0,
+                              spacingX: rawLayout.spacingX ?? 0,
+                              spacingY: rawLayout.spacingY ?? 0,
+                          }
+                        : null;
                     atlas = await loadAtlas(
                         result.data.dataBase64,
                         result.data.file,
                         active.spec.animations,
-                        active.spec.atlasLayout ?? null,
+                        atlasLayout,
                         active.spec.lookRows ?? null,
                         size,
                     );

@@ -31,11 +31,24 @@ function loadDecoded(spec: PetSpecDto, petId: string) {
     const promise = (async () => {
         const atlas = await petService.atlas(petId);
         if (!atlas.ok || !atlas.data) return null;
+        const rawLayout = spec.atlasLayout ?? null;
+        const layout = rawLayout
+            ? {
+                  frameWidth: rawLayout.frameWidth,
+                  frameHeight: rawLayout.frameHeight,
+                  columns: rawLayout.columns,
+                  rows: rawLayout.rows,
+                  offsetX: rawLayout.offsetX ?? 0,
+                  offsetY: rawLayout.offsetY ?? 0,
+                  spacingX: rawLayout.spacingX ?? 0,
+                  spacingY: rawLayout.spacingY ?? 0,
+              }
+            : null;
         return decodeAtlas(
             atlas.data.dataBase64,
             atlas.data.file,
             spec.animations,
-            spec.atlasLayout ?? null,
+            layout,
             spec.lookRows ?? null,
             /* 预览的显示高度：格子 208 → 104（整数倍，像素画清晰） */
             104,
