@@ -7,6 +7,7 @@ import {UnderlineRadioGroup} from '../../components/ui/radio-group';
 import {useConfirm} from '../../hooks/useConfirm';
 import {petService, isTauriHost, windowService} from '../../services';
 import type {PetAssetInputDto, PetFrameDto, PetStateDto} from '../../services';
+import {clearDraft as clearStoredDraft, loadDraft, saveDraft} from './draft-store';
 import {BUILTIN_PET_SPEC, loadBuiltinAtlasPayload} from '../../pet/builtin';
 import {petUnlockI18nKey} from '../../utils/petGrowth';
 import styles from './pet-dev-panel.module.css';
@@ -70,7 +71,7 @@ function timeText(value: number, empty: string): string {
 
 interface DraftAsset {
     file: string;
-    kind: PetAssetInputDto['kind'];
+    kind: 'gif' | 'apng' | 'webp';
     dataBase64: string;
     size: number;
 }
@@ -96,7 +97,7 @@ function readFileBase64(file: File): Promise<string> {
     });
 }
 
-function kindFromFileName(name: string): PetAssetInputDto['kind'] | null {
+function kindFromFileName(name: string): DraftAsset['kind'] | null {
     const lower = name.toLowerCase();
     if (lower.endsWith('.gif')) return 'gif';
     if (lower.endsWith('.webp')) return 'webp';
@@ -142,6 +143,8 @@ export function PetDevPanelApp() {
     const [draftNotice, setDraftNotice] = useState('');
     const [draftError, setDraftError] = useState('');
     const [draftSpec, setDraftSpec] = useState('');
+    const [draftLoaded, setDraftLoaded] = useState(false);
+    const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
     const [mode, setMode] = useState<'basic' | 'advanced'>('basic');
 
     const refresh = async () => {
@@ -153,6 +156,41 @@ export function PetDevPanelApp() {
             setError(result.error.message);
         }
     };
+
+    useEffect(() => {
+        let alive = true;
+        void loadDraft().then((stored) => {
+            if (!alive) return;
+            if (stored) {
+                setDraftId(stored.id);
+                setDraftName(stored.name);
+                setDraftSpec(stored.spec);
+                setMediaSlots(stored.slots);
+                setDraftSavedAt(stored.updatedAt || null);
+            }
+            setDraftLoaded(true);
+        });
+        return () => {
+            alive = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!draftLoaded) return;
+        const timer = window.setTimeout(() => {
+            void saveDraft({
+                version: 1,
+                id: draftId,
+                name: draftName,
+                spec: draftSpec,
+                slots: mediaSlots,
+                updatedAt: Date.now(),
+            }).then((ok) => {
+                if (ok) setDraftSavedAt(Date.now());
+            });
+        }, 600);
+        return () => window.clearTimeout(timer);
+    }, [draftLoaded, draftId, draftName, draftSpec, mediaSlots]);
 
     useEffect(() => {
         let alive = true;
@@ -602,6 +640,25 @@ export function PetDevPanelApp() {
         }
     };
 
+    const resetDraft = async () => {
+        await clearStoredDraft();
+        setDraftId('gif-pet');
+        setDraftName('GIF 小宠');
+        setDraftSpec('');
+        setMediaSlots({idle: null, clicked: null, hungry: null});
+        setDraftSavedAt(null);
+        setDraftNotice(t('pet.dev.draftCleared'));
+        setDraftError('');
+    };
+
+    const clearCurrentDraft = () => {
+        confirm({
+            titleKey: 'pet.dev.clearDraftTitle',
+            descKey: 'pet.dev.clearDraftDesc',
+            onConfirm: () => void resetDraft(),
+        });
+    };
+
     return (
         <div className={styles.root}>
             <Page
@@ -827,9 +884,19 @@ export function PetDevPanelApp() {
                     <button type="button" className={styles.button} onClick={() => void windowService.showPetPanel()}>
                         {t('pet.dev.openPanel')}
                     </button>
+                    <button type="button" className={styles.button} disabled={busy} onClick={clearCurrentDraft}>
+                        {t('pet.dev.draftClear')}
+                    </button>
                 </div>
                 {draftError && <p className={styles.error}>{draftError}</p>}
                 {draftNotice && <p className={styles.hint}>{draftNotice}</p>}
+                {draftSavedAt && (
+                    <p className={styles.hint}>
+                        {t('pet.dev.draftSaved', {
+                            time: new Date(draftSavedAt).toLocaleTimeString(),
+                        })}
+                    </p>
+                )}
             </section>
 
             {mode === 'advanced' && (
