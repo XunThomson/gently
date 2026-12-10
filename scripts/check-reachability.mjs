@@ -67,7 +67,9 @@ const DELIBERATE_ACTIONS = {
  * 暂时移出设置；内置宠物不需要它们，未来由独立的宠物控制面板窗口接回。
  * `pet.state` / `pet.tick` / `pet.atlas` / `pet.interact` 仍在渲染器里。
  */
-const DELIBERATE_PET = {};
+const DELIBERATE_PET = {
+    'pet.remove': 'Pet Studio 只做包编辑与安装；卸载已安装宠物属于设置/宠物管理，不在编辑器里放破坏性入口',
+};
 
 /** 递归收集源码文件 */
 function sourceFiles(dir, {exclude = []} = {}) {

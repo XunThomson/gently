@@ -134,7 +134,8 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
 - `c1b78e3`：Electron 未使用导入修复；
 - `e27ee05`：Studio 高级 JSON 编辑与基础草稿互通；
 - `c5c4677`：Studio 草稿持久化到 IndexedDB；
-- `79fd977`：Studio 基础模板选择（单/多动画）。
+- `79fd977`：Studio 基础模板选择（单/多动画）；
+- `0ed8991`：Studio 改为通用可视化编辑器（素材 / 动画 / 条件-动作行为，不预设槽位）。
 
 回滚：按提交 `git revert <hash>`；新文件随提交删除。下面列的是第一批改动范围。
 
