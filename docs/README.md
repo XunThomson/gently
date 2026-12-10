@@ -38,7 +38,7 @@ tldr: 先读 AGENTS.md §0 → 本页 → 只打开 1–2 份相关文档；逐�
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 分层与数据流的总览与分册导航：[界面](architecture-ui.md) · [功能页](architecture-features.md) · [核心与宿主](architecture-core.md) | 改结构 / 加新模块 |
 | [`STATE.md`](STATE.md) | 当前状态 + 最近三轮摘要 + 下一步 | 接手任务 / 判断现状 |
 | [`HANDOFF.md`](HANDOFF.md) | 未提交改动归属 + 接受债务 + 回滚 | 接手别人的半成品 / 收尾 |
-| [`gotchas/README.md`](gotchas/README.md) | 91 条坑的 7 领域路由 | 报错 / 改不熟悉的模块 |
+| [`gotchas/README.md`](gotchas/README.md) | 96 条坑的 7 领域路由 | 报错 / 改不熟悉的模块 |
 
 ## 2. 按任务读（计划与领域手册）
 

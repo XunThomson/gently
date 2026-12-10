@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "label": "pet",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding",
+        "url": "index.html?window=pet&standalone=1",
+        "transparent": true,
+        "title": "gently 宠物（独立开发）",
+        "width": 640,
+        "height": 720,
+        "visible": true,
+        "focus": true,
+        "resizable": false,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true
+      },
+      {
+        "label": "pet-panel",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding",
+        "url": "index.html?window=pet-panel",
+        "transparent": true,
+        "title": "gently 宠物面板",
+        "width": 360,
+        "height": 520,
+        "minWidth": 320,
+        "minHeight": 360,
+        "center": true,
+        "visible": false,
+        "focus": true,
+        "resizable": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": false
+      }
+    ]
+  }
+}

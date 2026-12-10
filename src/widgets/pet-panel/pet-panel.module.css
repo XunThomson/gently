@@ -1,14 +1,13 @@
-/* 独立宠物控制面板：窗口透明，卡片自己画表面。 */
+/* 独立宠物控制面板：窗口透明，卡片自己画表面。
+   R150 起它是普通窗口：标题栏是拖动区，边框可拉伸，内容区自己滚动。 */
 
 .root {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
     width: 100%;
     height: 100%;
-    padding: var(--space-3);
     box-sizing: border-box;
-    overflow: auto;
+    overflow: hidden;
     color: var(--text-primary);
     background: var(--surface-elevated);
     border: 1px solid var(--border-subtle);
@@ -21,37 +20,71 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-2);
+    flex: none;
+    padding: var(--space-3);
+    border-bottom: 1px solid var(--divider);
+    user-select: none;
+}
+
+.headText {
+    min-width: 0;
 }
 
 .title {
     margin: 0;
+    overflow: hidden;
     font-size: var(--font-size-base);
     font-weight: var(--font-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .meta {
     margin: var(--space-1) 0 0;
+    overflow: hidden;
     color: var(--text-tertiary);
     font-size: var(--font-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.close {
+.windowActions {
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
+}
+
+.iconButton {
     display: grid;
     place-items: center;
-    flex: none;
-    width: var(--mobile-control-size);
-    height: var(--mobile-control-size);
+    width: calc(var(--space-6) + var(--space-1));
+    height: calc(var(--space-6) + var(--space-1));
     padding: 0;
     border: 0;
     border-radius: var(--radius-full);
     background: none;
     color: var(--text-secondary);
-    font-size: var(--font-size-sm);
     cursor: pointer;
 }
 
-.close:active {
+.iconButton:hover {
     background: var(--bg-active);
+    color: var(--text-primary);
+}
+
+.iconButton[aria-pressed='true'] {
+    background: var(--bg-active);
+    color: var(--brand);
+}
+
+.body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-height: 0;
+    padding: var(--space-3);
+    overflow: auto;
 }
 
 .error {
@@ -68,11 +101,64 @@
     border-top: 1px solid var(--divider);
 }
 
+.section:first-of-type {
+    padding-top: 0;
+    border-top: 0;
+}
+
 .sectionTitle {
     margin: 0;
     color: var(--text-tertiary);
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-medium);
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+}
+
+.stat {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--surface-content);
+}
+
+.statLabel {
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
+}
+
+.statValue {
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.unlocks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+}
+
+.unlock {
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--bg-active);
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+    line-height: var(--space-6);
+}
+
+.empty {
+    margin: 0;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-sm);
 }
 
 .actions {
@@ -91,6 +177,10 @@
     font: inherit;
     font-size: var(--font-size-sm);
     cursor: pointer;
+}
+
+.action:hover {
+    border-color: var(--border-default);
 }
 
 .action:active {
@@ -117,6 +207,20 @@
 .range {
     width: 100%;
     accent-color: var(--brand);
+}
+
+.number {
+    width: 100%;
+    min-height: var(--mobile-control-size);
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--surface-content);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
 }
 
 .switchRow {
@@ -163,6 +267,12 @@
 
 .switch[data-on='true'] i {
     transform: translate(calc(var(--space-10) - var(--space-5) - var(--space-1)), -50%);
+}
+
+.hint {
+    margin: 0;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
 }
 
 .hide {

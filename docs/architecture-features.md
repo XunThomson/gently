@@ -1,10 +1,10 @@
 ---
 status: active
 kind: architecture
-last_verified: 2026-12-07
+last_verified: 2026-12-08
 owner: gently
-scope: 架构分册：沉浸页、播放条、发现页、桌面歌词、宠物、OAuth、音频链路、i18n、推荐、确认、皮肤（§5 后半、§6–§8、§10）
-tldr: 功能页的共性是「舞台 + 叠层 + 兜底」：沉浸页把控制收进 3D 系统窗口，播放条是顶边 SeekBar，宠物与歌词是独立窗口。推荐只读本机行为、零出网；皮肤是白名单校验过的 JSON。
+scope: 架构分册：沉浸页、播放条、发现页、桌面歌词、宠物（含控制面板 / 开发面板 / 独立启动）、OAuth、音频链路、i18n、推荐、确认、皮肤（§5 后半、§6–§8、§10）
+tldr: 功能页的共性是「舞台 + 叠层 + 兜底」：沉浸页把控制收进 3D 系统窗口，播放条是顶边 SeekBar，宠物与歌词是独立窗口；宠物控制面板是普通窗口，开发面板只在 debug 构建运行时建窗。
 ---
 
 # 架构：功能页（§5 后半、§6–§8、§10）
@@ -175,6 +175,18 @@ URL 是 `index.html?window=desktop-lyrics`；`main.tsx` 按 query 决定挂载�
 - **养成账本**存在 `PetProfile.state_json`（xp/次数/连续天数/解锁），等级由只增的 xp 派生；
   不饿时喂食不加好感，每日有收益次数上限。
 - 拖动 / 隐藏持久化的是**本体脚底锚点**（物理像素），不是窗口坐标。
+- **控制面板**是独立 Tauri 窗口（`pet-panel`，无边框 + 自绘标题栏）：标题栏
+  `data-tauri-drag-region` 拖动、原生边框缩放、图钉/最小化/关闭；位置与尺寸存 localStorage，
+  打开时 `placePetPanel` 判可见再夹回屏幕。R150 起不再失焦自动收起，也不再被主窗口点击收起。
+- **开发面板**（`pet-dev-panel`）只在 debug 构建由宿主在 setup 阶段创建隐藏窗口
+  （原生标题栏；**必须显式带与 `tauri.conf.json` 各窗口相同的 `additionalBrowserArgs`**，
+  否则 Windows WebView2 新建窗口报 `0x8007139F`，见 G99）。前端只负责 show/focus；
+  面板显示 `pet.state` 的真实资料/养成/冷却，并用受控输入调 `pet.tick` 观察行为条件；
+  「重置为新生宠物」先 `pet.remove` 再重装内置包，并广播 `gently:pet:reset`
+  让宠物窗口重挂渲染器。生产构建里建窗代码被 `cfg(debug_assertions)` 排除，
+  前端入口与 chunk 被 `petFeatureEnabled` 摇掉。
+- **单独启动**：`pnpm pet:dev` 用 `src-tauri/tauri.pet.conf.json` 覆盖窗口表，只创建
+  `pet` 与 `pet-panel`；宠物窗口带 `standalone=1` 自己进入启用态，不依赖主窗口与设置开关。
 
 ### 第三方授权（OAuth 2.0，端点由插件声明）
 

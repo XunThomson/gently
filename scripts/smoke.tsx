@@ -33,6 +33,7 @@ import {
     PET_ROAM_EVENT,
     PET_SIZE_EVENT,
     PET_WALK_EVENT,
+    PET_WINDOW_EVENTS,
 } from '../src/services/window.service';
 import {
     DEFAULT_PET_SIZE,
@@ -196,6 +197,7 @@ import {
     bubbleTailOffset,
     layoutPetWindow,
     placePet,
+    placePetPanel,
 } from '../src/utils/petWindowPosition';
 import {atlasDataUrl, atlasMime, backgroundToStrip, stripBackground} from '../src/pet/atlas-matte';
 import {frameSourceRect} from '../src/pet/atlas-image';
@@ -2085,6 +2087,24 @@ async function main(): Promise<void> {
             JSON.stringify({petLargeWindow, petSmallWindow}),
         );
 
+        /* 控制面板是普通窗口（R150）：记得的位置要可见才沿用，否则回主屏居中；
+           位置与尺寸分开存，副屏拔掉后不会把面板放到看不见的地方。 */
+        const panelMonitor = [{x: 0, y: 0, width: 1920, height: 1080}];
+        const panelSize = {width: 720, height: 1040};
+        check(
+            'pet: 控制面板位置记忆（可见才沿用，越界回居中并被夹进屏幕）',
+            JSON.stringify(placePetPanel(null, panelMonitor, panelSize)) === JSON.stringify({x: 600, y: 20}) &&
+                JSON.stringify(placePetPanel({x: 100, y: 120}, panelMonitor, panelSize)) ===
+                    JSON.stringify({x: 100, y: 40}) &&
+                JSON.stringify(placePetPanel({x: -1500, y: -900}, panelMonitor, panelSize)) ===
+                    JSON.stringify({x: 600, y: 20}),
+            JSON.stringify({
+                fallback: placePetPanel(null, panelMonitor, panelSize),
+                saved: placePetPanel({x: 100, y: 120}, panelMonitor, panelSize),
+                offscreen: placePetPanel({x: -1500, y: -900}, panelMonitor, panelSize),
+            }),
+        );
+
         /* 宠物窗口的事件名：Tauri 只认字母数字与 `- / : _`，带点号的事件会整条丢失
            （命令照常返回、只是收不到——见 GOTCHAS §31）。这里把常量全量守一遍。 */
         check(
@@ -2099,6 +2119,10 @@ async function main(): Promise<void> {
                 PET_LOOK_EVENT,
                 PET_WALK_EVENT,
                 PET_DRAGGING_EVENT,
+                PET_WINDOW_EVENTS.update,
+                PET_WINDOW_EVENTS.ready,
+                PET_WINDOW_EVENTS.closed,
+                PET_WINDOW_EVENTS.reset,
             ].every((name) => EVENT_NAME_PATTERN.test(name)),
             [
                 PET_HITBOX_EVENT,

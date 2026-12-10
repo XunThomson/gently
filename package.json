@@ -6,6 +6,7 @@
   "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "vite",
+    "pet:dev": "tauri dev --config src-tauri/tauri.pet.conf.json",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

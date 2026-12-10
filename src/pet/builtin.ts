@@ -26,4 +26,33 @@ export const BUILTIN_PET_ATLAS_FILE = 'atlas.png';
 /** 内置图集的打包后 URL（运行时 fetch → base64 → `pet.install`） */
 export const BUILTIN_PET_ATLAS_URL: string = atlasUrl;
 
+/** 内置图集的安装载荷（与 `pet.install` 的 `atlas` 参数同形） */
+export interface BuiltinAtlasPayload {
+    file: string;
+    dataBase64: string;
+}
+
+/**
+ * 读内置图集并转成 `pet.install` 需要的 base64。
+ *
+ * 放在这里而不是渲染器里：渲染器与开发面板（重置/重装内置宠物）要读**同一份**素材，
+ * 不能让两边各写一遍 fetch + btoa。失败返回 `null`，调用方退回程序化渲染。
+ */
+export async function loadBuiltinAtlasPayload(): Promise<BuiltinAtlasPayload | null> {
+    try {
+        const response = await fetch(BUILTIN_PET_ATLAS_URL);
+        if (!response.ok) return null;
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        let binary = '';
+        const chunk = 0x8000;
+        for (let offset = 0; offset < bytes.length; offset += chunk) {
+            binary += String.fromCharCode(...bytes.subarray(offset, offset + chunk));
+        }
+        return {file: BUILTIN_PET_ATLAS_FILE, dataBase64: btoa(binary)};
+    } catch {
+        return null;
+    }
+}
+
+
 

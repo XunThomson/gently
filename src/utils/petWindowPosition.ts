@@ -277,6 +277,45 @@ export function placePet(
     return layoutPetWindow(saved ?? fallback, body, hud, size, monitors, options);
 }
 
+/**
+ * 宠物控制面板的摆放（R150）：记得的位置可用就沿用，否则在主屏居中。
+ *
+ * 与宠物本体的规则不同：面板是**普通窗口**，不跟着宠物走；用户把它拖到副屏、
+ * 之后副屏拔掉时，旧坐标会落到看不见的地方，所以要先判可见比例再夹回屏幕。
+ */
+
+/** 至少要有这么大比例的窗口面积落在某块屏幕里，才算「看得见」。 */
+const PANEL_MIN_VISIBLE_RATIO = 0.5;
+
+export function placePetPanel(
+    saved: Point | null,
+    monitors: Rect[],
+    size: {width: number; height: number},
+): Point {
+    const primary = monitors[0];
+    if (!primary) return saved ?? {x: 0, y: 0};
+    const fallback = {
+        x: Math.round(primary.x + (primary.width - size.width) / 2),
+        y: Math.round(primary.y + (primary.height - size.height) / 2),
+    };
+    if (!saved) return fallback;
+
+    const rect = {x: saved.x, y: saved.y, width: size.width, height: size.height};
+    const monitor = pickMonitor(rect, monitors);
+    const overlapWidth =
+        Math.min(rect.x + rect.width, monitor.x + monitor.width) - Math.max(rect.x, monitor.x);
+    const overlapHeight =
+        Math.min(rect.y + rect.height, monitor.y + monitor.height) - Math.max(rect.y, monitor.y);
+    const visibleRatio =
+        (Math.max(0, overlapWidth) * Math.max(0, overlapHeight)) / (size.width * size.height);
+    if (visibleRatio < PANEL_MIN_VISIBLE_RATIO) return fallback;
+
+    return {
+        x: clampNumber(saved.x, monitor.x, monitor.x + monitor.width - size.width),
+        y: clampNumber(saved.y, monitor.y, monitor.y + monitor.height - size.height),
+    };
+}
+
 /** 气泡尾巴离气泡圆角至少这么远（CSS 像素）：否则尾巴会切进圆角里 */
 export const PET_BUBBLE_TAIL_INSET = 18;
 

@@ -21,12 +21,19 @@ import styles from './pet-window.module.css';
  * R103 去掉了：现在窗口里唯一可交互的地方就是宠物自己，其余透明区域点击穿透。
  */
 export function PetWindowApp() {
-    const [control, setControl] = useState({active: EMPTY_PET_PAYLOAD.active, revision: EMPTY_PET_PAYLOAD.revision});
+    /* 单独启动（`pnpm pet:dev`）时没有主窗口给我们推 `active/revision`：
+       窗口自己进入启用态，渲染器会自己读 pet-core 并在没有宠物时装内置包。 */
+    const standalone = new URLSearchParams(window.location.search).get('standalone') === '1';
+    const [control, setControl] = useState({
+        active: standalone || EMPTY_PET_PAYLOAD.active,
+        revision: EMPTY_PET_PAYLOAD.revision,
+    });
 
     useEffect(() => {
         if (!isHost()) return;
         let disposed = false;
         let unlisten: (() => void) | undefined;
+        let unlistenReset: (() => void) | undefined;
         void (async () => {
             const off = await listenHostEvent<PetWindowPayload>(PET_WINDOW_EVENTS.update, (event) => {
                 if (disposed || !event.payload) return;
@@ -38,13 +45,28 @@ export function PetWindowApp() {
             });
             if (disposed) off();
             else unlisten = off;
+            /* 开发面板重装/重置宠物后，渲染器必须重新 mount 才能读到新资料（R150） */
+            const offReset = await listenHostEvent(PET_WINDOW_EVENTS.reset, () => {
+                if (disposed) return;
+                setControl((previous) => ({...previous, revision: previous.revision + 1}));
+            });
+            if (disposed) offReset();
+            else unlistenReset = offReset;
             void emitHostEvent(PET_WINDOW_EVENTS.ready);
         })();
         return () => {
             disposed = true;
             unlisten?.();
+            unlistenReset?.();
         };
     }, []);
+
+    /* 单独启动时把开发面板拉起来：它自己带「控制面板」入口，不需要一上来就叠两扇窗。 */
+    useEffect(() => {
+        if (!standalone || !isHost()) return;
+        const timer = window.setTimeout(() => void windowService.showPetDevPanel(), 700);
+        return () => window.clearTimeout(timer);
+    }, [standalone]);
 
     useEffect(() => {
         if (!control.active) return;

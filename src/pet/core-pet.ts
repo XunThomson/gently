@@ -1,11 +1,10 @@
 import i18n from '../i18n';
 import {petService, type PetProfileDto, type PetStateDto} from '../services/core.pet';
 import {
-    BUILTIN_PET_ATLAS_FILE,
-    BUILTIN_PET_ATLAS_URL,
     BUILTIN_PET_ID,
     BUILTIN_PET_SPEC,
     BUILTIN_PET_VERSION,
+    loadBuiltinAtlasPayload,
 } from './builtin';
 import {frameBox, lookBox, planAtlas, type AtlasLayout, type AtlasPlan, type LayoutAnimation} from './frame-layout';
 import {decodeAtlas, type DecodedAtlas} from './atlas-image';
@@ -112,23 +111,6 @@ async function loadAtlas(
               alpha: decoded.alpha,
           }
         : null;
-}
-
-/** 读内置图集：打包后的静态资源 → base64（失败就退回程序化渲染，不让宠物消失） */
-async function loadBuiltinAtlas(): Promise<{file: string; dataBase64: string} | null> {
-    try {
-        const response = await fetch(BUILTIN_PET_ATLAS_URL);
-        if (!response.ok) return null;
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        let binary = '';
-        const chunk = 0x8000;
-        for (let offset = 0; offset < bytes.length; offset += chunk) {
-            binary += String.fromCharCode(...bytes.subarray(offset, offset + chunk));
-        }
-        return {file: BUILTIN_PET_ATLAS_FILE, dataBase64: btoa(binary)};
-    } catch {
-        return null;
-    }
 }
 
 /* ---------------- 贴本体浮层的状态与信息架构（纯数据，冒烟直接断言） ---------------- */
@@ -896,7 +878,7 @@ export function createCorePet(): PetDefinition {
             };
 
             const installBuiltin = async () => {
-                const builtinAtlas = await loadBuiltinAtlas();
+                const builtinAtlas = await loadBuiltinAtlasPayload();
                 if (builtinAtlas) await petService.install(BUILTIN_PET_SPEC, builtinAtlas);
                 else await petService.install(BUILTIN_PET_SPEC);
             };

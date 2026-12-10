@@ -12,6 +12,7 @@ import {
     PET_HUD_RESERVE,
     layoutPetWindow,
     placePet,
+    placePetPanel,
     type PetHudSide,
     type PetHudSpec,
     type Point,
@@ -25,7 +26,8 @@ import {
     type PetSize,
 } from '../utils/petPresentation';
 import {isMobilePlatform} from '../utils/platform';
-import {emitHostEvent, isHost} from './host';
+import {debugLog} from '../utils/debugLog';
+import {emitHostEvent, isHost, isTauriHost} from './host';
 import {
     availableMonitors,
     getCurrentWindow,
@@ -275,18 +277,25 @@ export const windowService = {
     /* ---------------- 宠物窗口（独立置顶小窗） ---------------- */
 
     /**
-     * 宠物控制面板窗口（R145）：与宠物本体分开的 Tauri 窗口。
+     * 宠物控制面板窗口（R145 / R150）：与宠物本体分开的 Tauri 窗口。
      *
      * 为什么独立：面板（尺寸/行为/隐藏）一打开就有 300+px，塞在宠物窗口的 HUD
      * 预留里会让透明画布挡住主窗口，还会和气泡抢位置；独立窗口可以自己聚焦、
      * 自己关闭，宠物窗口继续只负责本体。
+     *
+     * R150 起按**普通窗口**对待：打开时不强制置顶（除非用户按了图钉）、不因失焦
+     * 自动收起；位置与尺寸由用户拖动/缩放决定，关闭后再打开沿用上次几何。
      */
     showPetPanel: async (): Promise<boolean> => {
         if (!isHost()) return false;
         try {
             const win = await petPanelWindow();
             if (!win) return false;
-            await win.setAlwaysOnTop(true).catch(() => undefined);
+            const visible = await win.isVisible().catch(() => false);
+            if (!visible) await restorePetPanelGeometry(win);
+            const minimized = await win.isMinimized().catch(() => false);
+            if (minimized) await win.unminimize().catch(() => undefined);
+            await win.setAlwaysOnTop(windowService.petPanelPinned()).catch(() => undefined);
             await win.show();
             await win.setFocus().catch(() => undefined);
             return true;
@@ -300,7 +309,11 @@ export const windowService = {
         if (!isHost()) return;
         try {
             const win = await petPanelWindow();
-            if (win) await win.hide();
+            if (win) {
+                /* 先记几何再隐藏：下一次打开沿用用户最后放的位置与大小 */
+                await rememberPetPanelGeometry(win);
+                await win.hide();
+            }
         } catch (err) {
             console.warn('[window] 隐藏宠物控制面板失败', err);
         }
@@ -314,6 +327,96 @@ export const windowService = {
         } catch {
             return false;
         }
+    },
+
+    /** 把面板当前几何落盘（面板关闭/应用退出前调用；也供 pagehide 兜底）。 */
+    savePetPanelGeometry: async (): Promise<void> => {
+        if (!isHost()) return;
+        try {
+            const win = await petPanelWindow();
+            if (win) await rememberPetPanelGeometry(win);
+        } catch (err) {
+            console.warn('[window] 保存宠物控制面板位置失败', err);
+        }
+    },
+
+    /** 面板是否置顶（图钉）。默认置顶；用户取消后按普通窗口处理。 */
+    petPanelPinned: (): boolean => storage()?.getItem(PET_PANEL_PINNED_KEY) !== '0',
+
+    setPetPanelPinned: async (pinned: boolean): Promise<void> => {
+        try {
+            storage()?.setItem(PET_PANEL_PINNED_KEY, pinned ? '1' : '0');
+        } catch {
+            /* 存储被禁用：本次生效，重启后不记忆 */
+        }
+        if (!isHost()) return;
+        try {
+            const win = await petPanelWindow();
+            if (win) await win.setAlwaysOnTop(pinned);
+        } catch (err) {
+            console.warn('[window] 设置宠物控制面板置顶失败', err);
+        }
+    },
+
+    /**
+     * 打开**宠物开发面板**（仅 debug 构建；R150）。
+     *
+     * 窗口由 debug 构建的宿主在 setup 阶段建好（隐藏，带与其它窗口相同的
+     * WebView2 `additionalBrowserArgs`；不一致会报 0x8007139F，见 gotchas G99）。
+     * 这里只负责显示/聚焦；开发内容不进生产：前端入口被 `petFeatureEnabled` 裁掉，
+     * 宿主建窗代码用 `cfg(debug_assertions)` 排除出 release。
+     */
+    showPetDevPanel: async (): Promise<boolean> => {
+        if (!isTauriHost()) return false;
+        try {
+            const {WebviewWindow} = await import('@tauri-apps/api/webviewWindow');
+            const existing = await WebviewWindow.getByLabel(PET_DEV_PANEL_LABEL);
+            if (!existing) {
+                debugLog('window', 'showPetDevPanel 窗口不存在（见启动日志）');
+                return false;
+            }
+            await existing.unminimize().catch(() => undefined);
+            await existing.show();
+            await existing.setFocus().catch(() => undefined);
+            return true;
+        } catch (err) {
+            debugLog('window', 'showPetDevPanel 失败', {
+                error: err instanceof Error ? err.message : String(err),
+            });
+            console.warn('[window] 打开宠物开发面板失败', err);
+            return false;
+        }
+    },
+
+    /** 把宠物窗口重新摆回默认位置（清掉记住的脚底锚点；开发面板用）。 */
+    resetPetWindowPosition: async (): Promise<void> => {
+        try {
+            storage()?.removeItem(PET_BODY_ANCHOR_KEY);
+        } catch {
+            /* 存储被禁用：仍然按默认位置摆一次 */
+        }
+        if (!isHost()) return;
+        try {
+            const win = await petWindow();
+            if (!win) return;
+            const size = windowService.petSize();
+            await resizePetWindowForSize(win, size);
+            await placePetWindow(win, size);
+            await win.setAlwaysOnTop(true).catch(() => undefined);
+            await win.show();
+        } catch (err) {
+            console.warn('[window] 重置宠物窗口位置失败', err);
+        }
+    },
+
+    /**
+     * 宠物数据被重装/重置后，通知宠物窗口重挂渲染器。
+     *
+     * 开发面板的「重置为新生宠物」会删掉再装同 id 的包；宠物窗口里的渲染器
+     * 还握着旧 id 的运行时，必须重新 mount 才能读到新的资料。
+     */
+    notifyPetWindowReset: (): void => {
+        fireHostEvent(PET_WINDOW_EVENTS.reset);
     },
 
     /**
@@ -518,6 +621,14 @@ export const windowService = {
 export const PET_WINDOW_LABEL = 'pet';
 /** 宠物控制面板的独立窗口（R145） */
 export const PET_PANEL_LABEL = 'pet-panel';
+/** 宠物开发面板（R150；仅 debug 构建，宿主 setup 阶段创建隐藏窗口） */
+export const PET_DEV_PANEL_LABEL = 'pet-dev-panel';
+
+/** 控制面板几何（R150）：位置 = 屏幕物理像素，尺寸 = CSS 像素（与 Tauri 的 setSize 同单位） */
+export const PET_PANEL_POSITION_KEY = 'gently:pet-panel-pos';
+export const PET_PANEL_SIZE_KEY = 'gently:pet-panel-size';
+/** 面板置顶（图钉）状态；默认置顶，写 '0' 才取消 */
+export const PET_PANEL_PINNED_KEY = 'gently:pet-panel-pinned';
 
 /** 宠物本体脚底锚点（与主窗口同源，localStorage 共享） */
 export const PET_BODY_ANCHOR_KEY = 'gently:pet-body-anchor';
@@ -565,6 +676,8 @@ export const PET_WINDOW_EVENTS = {
     ready: 'gently:pet:ready',
     /** 宠物窗口 → 主窗口：用户把它关了 */
     closed: 'gently:pet:closed',
+    /** 开发面板 → 宠物窗口：宠物资料被重装/重置，重新挂渲染器（R150） */
+    reset: 'gently:pet:reset',
 } as const;
 
 async function petWindow(): Promise<HostWindow | null> {
@@ -573,6 +686,96 @@ async function petWindow(): Promise<HostWindow | null> {
 
 async function petPanelWindow(): Promise<HostWindow | null> {
     return getWindowByLabel(PET_PANEL_LABEL);
+}
+
+interface PetPanelGeometry {
+    /** 屏幕物理像素 */
+    position: Point;
+    /** CSS 像素（Tauri `setSize` 的单位） */
+    size: {width: number; height: number};
+}
+
+function readPetPanelGeometry(): PetPanelGeometry | null {
+    try {
+        const rawPosition = storage()?.getItem(PET_PANEL_POSITION_KEY);
+        const rawSize = storage()?.getItem(PET_PANEL_SIZE_KEY);
+        if (!rawPosition || !rawSize) return null;
+        const position: unknown = JSON.parse(rawPosition);
+        const size: unknown = JSON.parse(rawSize);
+        if (!position || typeof position !== 'object' || !size || typeof size !== 'object') return null;
+        const {x, y} = position as {x?: unknown; y?: unknown};
+        const {width, height} = size as {width?: unknown; height?: unknown};
+        if (
+            typeof x !== 'number' ||
+            typeof y !== 'number' ||
+            typeof width !== 'number' ||
+            typeof height !== 'number' ||
+            !Number.isFinite(x) ||
+            !Number.isFinite(y) ||
+            !(width > 0) ||
+            !(height > 0)
+        ) {
+            return null;
+        }
+        return {position: {x, y}, size: {width, height}};
+    } catch {
+        return null;
+    }
+}
+
+function writePetPanelGeometry(geometry: PetPanelGeometry): void {
+    try {
+        storage()?.setItem(PET_PANEL_POSITION_KEY, JSON.stringify(geometry.position));
+        storage()?.setItem(PET_PANEL_SIZE_KEY, JSON.stringify(geometry.size));
+    } catch {
+        /* 存储被禁用：位置/尺寸不记忆，不影响面板本身 */
+    }
+}
+
+/** 隐藏前面板的位置与尺寸落盘（`innerSize` 是物理像素，换算成 CSS 像素存） */
+async function rememberPetPanelGeometry(win: HostWindow): Promise<void> {
+    try {
+        const [position, inner, scale] = await Promise.all([
+            win.outerPosition(),
+            win.innerSize(),
+            win.scaleFactor().catch(() => 1),
+        ]);
+        const ratio = scale || 1;
+        writePetPanelGeometry({
+            position,
+            size: {width: Math.round(inner.width / ratio), height: Math.round(inner.height / ratio)},
+        });
+    } catch (err) {
+        console.warn('[window] 记录宠物控制面板位置失败', err);
+    }
+}
+
+/**
+ * 恢复面板几何：记得的位置仍落在某块屏幕里就用它（并夹回该屏幕），
+ * 否则居中。尺寸先设，再按新尺寸摆位置，避免「先摆后缩」把面板推出屏幕。
+ */
+async function restorePetPanelGeometry(win: HostWindow): Promise<void> {
+    try {
+        const geometry = readPetPanelGeometry();
+        if (!geometry) {
+            await win.center();
+            return;
+        }
+        const [scale, monitors] = await Promise.all([
+            win.scaleFactor().catch(() => 1),
+            availableMonitors().catch(() => []),
+        ]);
+        await win.setSize(geometry.size);
+        const ratio = scale || 1;
+        const physical = {
+            width: Math.round(geometry.size.width * ratio),
+            height: Math.round(geometry.size.height * ratio),
+        };
+        const position = placePetPanel(geometry.position, petMonitorRects(monitors), physical);
+        await win.setPosition(position);
+    } catch (err) {
+        console.warn('[window] 恢复宠物控制面板位置失败（保持默认位置）', err);
+    }
 }
 
 type PetWin = HostWindow;

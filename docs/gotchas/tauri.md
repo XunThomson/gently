@@ -23,6 +23,7 @@ tldr: 该领域踩坑条目；按触发词检索，勿整册顺读。
 | [G12](#g12) | 无边框窗口拖动靠 data-tauri-drag-region | 窗口拖不动, data-tauri-drag-region, 拖动区, SeekBar 拖成拖窗口 |
 | [G30](#g30) | 新增 Tauri 窗口必须写进 capabilities/default.json | 窗口一片空白, 宠物不渲染, capabilities/default.json, ACL 按窗口授权 |
 | [G31](#g31) | 窗口间事件不排队，晚起的窗口会漏掉第一次推送 | 事件漏掉, 跨窗口, emit 不排队, listen 晚于 emit |
+| [G99](#g99) | 运行时新建 Tauri 窗口必须与其它窗口共用 additionalBrowserArgs | 0x8007139F, 没有注册类, 组或资源的状态不是执行请求操作的正确状态, WebView2 |
 <!-- toc:end -->
 
 <!-- entries:start -->
@@ -126,6 +127,23 @@ last_verified: 2026-11-14
 - 根因：Tauri 的 `emit` 是「此刻有谁在听就给谁」，没有离线队列（与浏览器 CustomEvent 一样）；宠物窗口是另一个 WebView。
 - 规避：握手 + 心跳：窗口起来后 `emit('gently:pet:ready')`，主窗口收到就补发一次；另外每 2s 推一次兜底（桌面歌词同款做法，那边用 1s）。
 - 验证：跨窗口这条 `smoke` 覆盖不到；用打包版实图 + 「pet.db 时间戳会动」确认。
+- check: none:目前无自动化检查 2026-12-08
+
+<a id="g99"></a>
+## G99 运行时新建 Tauri 窗口必须与其它窗口共用 additionalBrowserArgs
+
+<!-- gotcha
+area: tauri
+triggers: 0x8007139F, 没有注册类, 组或资源的状态不是执行请求操作的正确状态, WebView2, 新建窗口失败, additionalBrowserArgs, pet-dev-panel
+platform: windows
+source: R150
+last_verified: 2026-12-08
+-->
+
+- 现象：宠物控制面板/宠物窗口正常，但新建 `pet-dev-panel` 总是失败；Rust 侧日志是 `failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x8007139F), ... })`，前端调用只拿到一个 reject，窗口不出现。
+- 根因：Windows WebView2 要求**同一进程内窗口的 `additionalBrowserArgs` 等 WebView 设置一致**。`tauri.conf.json` 里所有窗口都写了同一串性能参数，而运行时新建的窗口（Rust builder / JS `WebviewWindow`）默认用空参数，于是第二个/第三个窗口直接失败。
+- 规避：运行时建窗显式传 `.additional_browser_args(...)`，字符串与 `tauri.conf.json` **逐字节一致**（当前为 `--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding`）；不要只改其中一处。
+- 验证：`pet-dev-panel` 窗口能显示并渲染开发面板；日志里不再出现 `0x8007139F`。
+- check: none:需真机复现 2026-12-08
 
 <!-- entries:end -->
-- check: none:目前无自动化检查 2026-12-08

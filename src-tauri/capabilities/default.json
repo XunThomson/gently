@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window, the desktop-lyrics window and the pet window",
-  "windows": ["main", "desktop-lyrics", "pet", "pet-panel"],
+  "description": "Capability for the main window, desktop lyrics, pet window, pet panel and pet dev panel",
+  "windows": ["main", "desktop-lyrics", "pet", "pet-panel", "pet-dev-panel"],
   "permissions": [
     "core:default",
     "opener:default",
     "core:window:allow-minimize",
+    "core:window:allow-unminimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-start-dragging",
     "core:window:allow-close",

@@ -37,6 +37,7 @@ const windowMode =
 const desktopLyricsMode = windowMode === 'desktop-lyrics';
 const petWindowMode = petFeatureEnabled && windowMode === 'pet';
 const petPanelMode = petFeatureEnabled && windowMode === 'pet-panel';
+const petDevPanelMode = petFeatureEnabled && windowMode === 'pet-dev-panel';
 
 /* 宠物窗口按开发名单懒加载：生产构建里这两个动态导入是死代码，不产出 chunk。 */
 const PetWindowApp = petFeatureEnabled
@@ -45,9 +46,13 @@ const PetWindowApp = petFeatureEnabled
 const PetPanelApp = petFeatureEnabled
     ? lazy(() => import('./widgets/pet-panel').then((module) => ({default: module.PetPanelApp})))
     : null;
+/* 开发面板只在 debug 构建里由宿主按需建窗；生产构建连这个 chunk 都没有。 */
+const PetDevPanelApp = petFeatureEnabled
+    ? lazy(() => import('./widgets/pet-dev-panel').then((module) => ({default: module.PetDevPanelApp})))
+    : null;
 
 /* 给独立窗口打标记：整页要透明（见 assets/css/global.css），主窗口不受影响 */
-if (desktopLyricsMode || petWindowMode || petPanelMode) {
+if (desktopLyricsMode || petWindowMode || petPanelMode || petDevPanelMode) {
     document.documentElement.dataset.window = windowMode as string;
 } else {
     /* 白屏看门狗只在主窗口装：歌词窗 / 宠物窗本来就是小块透明区域 */
@@ -86,6 +91,10 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
                     ) : petPanelMode && PetPanelApp ? (
                         <Suspense fallback={null}>
                             <PetPanelApp/>
+                        </Suspense>
+                    ) : petDevPanelMode && PetDevPanelApp ? (
+                        <Suspense fallback={null}>
+                            <PetDevPanelApp/>
                         </Suspense>
                     ) : (
                         <RouterProvider router={router}/>

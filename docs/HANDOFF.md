@@ -1,13 +1,13 @@
 ---
 status: active
 kind: state
-last_verified: 2026-12-07
+last_verified: 2026-12-08
 owner: gently
-scope: 交接包：接手顺序、门禁怎么工作、接受债务、已知坑、外部产物、下一步、回滚
-tldr: 交给 gentlyagent。接手先读 AGENTS.md → docs/STATE.md → 本文件；门禁是 `pnpm verify`（11 步，含 `verify:docs` 的基线），基线已清空（0 条已知债），新增 error 即失败；整理结果已 FF 合入本地 master（原 WIP 快照按目的拆成 6 个提交，拆分前原样压在 tag pre-split-436a047），工作区干净、未 push。
+scope: 交接包：接手顺序、门禁怎么工作、接受债务、已知坑、外部产物、下一步、回滚、R150 未提交改动归属
+tldr: 交给 gentlyagent。接手先读 AGENTS.md → docs/STATE.md → 本文件；门禁是 `pnpm verify`（11 步，含 `verify:docs` 的基线），基线已清空（0 条已知债），新增 error 即失败；整理结果已 FF 合入本地 master（原 WIP 快照按目的拆成 6 个提交，拆分前原样压在 tag pre-split-436a047）。2026-12-08 的 R150 未提交改动见 §9（宠物控制面板窗口化 / 开发面板 / 单独启动）。
 ---
 
-# HANDOFF — gently 交接包（2026-12-07）
+# HANDOFF — gently 交接包（2026-12-07，R150 追加）
 
 > 读者是接手开发维护的 gentlyagent。规范来自 skill `team-dev-standards`（入口 `AGENTS.md`，细则 `docs/CONVENTIONS.md`，文档地图 `docs/README.md`）。
 
@@ -122,3 +122,42 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
 - G81 合并（2026-12-08）：四条 WebView2 坑合成一条；`docs:index` 重新生成 AGENTS 高频段与分册目录；基线 88 → 85（三条 lessons 已解决）。
 - gotchas `check:` 补齐（2026-12-08）：95 条全部带 `check:`（3 `test:` / 8 `script:` / 74 `none:` 带复核日期），lessons 错误 85 → 0，**基线随之清空**；`pnpm verify` 11 步全绿。
 - 干净夹具 0 error、坏夹具 5 类各命中一次（检查器自身验收，记录在 skill 的 CHANGELOG）。
+
+## 9. R150 未提交改动（本会话，owner: lead，2026-12-08）
+
+范围：宠物控制面板窗口化 + debug 开发面板 + 宠物单独启动。可回滚：`git checkout -- <下列文件>`；
+新文件直接删除即可（`src-tauri/tauri.pet.conf.json` / `src/utils/petGrowth.ts` /
+`src/widgets/pet-dev-panel/`）。
+
+- `src/widgets/pet-panel/index.tsx`、`src/widgets/pet-panel/pet-panel.module.css`：面板改成普通窗口
+  （拖动/缩放/置顶/最小化/关闭、几何记忆、锁定入口、养成状态）。
+- `src/services/window.service.ts`：`showPetPanel` / `hidePetPanel` 几何与置顶、`placePetPanel`、
+  `showPetDevPanel`、`resetPetWindowPosition`、`gently:pet:reset`。
+- `src/utils/petWindowPosition.ts`：新增 `placePetPanel` 纯函数（可见才沿用，越界居中）。
+- `src/utils/petGrowth.ts`：解锁键 → i18n 映射（面板与开发面板共用）。
+- `src/widgets/pet-dev-panel/index.tsx`、`src/widgets/pet-dev-panel/pet-dev-panel.module.css`：
+  新开发面板（真实状态 / 养成 / 图集 / tick 条件探测 / 重置新生）。
+- `src/widgets/pet-window/PetWindowApp.tsx`：standalone 自启用 + 自动拉起开发面板 + 监听 reset。
+- `src/pet/builtin.ts`、`src/pet/core-pet.ts`：内置图集读取收敛到一处（开发面板重装复用）。
+- `src/views/setting/components/pet-card.tsx`：设置页加开发面板入口（仅 Tauri dev）。
+- `src/App.tsx`：移除「点主窗口即收起面板」。
+- `src/main.tsx`：`pet-dev-panel` 窗口分支 / 懒加载。
+- `src/i18n/locales/zh.json`、`src/i18n/locales/en.json`：面板/开发面板/锁定/解锁/经验文案。
+- `src-tauri/src/lib.rs`：debug 构建 setup 创建隐藏 `pet-dev-panel`（显式同一份
+  `additionalBrowserArgs`，见 gotchas G99）。
+- `src-tauri/capabilities/default.json`：窗口 label 加 `pet-dev-panel`、`allow-unminimize`。
+- `src-tauri/tauri.conf.json`：`pet-panel` 可缩放、最小尺寸、进任务栏。
+- `src-tauri/tauri.pet.conf.json`：新单启配置（只有 `pet` + `pet-panel`）。
+- `package.json`：新增 `pnpm pet:dev`。
+- `src-electron/windows.ts`：Electron 的 `pet-panel` 同步可缩放/进任务栏（开发面板暂不支持 Electron）。
+- `scripts/smoke.tsx`：`placePetPanel` 断言 + `gently:pet:reset` 事件名守卫。
+- `docs/pet.md`、`docs/DEV-PLAN.md`、`docs/architecture-features.md`、
+  `docs/contracts/commands-host-and-import.md`、`docs/gotchas/tauri.md`（新增 G99）、
+  `docs/archive/rounds/R146-R157.md`、`docs/STATE.md`、`docs/README.md`：文档同步。
+- 预存未提交项（非本会话）：`pets/gently-mascot/atlas.png`、`pets/gently-mascot/atlas_.png`、
+  `examples/tmp.md` 仍按 §5.1 处理，不要提交。
+
+验证：`pnpm typecheck`、`pnpm smoke`（644）、`pnpm check:pet`、`pnpm check:contract`、
+`pnpm docs:check`、`pnpm verify:docs` 通过；`pnpm pet:dev` 实测只有宠物 + 面板 + 开发面板，
+面板标题栏拖动 1:1、右下角缩放生效、关闭重开沿用 360×520→440×584 的几何。
+

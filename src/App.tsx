@@ -111,13 +111,8 @@ export default function App() {
         return () => document.removeEventListener('visibilitychange', wake);
     }, []);
 
-    /* R146：独立宠物面板是另一个置顶窗口。用户点回主窗口任意位置时，
-       宿主事件不可靠，这里直接收起面板——避免它看起来像关不掉的遮罩。 */
-    useEffect(() => {
-        const dismissPanel = () => void windowService.hidePetPanel();
-        window.addEventListener('pointerdown', dismissPanel, true);
-        return () => window.removeEventListener('pointerdown', dismissPanel, true);
-    }, []);
+    /* R146 的「点回主窗口就收起面板」已移除（R150）：面板现在是普通窗口，
+       可以留在主窗口旁边，失焦不自动隐藏；收起只由它自己的关闭按钮触发。 */
 
     /* R146：Alt+Tab 回窗口时有时先看到一帧黑/旧 surface（WebView2 合成层）。
        焦点事件本身不保证触发 visibilitychange，这里主动强制一次布局/重绘。 */

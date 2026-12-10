@@ -1,6 +1,6 @@
 import {useTranslation} from 'react-i18next';
 import {Button} from '../../../components/ui/button';
-import {windowService} from '../../../services';
+import {isTauriHost, windowService} from '../../../services';
 import {useActions, useSelect} from '../../../store';
 import styles from '../setting.module.css';
 import {ToggleField} from './toggle-field';
@@ -36,6 +36,16 @@ export function PetCard() {
                 >
                     {t('page.setting.petOpenPanel')}
                 </Button>
+                {/* 开发面板只在 Tauri debug 构建里存在；设置页宠物分组本身也只在开发名单里渲染。 */}
+                {isTauriHost() && (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void windowService.showPetDevPanel()}
+                    >
+                        {t('pet.dev.open')}
+                    </Button>
+                )}
             </div>
             {!enabled && <p className={styles.hint}>{t('page.setting.petPanelNeedsEnabled')}</p>}
         </>

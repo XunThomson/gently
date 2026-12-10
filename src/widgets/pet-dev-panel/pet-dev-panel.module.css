@@ -1,0 +1,240 @@
+/* 宠物开发面板（debug 构建；原生标题栏窗口）。
+   内容按卡片分组，整页可滚动；所有尺寸/颜色走主题 token。 */
+
+.root {
+    box-sizing: border-box;
+    height: 100%;
+    padding: var(--space-4);
+    overflow: auto;
+    background: var(--bg-app);
+    color: var(--text-primary);
+}
+
+.head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+}
+
+.title {
+    margin: 0;
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-semibold);
+}
+
+.subtitle {
+    margin: var(--space-1) 0 0;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--surface-elevated);
+}
+
+.sectionTitle {
+    margin: 0;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0.02em;
+}
+
+.row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    font-size: var(--font-size-sm);
+}
+
+.label {
+    flex: none;
+    color: var(--text-secondary);
+}
+
+.value,
+.mono {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.mono {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+}
+
+.hint {
+    margin: 0;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-normal);
+}
+
+.muted {
+    margin: 0;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-sm);
+}
+
+.error {
+    margin: 0 0 var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--danger);
+    border-radius: var(--radius-md);
+    color: var(--danger);
+    font-size: var(--font-size-xs);
+}
+
+.toggles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+}
+
+.toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--mobile-control-size);
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+}
+
+.toggle input {
+    accent-color: var(--brand);
+}
+
+.controls {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+}
+
+.control {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+}
+
+.control select,
+.control input {
+    width: 100%;
+    min-height: var(--space-8);
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--surface-content);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.button,
+.primary,
+.danger {
+    min-height: var(--mobile-control-size);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--surface-content);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+}
+
+.button:hover,
+.primary:hover {
+    border-color: var(--border-default);
+    background: var(--bg-active);
+}
+
+.button:disabled,
+.primary:disabled,
+.danger:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.primary {
+    border-color: var(--brand);
+    color: var(--brand);
+}
+
+.danger {
+    border-color: var(--danger);
+    color: var(--danger);
+    background: none;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.result {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--surface-content);
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+}
+
+.chip {
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--bg-active);
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+    line-height: var(--space-6);
+}
+
+.rawHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.raw {
+    margin: 0;
+    max-height: 280px;
+    padding: var(--space-2);
+    overflow: auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--surface-content);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-normal);
+    white-space: pre-wrap;
+    word-break: break-all;
+}

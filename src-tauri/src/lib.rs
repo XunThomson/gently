@@ -121,6 +121,43 @@ fn envelope_to_json<T: serde::Serialize>(result: gently_core::CoreResult<T>) -> 
     .map_err(|err| err.to_string())
 }
 
+/// 开发面板窗口的 WebView2 参数。
+///
+/// **必须与 `tauri.conf.json` 里各窗口的 `additionalBrowserArgs` 逐字节一致**：
+/// Windows WebView2 要求同一进程内窗口的这组参数相同，不一致时新建窗口会直接报
+/// `HRESULT(0x8007139F)`，而且没有任何可用日志。R150 实测踩过（见 gotchas G99）。
+#[cfg(debug_assertions)]
+const PET_DEV_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding";
+
+/// debug 构建：在 setup 阶段创建隐藏的开发面板窗口。
+///
+/// 必须与其它窗口一样在主线程创建，并显式带上同一份 `additionalBrowserArgs`。
+/// 创建失败只记日志、不阻塞应用启动（开发工具坏了不该让正式功能起不来）。
+#[cfg(debug_assertions)]
+fn install_pet_dev_panel(app: &tauri::AppHandle) {
+    const LABEL: &str = "pet-dev-panel";
+    if app.get_webview_window(LABEL).is_some() {
+        return;
+    }
+    let result = tauri::WebviewWindowBuilder::new(
+        app,
+        LABEL,
+        tauri::WebviewUrl::App("index.html?window=pet-dev-panel".into()),
+    )
+    .title("gently 宠物开发面板")
+    .inner_size(460.0, 640.0)
+    .min_inner_size(360.0, 420.0)
+    .resizable(true)
+    .decorations(true)
+    .visible(false)
+    .position(40.0, 80.0)
+    .additional_browser_args(PET_DEV_BROWSER_ARGS)
+    .build();
+    if let Err(err) = result {
+        tracing::warn!(%err, "宠物开发面板窗口创建失败（开发工具不可用）");
+    }
+}
+
 /// 宿主命令：**重启应用**（数据目录迁移后由设置页调用）。
 ///
 /// 为什么必须在宿主侧：核心不认识「进程」，重启只能由 Tauri 发起；
@@ -199,21 +236,6 @@ pub fn run() {
         .plugin(playback::plugin())
         /* 导入插件：Android 注册 Kotlin 侧 ImportPlugin（SAF 选文件），其它平台是空插件 */
         .plugin(importer::plugin())
-        /* 独立宠物面板：一旦失去焦点就收起。WebView 的 window.blur 在
-           WebView2 子窗口上并不可靠，放在宿主窗口事件里才能做到「点外面就关」。 */
-        .on_window_event(|window, event| {
-            if window.label() == "pet-panel" && matches!(event, tauri::WindowEvent::Focused(false)) {
-                let _ = window.hide();
-            }
-            /* 点回主窗口 = 关闭独立面板；不依赖 WebView2 的 blur 事件。 */
-            if window.label() == "main"
-                && matches!(event, tauri::WindowEvent::Focused(true))
-            {
-                if let Some(panel) = window.app_handle().get_webview_window("pet-panel") {
-                    let _ = panel.hide();
-                }
-            }
-        })
         .setup(|app| {
             /* 数据目录：三种来源按优先级裁决（`paths::resolve_data_paths`）——
                环境变量 > 迁移指针 > 便携版（exe 同目录有 `portable.txt`）> 系统默认。
@@ -335,6 +357,9 @@ pub fn run() {
             /* 宠物「看向鼠标」：宿主轮询全局光标（Windows），方向变了才发事件给宠物窗口。
                非 Windows 平台这里什么都不做（宠物退化成像素动画，不报错）。 */
             pet_watch::install(app.handle().clone());
+            /* 开发面板：debug 构建在 setup 阶段建好隐藏窗口（主线程建窗才可靠）。 */
+            #[cfg(debug_assertions)]
+            install_pet_dev_panel(app.handle());
             /* 启动看门狗：WebView2 环境坏掉时主窗口可能永远不出现，至少给用户一条可执行的提示。
                Low 完整性直接给出专门提示——那比「修复 WebView2 Runtime」更准确。 */
             startup_guard::install(app.handle().clone(), integrity);
