@@ -123,14 +123,17 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
 - gotchas `check:` 补齐（2026-12-08）：95 条全部带 `check:`（3 `test:` / 8 `script:` / 74 `none:` 带复核日期），lessons 错误 85 → 0，**基线随之清空**；`pnpm verify` 11 步全绿。
 - 干净夹具 0 error、坏夹具 5 类各命中一次（检查器自身验收，记录在 skill 的 CHANGELOG）。
 
-## 9. R150 已提交改动（本会话，owner: lead）
+## 9. R150 / R151 已提交改动（本会话，owner: lead）
 
 已提交：
 
 - `de5a944`：控制面板窗口化 + debug 开发面板 + `pnpm pet:dev`；
-- `0a96ff1`：pet-core 1.1 多素材（GIF/APNG/WebP）+ 当前包校验/导出 + 开发面板媒体草稿。
+- `0a96ff1`：pet-core 1.1 多素材（GIF/APNG/WebP）+ 当前包校验/导出 + 开发面板媒体草稿；
+- `4fbaa0e`：多素材文档拆分；
+- `48c00d5`：普通设置 `Page` 化并转入产品能力；Studio `Page` + Basic/Advanced；产品/开发 flag 拆分；
+- `c1b78e3`：Electron 未使用导入修复。
 
-回滚：按提交 `git revert <hash>`；新文件随提交删除。下面列的是第一批改动范围（第二批见 `git show 0a96ff1 --stat`）。
+回滚：按提交 `git revert <hash>`；新文件随提交删除。下面列的是第一批改动范围。
 
 - `src/widgets/pet-panel/index.tsx`、`src/widgets/pet-panel/pet-panel.module.css`：面板改成普通窗口
   （拖动/缩放/置顶/最小化/关闭、几何记忆、锁定入口、养成状态）。
