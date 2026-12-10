@@ -131,7 +131,8 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
 - `0a96ff1`：pet-core 1.1 多素材（GIF/APNG/WebP）+ 当前包校验/导出 + 开发面板媒体草稿；
 - `4fbaa0e`：多素材文档拆分；
 - `48c00d5`：普通设置 `Page` 化并转入产品能力；Studio `Page` + Basic/Advanced；产品/开发 flag 拆分；
-- `c1b78e3`：Electron 未使用导入修复。
+- `c1b78e3`：Electron 未使用导入修复；
+- `e27ee05`：Studio 高级 JSON 编辑与基础草稿互通。
 
 回滚：按提交 `git revert <hash>`；新文件随提交删除。下面列的是第一批改动范围。
 
