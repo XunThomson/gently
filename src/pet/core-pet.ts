@@ -74,7 +74,109 @@ interface LoadedAtlas {
     alpha: AlphaBounds;
 }
 
+interface LoadedMediaLayer {
+    animation: number;
+    element: HTMLImageElement;
+    width: number;
+    height: number;
+    /** 显示高度 = 宠物显示高度 × fit.scale */
+    scale: number;
+}
+
+interface LoadedMedia {
+    layers: Map<number, LoadedMediaLayer>;
+    /** 所有媒体里最大的显示尺寸（窗口按它留位） */
+    width: number;
+    height: number;
+}
+
 type ActivePet = PetStateDto['pets'][number];
+
+function mediaMime(kind: string): string {
+    switch (kind) {
+        case 'gif':
+            return 'image/gif';
+        case 'webp':
+            return 'image/webp';
+        case 'apng':
+        case 'sprite':
+        default:
+            return 'image/png';
+    }
+}
+
+function mediaDataUrl(kind: string, dataBase64: string): string {
+    return `data:${mediaMime(kind)};base64,${dataBase64}`;
+}
+
+/** 一个媒体图层在当前尺寸下的显示盒子（CSS 像素） */
+function mediaBox(layer: LoadedMediaLayer, size: number): {width: number; height: number} {
+    const height = Math.max(1, Math.round(size * layer.scale));
+    const width = Math.max(1, Math.round((layer.width / Math.max(1, layer.height)) * height));
+    return {width, height};
+}
+
+function mediaSizeAt(media: LoadedMedia, size: number): {width: number; height: number} {
+    let width = 0;
+    let height = 0;
+    for (const layer of media.layers.values()) {
+        const box = mediaBox(layer, size);
+        width = Math.max(width, box.width);
+        height = Math.max(height, box.height);
+    }
+    return {width, height};
+}
+
+async function loadMedia(active: ActivePet, size: number): Promise<LoadedMedia | null> {
+    const mediaAnimations = active.spec.animations
+        .map((animation, index) => ({animation, index}))
+        .filter(({animation}) => animation.media?.file);
+    if (mediaAnimations.length === 0) return null;
+
+    const result = await petService.assets(active.id);
+    if (!result.ok || !result.data) return null;
+    const byFile = new Map(result.data.files.map((file) => [file.file, file]));
+    const layers = new Map<number, LoadedMediaLayer>();
+    let maxWidth = 0;
+    let maxHeight = 0;
+
+    for (const {animation, index} of mediaAnimations) {
+        const asset = byFile.get(animation.media!.file);
+        if (!asset) continue;
+        const url = mediaDataUrl(asset.kind, asset.dataBase64);
+        const image = new Image();
+        image.decoding = 'async';
+        image.draggable = false;
+        image.alt = '';
+        image.src = url;
+        try {
+            if (!image.complete) {
+                await new Promise<void>((resolve, reject) => {
+                    image.onload = () => resolve();
+                    image.onerror = () => reject(new Error(`媒体加载失败：${asset.file}`));
+                });
+            }
+        } catch {
+            continue;
+        }
+        const scale = Math.min(2, Math.max(0.25, animation.fit?.scale ?? 1));
+        const layer: LoadedMediaLayer = {
+            animation: index,
+            element: image,
+            width: image.naturalWidth || image.width,
+            height: image.naturalHeight || image.height,
+            scale,
+        };
+        layers.set(index, layer);
+        const box = mediaBox(layer, size);
+        maxWidth = Math.max(maxWidth, box.width);
+        maxHeight = Math.max(maxHeight, box.height);
+    }
+
+    if (layers.size === 0) return null;
+    return {layers, width: maxWidth, height: maxHeight};
+}
+
 
 function hash(value: string): number {
     let result = 0x811c9dc5;
@@ -372,7 +474,10 @@ export function createCorePet(): PetDefinition {
             const sprite = document.createElement('div');
             sprite.className = styles.spriteLayer;
             motion.append(sprite);
-            body.append(motion);
+            const mediaLayer = document.createElement('div');
+            mediaLayer.className = styles.mediaLayer;
+            mediaLayer.hidden = true;
+            body.append(motion, mediaLayer);
             root.append(hud, body);
             container.append(root);
 
@@ -389,6 +494,8 @@ export function createCorePet(): PetDefinition {
             let petId: string | null = null;
             let activePet: ActivePet | null = null;
             let atlas: LoadedAtlas | null = null;
+            let media: LoadedMedia | null = null;
+            let currentMediaAnimation = -1;
             let size = windowService.petSize();
             let roam = windowService.petRoam();
             /** 贴着本体的浮层：none / 卡片 / 控制面板（单值 ⇒ 两者互斥） */
@@ -420,12 +527,12 @@ export function createCorePet(): PetDefinition {
             let currentLook: number | null = null;
             /** 上一次上报命中矩形时的 `动画:朝向`（只有它变了才重报） */
             let lastHitKey = '';
-            let bodyKind: 'pending' | 'sprite' | 'fallback' = 'pending';
+            let bodyKind: 'pending' | 'sprite' | 'media' | 'fallback' = 'pending';
 
             /* 本体形态：只在两处切换（读到图集 / 确认没有图集）。
                底色/圆角/阴影/焦点环全部由 CSS 按 `[data-kind]` 决定，
                不再靠「先加类再覆盖」的级联赌注。 */
-            const setBodyKind = (kind: 'pending' | 'sprite' | 'fallback') => {
+            const setBodyKind = (kind: 'pending' | 'sprite' | 'media' | 'fallback') => {
                 if (bodyKind === kind) return;
                 bodyKind = kind;
                 body.dataset.kind = kind;
@@ -628,9 +735,14 @@ export function createCorePet(): PetDefinition {
                     while (resizeRequested && !disposed) {
                         resizeRequested = false;
                         const height = size;
+                        const fallback = {
+                            width: height,
+                            height: Math.round(height * 1.08),
+                        };
+                        const mediaPlan = media ? mediaSizeAt(media, size) : null;
                         const content = {
-                            width: atlas?.plan.width ?? height,
-                            height: atlas?.plan.height ?? Math.round(height * 1.08),
+                            width: Math.max(atlas?.plan.width ?? 0, mediaPlan?.width ?? 0) || fallback.width,
+                            height: Math.max(atlas?.plan.height ?? 0, mediaPlan?.height ?? 0) || fallback.height,
                         };
                         /* 缩放围绕脚底锚点：先量当前位置，再让窗口服务按新尺寸重新摆 */
                         const anchor = await measureAnchor();
@@ -712,9 +824,34 @@ export function createCorePet(): PetDefinition {
 
             const paint = (animation: number, frame: number, flip: boolean, look: number | null) => {
                 const poseKey = `${animation}:${frame}:${flip}:${look ?? '-'}`;
-                if (atlas) {
+                const mediaLayerInfo = media?.layers.get(animation) ?? null;
+                if (mediaLayerInfo) {
+                    setBodyKind('media');
+                    mediaLayer.hidden = false;
+                    motion.hidden = true;
+                    const box = mediaBox(mediaLayerInfo, size);
+                    const bodyKey = `media:${animation}:${box.width}x${box.height}`;
+                    if (bodyKey !== lastBodyKey) {
+                        lastBodyKey = bodyKey;
+                        body.style.width = `${box.width}px`;
+                        body.style.height = `${box.height}px`;
+                        body.textContent = '';
+                        body.append(motion, mediaLayer);
+                        placeBodyAndHud(box.width, box.height);
+                        publishHitAreas();
+                    }
+                    if (currentMediaAnimation !== animation) {
+                        currentMediaAnimation = animation;
+                        for (const [index, layer] of media!.layers) {
+                            layer.element.hidden = index !== animation;
+                        }
+                    }
+                    mediaLayerInfo.element.hidden = false;
+                } else if (atlas) {
                     /* 图集已就绪：本体立刻切成 sprite 形态（透明、无外框），
                        绝不能等到「尺寸 key 变了」才切（旧版就是靠那一步加类，漏一次就露紫底）。 */
+                    currentMediaAnimation = -1;
+                    mediaLayer.hidden = true;
                     setBodyKind('sprite');
                     const box =
                         look !== null && isIdleAnimation(animation)
@@ -726,7 +863,7 @@ export function createCorePet(): PetDefinition {
                         body.style.width = `${box.width}px`;
                         body.style.height = `${box.height}px`;
                         body.textContent = '';
-                        body.append(motion);
+                        body.append(motion, mediaLayer);
                         motion.hidden = false;
                         placeBodyAndHud(box.width, box.height);
                         publishHitAreas();
@@ -757,6 +894,8 @@ export function createCorePet(): PetDefinition {
                         motion.style.transform = `translateY(${frame % 2 === 0 ? -BOB_PX : 0}px) scaleX(${flip ? -1 : 1})`;
                     }
                 } else if (lastBodyKey !== 'fallback') {
+                    currentMediaAnimation = -1;
+                    mediaLayer.hidden = true;
                     lastBodyKey = 'fallback';
                     setBodyKind('fallback');
                     const fallbackSize = Math.round(size / 2);
@@ -914,10 +1053,18 @@ export function createCorePet(): PetDefinition {
                         size,
                     );
                 }
+                media = await loadMedia(active, size);
+                if (media) {
+                    for (const layer of media.layers.values()) {
+                        layer.element.className = styles.mediaItem;
+                        layer.element.hidden = true;
+                        mediaLayer.append(layer.element);
+                    }
+                }
                 if (disposed) return;
-                /* 图集读到了才切成精灵形态；否则（确认没有图集）用程序化兜底圆形。
+                /* 图集/媒体读到了才切换形态；否则（确认没有素材）用程序化兜底圆形。
                    这一步在首帧之前完成，不会出现「先紫圆后精灵」。 */
-                setBodyKind(atlas ? 'sprite' : 'fallback');
+                setBodyKind(atlas ? 'sprite' : media ? 'media' : 'fallback');
                 if (atlas) {
                     const found = atlas.animations.findIndex((animation) => animation.name === DRAG_ANIMATION_NAME);
                     dragAnimation = found >= 0 ? found : 0;

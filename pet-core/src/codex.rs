@@ -119,6 +119,7 @@ impl CodexManifest {
                 } else {
                     Motion::None
                 }),
+                media: None,
             })
             .collect();
 
@@ -139,6 +140,7 @@ impl CodexManifest {
             }),
             look_rows,
             min_pet_core_version: String::new(),
+            assets: Vec::new(),
         };
         spec.validate()?;
         Ok(spec)

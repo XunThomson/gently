@@ -14,12 +14,23 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::error::{PetError, PetResult};
 use crate::profile::PetProfile;
-use crate::spec::PetSpec;
+use crate::spec::{AssetKind, PetSpec};
 
 /// 宠物库文件名（放在宿主给的目录里）
 pub const PET_DB_FILE: &str = "pet.db";
 /// 当前 schema 版本（加字段/加表时 +1 并补一条迁移）
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
+
+/// 一只宠物的一条素材记录（不含字节；字节在 `packages/<id>/<file>`）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PetAssetRecord {
+    pub file: String,
+    pub kind: AssetKind,
+    /// 原始字节数（旧库迁移的 sprite 行为 0）
+    pub bytes: u64,
+    /// FNV-1a 校验和（旧库迁移的 sprite 行为空串）
+    pub checksum: String,
+}
 
 /// 宠物存储：一个连接 + 一套自己的迁移。
 pub struct PetStore {
@@ -89,13 +100,35 @@ impl PetStore {
                 pet_id TEXT PRIMARY KEY,
                 file   TEXT NOT NULL
             );
+            -- 多素材（R150）：GIF / APNG / WebP 等；sprite 行由旧 atlas 迁移而来
+            CREATE TABLE IF NOT EXISTS assets (
+                pet_id   TEXT NOT NULL,
+                file     TEXT NOT NULL,
+                kind     TEXT NOT NULL,
+                bytes    INTEGER NOT NULL DEFAULT 0,
+                checksum TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY(pet_id, file)
+            );
             "#,
         )?;
         let current: Option<String> = self
             .conn
             .query_row("SELECT value FROM meta WHERE key = 'schema_version'", [], |row| row.get(0))
             .optional()?;
-        if current.is_none() {
+        let version = current
+            .as_deref()
+            .and_then(|value| value.parse::<i64>().ok())
+            .unwrap_or(0);
+        if version < 1 {
+            self.set_meta("schema_version", "1")?;
+        }
+        if version < 2 {
+            /* v1 → v2：把旧的单图集复制成 sprite 素材；字节/校验和未知，留 0/空 */
+            self.conn.execute(
+                "INSERT OR IGNORE INTO assets(pet_id, file, kind, bytes, checksum)
+                 SELECT pet_id, file, 'sprite', 0, '' FROM atlas",
+                [],
+            )?;
             self.set_meta("schema_version", &SCHEMA_VERSION.to_string())?;
         }
         Ok(())
@@ -232,14 +265,60 @@ impl PetStore {
         Ok(out)
     }
 
-    /// 删除一只宠物（连带它的资料与图集记录）
+    /// 删除一只宠物（连带它的资料、图集与素材记录）
     pub fn delete_pet(&self, id: &str) -> PetResult<bool> {
         let removed = self.conn.execute("DELETE FROM pets WHERE id = ?1", params![id])?;
         self.conn.execute("DELETE FROM atlas WHERE pet_id = ?1", params![id])?;
+        self.conn.execute("DELETE FROM assets WHERE pet_id = ?1", params![id])?;
         if self.active_pet_id()?.as_deref() == Some(id) {
             self.conn.execute("DELETE FROM meta WHERE key = 'active_pet_id'", [])?;
         }
         Ok(removed > 0)
+    }
+
+    /// 替换某只宠物的全部素材记录（安装/覆盖时调用）。
+    pub fn replace_assets(&self, id: &str, assets: &[PetAssetRecord]) -> PetResult<()> {
+        self.conn.execute("DELETE FROM assets WHERE pet_id = ?1", params![id])?;
+        for asset in assets {
+            self.conn.execute(
+                "INSERT INTO assets(pet_id, file, kind, bytes, checksum)
+                 VALUES(?1, ?2, ?3, ?4, ?5)",
+                params![
+                    id,
+                    asset.file,
+                    asset.kind.as_str(),
+                    asset.bytes.min(i64::MAX as u64) as i64,
+                    asset.checksum,
+                ],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// 某只宠物的全部素材记录（按文件名排序，稳定）。
+    pub fn list_assets(&self, id: &str) -> PetResult<Vec<PetAssetRecord>> {
+        let mut statement = self.conn.prepare(
+            "SELECT file, kind, bytes, checksum FROM assets WHERE pet_id = ?1 ORDER BY file ASC",
+        )?;
+        let rows = statement
+            .query_map(params![id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut out = Vec::with_capacity(rows.len());
+        for (file, kind, bytes, checksum) in rows {
+            let Some(kind) = kind_from_str(&kind) else {
+                /* 坏记录不能让整只宠物读不出来：跳过它，由上层按「缺素材」处理 */
+                continue;
+            };
+            out.push(PetAssetRecord { file, kind, bytes: bytes.max(0) as u64, checksum });
+        }
+        Ok(out)
     }
 
     /// 记录某只宠物的图集文件名（**包内纯文件名**，素材在 `packages/<id>/` 下）
@@ -261,9 +340,26 @@ impl PetStore {
         Ok(file)
     }
 
+    /// 清掉旧图集记录（覆盖安装为纯 media 包时避免遗留旧 sprite）
+    pub fn clear_atlas(&self, id: &str) -> PetResult<()> {
+        self.conn.execute("DELETE FROM atlas WHERE pet_id = ?1", params![id])?;
+        Ok(())
+    }
+
     /// 宠物包的素材目录：`<root>/packages/<id>/`（打包导出/备份时整目录带走）
     pub fn package_dir(&self, id: &str) -> PathBuf {
         self.root.join("packages").join(id)
+    }
+}
+
+fn kind_from_str(value: &str) -> Option<AssetKind> {
+    match value {
+        "sprite" => Some(AssetKind::Sprite),
+        "gif" => Some(AssetKind::Gif),
+        "apng" => Some(AssetKind::Apng),
+        "webp" => Some(AssetKind::Webp),
+        "video" => Some(AssetKind::Video),
+        _ => None,
     }
 }
 

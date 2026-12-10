@@ -1,9 +1,10 @@
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ConfirmHost} from '../../components/ui/dialog';
+import {PathField} from '../../components/ui/path-field';
 import {useConfirm} from '../../hooks/useConfirm';
 import {petService, isTauriHost, windowService} from '../../services';
-import type {PetFrameDto, PetStateDto} from '../../services';
+import type {PetAssetInputDto, PetFrameDto, PetStateDto} from '../../services';
 import {BUILTIN_PET_SPEC, loadBuiltinAtlasPayload} from '../../pet/builtin';
 import {petUnlockI18nKey} from '../../utils/petGrowth';
 import styles from './pet-dev-panel.module.css';
@@ -65,6 +66,48 @@ function timeText(value: number, empty: string): string {
     return value > 0 ? new Date(value).toLocaleString() : empty;
 }
 
+interface DraftAsset {
+    file: string;
+    kind: PetAssetInputDto['kind'];
+    dataBase64: string;
+    size: number;
+}
+
+type MediaSlot = 'idle' | 'clicked' | 'hungry';
+const MEDIA_SLOTS: MediaSlot[] = ['idle', 'clicked', 'hungry'];
+const MEDIA_SLOT_KEYS: Record<MediaSlot, string> = {
+    idle: 'pet.dev.slot.idle',
+    clicked: 'pet.dev.slot.clicked',
+    hungry: 'pet.dev.slot.hungry',
+};
+
+function readFileBase64(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const result = String(reader.result ?? '');
+            const comma = result.indexOf(',');
+            resolve(comma >= 0 ? result.slice(comma + 1) : '');
+        };
+        reader.onerror = () => reject(reader.error ?? new Error('读取文件失败'));
+        reader.readAsDataURL(file);
+    });
+}
+
+function kindFromFileName(name: string): PetAssetInputDto['kind'] | null {
+    const lower = name.toLowerCase();
+    if (lower.endsWith('.gif')) return 'gif';
+    if (lower.endsWith('.webp')) return 'webp';
+    if (lower.endsWith('.png')) return 'apng';
+    return null;
+}
+
+function draftMime(kind: PetAssetInputDto['kind']): string {
+    if (kind === 'gif') return 'image/gif';
+    if (kind === 'webp') return 'image/webp';
+    return 'image/png';
+}
+
 export function PetDevPanelApp() {
     const {t} = useTranslation();
     const confirm = useConfirm();
@@ -84,6 +127,18 @@ export function PetDevPanelApp() {
     const [dtMs, setDtMs] = useState('0');
     const [rawOpen, setRawOpen] = useState(false);
     const [copied, setCopied] = useState(false);
+    const [exportDir, setExportDir] = useState('');
+    const [packageNotice, setPackageNotice] = useState('');
+    const [packageError, setPackageError] = useState('');
+    const [draftId, setDraftId] = useState('gif-pet');
+    const [draftName, setDraftName] = useState('GIF 小宠');
+    const [mediaSlots, setMediaSlots] = useState<Record<MediaSlot, DraftAsset | null>>({
+        idle: null,
+        clicked: null,
+        hungry: null,
+    });
+    const [draftNotice, setDraftNotice] = useState('');
+    const [draftError, setDraftError] = useState('');
 
     const refresh = async () => {
         const result = await petService.state();
@@ -265,6 +320,239 @@ export function PetDevPanelApp() {
         return i18nKey ? t(i18nKey) : t('pet.unlock.unknown', {key});
     };
 
+    const currentPackage = async (): Promise<{
+        spec: string;
+        atlas?: {file: string; dataBase64: string};
+        assets: PetAssetInputDto[];
+    } | null> => {
+        if (!current) return null;
+        const spec = JSON.stringify(current.spec, null, 2);
+        const result = await petService.assets(current.id);
+        const files = result.ok && result.data ? result.data.files : [];
+        let atlas: {file: string; dataBase64: string} | undefined;
+        const assets: PetAssetInputDto[] = [];
+        for (const file of files) {
+            if (file.kind === 'sprite') {
+                atlas = {file: file.file, dataBase64: file.dataBase64};
+            } else {
+                assets.push(file);
+            }
+        }
+        return {spec, atlas, assets};
+    };
+
+    const validateCurrent = async () => {
+        if (!current || busy) return;
+        setBusy(true);
+        setPackageError('');
+        setPackageNotice('');
+        const payload = await currentPackage();
+        setBusy(false);
+        if (!payload) return;
+        const result = await petService.validate(payload.spec, payload.assets, payload.atlas);
+        if (!result.ok || !result.data) {
+            setPackageError(result.error?.message ?? t('pet.dev.error'));
+            return;
+        }
+        setPackageNotice(
+            result.data.warnings.length > 0
+                ? result.data.warnings.join(' · ')
+                : t('pet.dev.validationOk'),
+        );
+    };
+
+    const doExport = async () => {
+        if (!current || busy || !exportDir) return;
+        setBusy(true);
+        setPackageError('');
+        setPackageNotice('');
+        const payload = await currentPackage();
+        if (!payload) {
+            setBusy(false);
+            return;
+        }
+        const result = await petService.export(
+            exportDir,
+            payload.spec,
+            payload.atlas,
+            payload.assets,
+            true,
+        );
+        setBusy(false);
+        if (!result.ok || !result.data) {
+            setPackageError(result.error?.message ?? t('pet.dev.error'));
+            return;
+        }
+        setPackageNotice(t('pet.dev.exportDone', {dir: result.data.dir}));
+    };
+
+    const exportCurrent = () => {
+        if (!exportDir) {
+            setPackageError(t('pet.dev.exportDirRequired'));
+            return;
+        }
+        confirm({
+            titleKey: 'pet.dev.confirmExportTitle',
+            descKey: 'pet.dev.confirmExportDesc',
+            onConfirm: () => void doExport(),
+        });
+    };
+
+    const draftAssets = (): PetAssetInputDto[] =>
+        MEDIA_SLOTS.flatMap((slot) => {
+            const asset = mediaSlots[slot];
+            return asset ? [{file: asset.file, kind: asset.kind, dataBase64: asset.dataBase64}] : [];
+        });
+
+    const buildDraftSpec = (): string | null => {
+        const idle = mediaSlots.idle;
+        if (!idle) {
+            setDraftError(t('pet.dev.draftIdleRequired'));
+            return null;
+        }
+        const assets = draftAssets();
+        const animations = MEDIA_SLOTS.flatMap((slot) => {
+            const asset = mediaSlots[slot];
+            if (!asset) return [];
+            return [{
+                name: slot,
+                frames: 1,
+                frameMs: slot === 'clicked' ? 600 : slot === 'hungry' ? 900 : 1200,
+                loop: slot !== 'clicked',
+                motion: 'none',
+                media: {file: asset.file, loop: slot !== 'clicked'},
+            }];
+        });
+        const behaviors: unknown[] = [];
+        if (mediaSlots.hungry) {
+            behaviors.push({
+                when: {kind: 'hungry'},
+                then: {kind: 'play', animation: 'hungry'},
+                cooldownMs: 1200,
+            });
+        }
+        if (mediaSlots.clicked) {
+            behaviors.push({
+                when: {kind: 'clicked'},
+                then: {kind: 'play', animation: 'clicked', interrupt: true},
+                cooldownMs: 400,
+            });
+        }
+        behaviors.push(
+            {when: {kind: 'playing'}, then: {kind: 'play', animation: 'idle'}, cooldownMs: 6000},
+            {when: {kind: 'idle'}, then: {kind: 'play', animation: 'idle'}, cooldownMs: 1200},
+        );
+        return JSON.stringify(
+            {
+                id: draftId.trim(),
+                name: draftName.trim() || draftId.trim(),
+                version: '1.0.0',
+                minPetCoreVersion: '1.1.0',
+                assets,
+                animations,
+                behaviors,
+            },
+            null,
+            2,
+        );
+    };
+
+    const uploadDraft = async (slot: MediaSlot, file: File | null) => {
+        setDraftError('');
+        setDraftNotice('');
+        if (!file) return;
+        const kind = kindFromFileName(file.name);
+        if (!kind) {
+            setDraftError(t('pet.dev.draftUnsupported'));
+            return;
+        }
+        if (file.size > 8 * 1024 * 1024) {
+            setDraftError(t('pet.dev.draftTooLarge'));
+            return;
+        }
+        const dataBase64 = await readFileBase64(file);
+        if (!dataBase64) {
+            setDraftError(t('pet.dev.draftReadFailed'));
+            return;
+        }
+        const extension = kind === 'apng' ? 'png' : kind;
+        setMediaSlots((previous) => ({
+            ...previous,
+            [slot]: {
+                file: `${slot}.${extension}`,
+                kind,
+                dataBase64,
+                size: file.size,
+            },
+        }));
+    };
+
+    const validateDraft = async () => {
+        if (busy) return;
+        setDraftNotice('');
+        setDraftError('');
+        const spec = buildDraftSpec();
+        if (!spec) return;
+        setBusy(true);
+        const result = await petService.validate(spec, draftAssets());
+        setBusy(false);
+        if (!result.ok || !result.data) {
+            setDraftError(result.error?.message ?? t('pet.dev.error'));
+            return;
+        }
+        setDraftNotice(
+            result.data.warnings.length > 0
+                ? result.data.warnings.join(' · ')
+                : t('pet.dev.validationOk'),
+        );
+    };
+
+    const exportDraft = () => {
+        if (!exportDir) {
+            setDraftError(t('pet.dev.exportDirRequired'));
+            return;
+        }
+        const spec = buildDraftSpec();
+        if (!spec) return;
+        confirm({
+            titleKey: 'pet.dev.confirmExportTitle',
+            descKey: 'pet.dev.confirmExportDesc',
+            onConfirm: () => void (async () => {
+                setBusy(true);
+                setDraftError('');
+                setDraftNotice('');
+                const result = await petService.export(exportDir, spec, undefined, draftAssets(), true);
+                setBusy(false);
+                if (!result.ok || !result.data) {
+                    setDraftError(result.error?.message ?? t('pet.dev.error'));
+                    return;
+                }
+                setDraftNotice(t('pet.dev.exportDone', {dir: result.data.dir}));
+            })(),
+        });
+    };
+
+    const installDraft = async () => {
+        if (busy) return;
+        const spec = buildDraftSpec();
+        if (!spec) return;
+        setBusy(true);
+        setDraftError('');
+        setDraftNotice('');
+        const installed = await petService.install(spec, undefined, draftAssets());
+        if (!installed.ok) {
+            setBusy(false);
+            setDraftError(installed.error?.message ?? t('pet.dev.error'));
+            return;
+        }
+        const id = installed.data?.spec.id;
+        if (id) await petService.setActive(id);
+        setBusy(false);
+        windowService.notifyPetWindowReset();
+        setDraftNotice(t('pet.dev.draftInstalled', {id: id ?? draftId}));
+        await refresh();
+    };
+
     return (
         <div className={styles.root}>
             <header className={styles.head}>
@@ -358,6 +646,94 @@ export function PetDevPanelApp() {
                     }
                     mono
                 />
+            </section>
+
+            <section className={styles.card}>
+                <h2 className={styles.sectionTitle}>{t('pet.dev.package')}</h2>
+                <p className={styles.hint}>{t('pet.dev.packageHint')}</p>
+                <PathField
+                    scope="pet"
+                    value={exportDir}
+                    onChange={setExportDir}
+                    requireWritable
+                    label={t('pet.dev.exportDir')}
+                    pickerTitle={t('pet.dev.exportDir')}
+                />
+                <div className={styles.actions}>
+                    <button
+                        type="button"
+                        className={styles.button}
+                        disabled={!current || busy}
+                        onClick={() => void validateCurrent()}
+                    >
+                        {t('pet.dev.validateCurrent')}
+                    </button>
+                    <button
+                        type="button"
+                        className={styles.primary}
+                        disabled={!current || busy || !exportDir}
+                        onClick={exportCurrent}
+                    >
+                        {t('pet.dev.exportCurrent')}
+                    </button>
+                </div>
+                {packageError && <p className={styles.error}>{packageError}</p>}
+                {packageNotice && <p className={styles.hint}>{packageNotice}</p>}
+            </section>
+
+            <section className={styles.card}>
+                <h2 className={styles.sectionTitle}>{t('pet.dev.draft')}</h2>
+                <p className={styles.hint}>{t('pet.dev.draftHint')}</p>
+                <div className={styles.draftFields}>
+                    <label className={styles.control}>
+                        <span>{t('pet.dev.draftId')}</span>
+                        <input value={draftId} onChange={(event) => setDraftId(event.target.value)}/>
+                    </label>
+                    <label className={styles.control}>
+                        <span>{t('pet.dev.draftName')}</span>
+                        <input value={draftName} onChange={(event) => setDraftName(event.target.value)}/>
+                    </label>
+                </div>
+                <div className={styles.draftFiles}>
+                    {MEDIA_SLOTS.map((slot) => {
+                        const asset = mediaSlots[slot];
+                        return (
+                            <label key={slot} className={styles.draftFile}>
+                                <span>{t(MEDIA_SLOT_KEYS[slot])}</span>
+                                <input
+                                    type="file"
+                                    accept=".gif,.webp,.png,image/gif,image/webp,image/png"
+                                    onChange={(event) => void uploadDraft(slot, event.target.files?.[0] ?? null)}
+                                />
+                                <span className={styles.hint}>
+                                    {asset
+                                        ? `${asset.file} · ${Math.max(1, Math.round(asset.size / 1024))} KB`
+                                        : t('pet.dev.slotEmpty')}
+                                </span>
+                            </label>
+                        );
+                    })}
+                </div>
+                {mediaSlots.idle && (
+                    <img
+                        className={styles.draftPreview}
+                        src={`data:${draftMime(mediaSlots.idle.kind)};base64,${mediaSlots.idle.dataBase64}`}
+                        alt={t('pet.dev.draftPreview')}
+                    />
+                )}
+                <div className={styles.actions}>
+                    <button type="button" className={styles.button} disabled={busy} onClick={() => void validateDraft()}>
+                        {t('pet.dev.draftValidate')}
+                    </button>
+                    <button type="button" className={styles.button} disabled={busy || !exportDir} onClick={exportDraft}>
+                        {t('pet.dev.draftExport')}
+                    </button>
+                    <button type="button" className={styles.primary} disabled={busy} onClick={() => void installDraft()}>
+                        {t('pet.dev.draftInstall')}
+                    </button>
+                </div>
+                {draftError && <p className={styles.error}>{draftError}</p>}
+                {draftNotice && <p className={styles.hint}>{draftNotice}</p>}
             </section>
 
             <section className={styles.card}>

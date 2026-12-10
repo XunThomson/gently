@@ -35,6 +35,7 @@ fn call(engine: &mut Engine, command: &str, params: Value) -> Value {
 fn every_registered_command_is_implemented() {
     let mut engine = Engine::open_in_memory().unwrap();
     engine.install(&spec_json("pet-contract"), 1_000).unwrap();
+    let export_dir = common::temp_dir("dispatch-export");
 
     // 每个登记过的命令都必须能分发（不出现「清单里有、分发里没有」）
     for command in PET_COMMAND_NAMES {
@@ -42,6 +43,14 @@ fn every_registered_command_is_implemented() {
             "pet.state" => json!({}),
             "pet.install" => json!({ "spec": spec_json("pet-contract") }),
             "pet.atlas" => json!({ "id": "pet-contract" }),
+            "pet.assets" => json!({ "id": "pet-contract" }),
+            "pet.validate" => json!({ "spec": spec_json("pet-contract") }),
+            "pet.export" => json!({
+                "dir": export_dir.to_string_lossy(),
+                "spec": spec_json("pet-contract"),
+                "atlas": { "file": "atlas.png", "dataBase64": "AAAA" },
+                "overwrite": true
+            }),
             "pet.setActive" => json!({ "id": "pet-contract" }),
             "pet.interact" => json!({ "id": "pet-contract", "kind": "touch" }),
             "pet.remove" => json!({ "id": "pet-missing" }),

@@ -1,7 +1,7 @@
 ---
 status: active
 kind: architecture
-last_verified: 2026-12-08
+last_verified: 2026-12-10
 owner: gently
 scope: 架构分册：沉浸页、播放条、发现页、桌面歌词、宠物（含控制面板 / 开发面板 / 独立启动）、OAuth、音频链路、i18n、推荐、确认、皮肤（§5 后半、§6–§8、§10）
 tldr: 功能页的共性是「舞台 + 叠层 + 兜底」：沉浸页把控制收进 3D 系统窗口，播放条是顶边 SeekBar，宠物与歌词是独立窗口；宠物控制面板是普通窗口，开发面板只在 debug 构建运行时建窗。
@@ -174,6 +174,10 @@ URL 是 `index.html?window=desktop-lyrics`；`main.tsx` 按 query 决定挂载�
   连续 6s 切不到可位移动画就放弃这一趟。旧包不声明 = 全部可走（零回归）。
 - **养成账本**存在 `PetProfile.state_json`（xp/次数/连续天数/解锁），等级由只增的 xp 派生；
   不饿时喂食不加好感，每日有收益次数上限。
+- **多素材（R150 / pet-core 1.1）**：`PetSpec.assets + animations[].media` 支持 GIF / APNG /
+  动态 WebP；一个动画绑定一个文件，`frames=1`、`frameMs=逻辑时长`；sprite 仍是旧兼容路径。
+  `pet.assets` 取全部素材，`pet.validate` 纯校验，`pet.export` 写完整包；schema v2 把旧 atlas
+  迁移成 sprite asset。非 sprite 的命中区是外接矩形，look 仍只支持 sprite。
 - 拖动 / 隐藏持久化的是**本体脚底锚点**（物理像素），不是窗口坐标。
 - **控制面板**是独立 Tauri 窗口（`pet-panel`，无边框 + 自绘标题栏）：标题栏
   `data-tauri-drag-region` 拖动、原生边框缩放、图钉/最小化/关闭；位置与尺寸存 localStorage，

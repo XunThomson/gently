@@ -43,6 +43,12 @@ export {
 /* 宠物域是**独立引擎**的独立门面（`pet_invoke`），与音乐核心并列 */
 export {petInvoke, petService} from './core.pet';
 export type {
+    PetAnimationDto,
+    PetAnimationFitDto,
+    PetAnimationMediaDto,
+    PetAssetDto,
+    PetAssetInputDto,
+    PetAssetKind,
     PetEnvelope,
     PetFrameDto,
     PetProfileDto,

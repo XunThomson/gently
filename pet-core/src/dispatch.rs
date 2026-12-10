@@ -11,14 +11,17 @@
 //! - 未知命令回 `pet.invalid_argument`（宠物域没有「已登记未实现」的灰度阶段，
 //!   清单里有的都实现了；不在清单里的说明调用方拼错了）。
 
+use std::path::PathBuf;
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::contract::is_known_command;
-use crate::engine::Engine;
+use crate::engine::{Engine, PetAssetInput, PetAtlasInput};
 use crate::error::{PetError, PetResult};
 use crate::profile::{PetProfile, PetProfileLimits};
 use crate::sim::Input;
+use crate::spec::{AssetKind, PetSpec};
 use crate::PlaybackHint;
 
 /// 分发一条宠物命令。
@@ -34,6 +37,9 @@ pub fn dispatch(engine: &mut Engine, command: &str, params: Value, now_ms: u64) 
         "pet.tick" => tick(engine, params, now_ms),
         "pet.install" => install(engine, params, now_ms),
         "pet.atlas" => atlas(engine, params),
+        "pet.assets" => assets(engine, params),
+        "pet.validate" => validate(params),
+        "pet.export" => export(params, now_ms),
         "pet.setActive" => set_active(engine, params),
         "pet.interact" => interact(engine, params, now_ms),
         "pet.remove" => remove(engine, params),
@@ -141,9 +147,12 @@ fn tick(engine: &mut Engine, params: Value, now_ms: u64) -> PetResult<Value> {
 struct InstallParams {
     /// `pet.json` 原文（字符串：解析与校验都在核心，前端不预解析）
     spec: String,
-    /// 可选的图集素材（M2）：文件名 + base64 字节
+    /// 可选的图集素材（sprite）：文件名 + base64 字节
     #[serde(default)]
     atlas: Option<AtlasParams>,
+    /// 非 sprite 素材（GIF / APNG / WebP）
+    #[serde(default)]
+    assets: Vec<AssetParams>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -155,17 +164,39 @@ struct AtlasParams {
     data_base64: String,
 }
 
-/// `pet.install`：校验并安装（覆盖安装保留资料；带图集时落盘到 `packages/<id>/`）。
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AssetParams {
+    file: String,
+    kind: AssetKind,
+    #[serde(default)]
+    data_base64: String,
+}
+
+/// `pet.install`：校验并安装（覆盖安装保留资料；素材落盘到 `packages/<id>/`）。
 fn install(engine: &mut Engine, params: Value, now_ms: u64) -> PetResult<Value> {
     let params: InstallParams = parse(params)?;
-    let atlas = match params.atlas {
-        Some(atlas) => {
-            let data = crate::base64::decode(&atlas.data_base64)?;
-            Some(crate::PetAtlasInput { file: atlas.file, data })
-        }
-        None => None,
-    };
-    let spec = engine.install_with_atlas(&params.spec, atlas, now_ms)?;
+    let atlas = params
+        .atlas
+        .map(|atlas| -> PetResult<crate::PetAtlasInput> {
+            Ok(crate::PetAtlasInput {
+                file: atlas.file,
+                data: crate::base64::decode(&atlas.data_base64)?,
+            })
+        })
+        .transpose()?;
+    let assets = params
+        .assets
+        .into_iter()
+        .map(|asset| -> PetResult<crate::PetAssetInput> {
+            Ok(crate::PetAssetInput {
+                file: asset.file,
+                kind: asset.kind,
+                data: crate::base64::decode(&asset.data_base64)?,
+            })
+        })
+        .collect::<PetResult<Vec<_>>>()?;
+    let spec = engine.install_with_assets(&params.spec, atlas, assets, now_ms)?;
     let has_atlas = engine.atlas_of(&spec.id)?.is_some();
     Ok(json!({ "spec": spec, "active": engine.active_pet(), "hasAtlas": has_atlas }))
 }
@@ -188,7 +219,24 @@ fn atlas(engine: &Engine, params: Value) -> PetResult<Value> {
     }
 }
 
-/** 标准 base64 编码（只用于把图集送回前端；实现放这里，避免和 dispatch 的语义混在一起） */
+/// `pet.assets{id}`：取某只宠物的全部素材（文件名 + 类型 + base64 字节）。
+fn assets(engine: &Engine, params: Value) -> PetResult<Value> {
+    let params: IdParams = parse(params)?;
+    let files = engine
+        .assets_of(&params.id)?
+        .into_iter()
+        .map(|(file, kind, bytes)| {
+            json!({
+                "file": file,
+                "kind": kind.as_str(),
+                "dataBase64": encode_base64(&bytes),
+            })
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({ "files": files }))
+}
+
+/** 标准 base64 编码（只用于把素材送回前端；实现放这里，避免和 dispatch 的语义混在一起） */
 fn encode_base64(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
@@ -211,6 +259,199 @@ fn encode_base64(bytes: &[u8]) -> String {
         });
     }
     out
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ValidateParams {
+    spec: String,
+    #[serde(default)]
+    atlas: Option<AtlasParams>,
+    #[serde(default)]
+    assets: Vec<AssetParams>,
+}
+
+/// `pet.validate`：纯校验，不写库、不安装。返回规范化 spec 与警告。
+fn validate(params: Value) -> PetResult<Value> {
+    let params: ValidateParams = parse(params)?;
+    let spec = parse_spec(&params.spec)?;
+    let atlas = params.atlas.map(decode_atlas).transpose()?;
+    let assets = params.assets.into_iter().map(decode_asset).collect::<PetResult<Vec<_>>>()?;
+    let mut warnings = Vec::new();
+    if atlas.is_none() && !spec.atlas.is_empty() {
+        warnings.push(format!("未提供图集文件 {}：只做了结构校验", spec.atlas));
+    }
+    match (spec.assets.is_empty(), assets.is_empty()) {
+        (false, true) => warnings.push("未提供素材文件：只做了结构校验，导出前需要补齐 assets".to_string()),
+        (true, false) => warnings.push("提供了素材但没有在 pet.json.assets 里声明：" 
+            .to_string()
+            + &assets.iter().map(|asset| asset.file.clone()).collect::<Vec<_>>().join(", ")),
+        _ => {}
+    }
+    validate_package_inputs(&spec, atlas.as_ref(), &assets, false)?;
+    Ok(json!({
+        "spec": spec,
+        "specJson": serde_json::to_string_pretty(&spec).map_err(|err| {
+            PetError::internal(format!("规范化 pet.json 序列化失败：{err}"))
+        })?,
+        "warnings": warnings,
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportParams {
+    dir: String,
+    spec: String,
+    #[serde(default)]
+    atlas: Option<AtlasParams>,
+    #[serde(default)]
+    assets: Vec<AssetParams>,
+    #[serde(default)]
+    overwrite: bool,
+}
+
+/// `pet.export{dir, spec, atlas?, assets?, overwrite?}`：把完整 Pet 包写到用户选择的目录。
+///
+/// 目录必须是绝对路径；目标 `<dir>/<id>/` 已存在时默认拒绝，确认后才允许覆盖。
+fn export(params: Value, now_ms: u64) -> PetResult<Value> {
+    let params: ExportParams = parse(params)?;
+    let dir = PathBuf::from(&params.dir);
+    if !dir.is_absolute() {
+        return Err(PetError::invalid_argument("导出目录必须是绝对路径"));
+    }
+    if !dir.is_dir() {
+        return Err(PetError::io(format!("导出目录不存在或不是目录：{}", dir.display())));
+    }
+    let spec = parse_spec(&params.spec)?;
+    let atlas = params.atlas.map(decode_atlas).transpose()?;
+    let assets = params.assets.into_iter().map(decode_asset).collect::<PetResult<Vec<_>>>()?;
+    validate_package_inputs(&spec, atlas.as_ref(), &assets, true)?;
+
+    let target = dir.join(&spec.id);
+    if target.exists() && !params.overwrite {
+        return Err(PetError::invalid_argument(format!(
+            "目标已存在：{}（确认覆盖后传 overwrite:true）",
+            target.display()
+        )));
+    }
+    let temp = dir.join(format!(".{}.export-{now_ms}", spec.id));
+    let _ = std::fs::remove_dir_all(&temp);
+    std::fs::create_dir_all(&temp)?;
+
+    let spec_json = serde_json::to_string_pretty(&spec)
+        .map_err(|err| PetError::internal(format!("pet.json 序列化失败：{err}")))?;
+    std::fs::write(temp.join("pet.json"), spec_json.as_bytes())?;
+    let mut total_bytes = spec_json.len() as u64;
+    let mut files = vec!["pet.json".to_string()];
+    if let Some(atlas) = &atlas {
+        let file = atlas.validate()?;
+        std::fs::write(temp.join(&file), &atlas.data)?;
+        total_bytes = total_bytes.saturating_add(atlas.data.len() as u64);
+        files.push(file);
+    }
+    for asset in &assets {
+        let file = asset.validate()?;
+        std::fs::write(temp.join(&file), &asset.data)?;
+        total_bytes = total_bytes.saturating_add(asset.data.len() as u64);
+        files.push(file);
+    }
+
+    if target.exists() {
+        std::fs::remove_dir_all(&target)?;
+    }
+    std::fs::rename(&temp, &target)?;
+    Ok(json!({
+        "dir": target.to_string_lossy().replace('\\', "/"),
+        "files": files,
+        "bytes": total_bytes,
+    }))
+}
+
+fn parse_spec(spec_json: &str) -> PetResult<PetSpec> {
+    if spec_json.len() > crate::spec::MAX_SPEC_BYTES {
+        return Err(PetError::limit_exceeded(format!(
+            "pet.json 超过上限（{} > {} 字节）",
+            spec_json.len(),
+            crate::spec::MAX_SPEC_BYTES
+        )));
+    }
+    if crate::codex::CodexManifest::looks_like_codex(spec_json) {
+        crate::codex::CodexManifest::normalize(spec_json)
+    } else {
+        PetSpec::from_json(spec_json)
+    }
+}
+
+fn decode_atlas(params: AtlasParams) -> PetResult<PetAtlasInput> {
+    Ok(PetAtlasInput { file: params.file, data: crate::base64::decode(&params.data_base64)? })
+}
+
+fn decode_asset(params: AssetParams) -> PetResult<PetAssetInput> {
+    Ok(PetAssetInput {
+        file: params.file,
+        kind: params.kind,
+        data: crate::base64::decode(&params.data_base64)?,
+    })
+}
+
+/// 校验「规格声明的素材」与「实际提供的素材」一一对应。
+fn validate_package_inputs(
+    spec: &PetSpec,
+    atlas: Option<&PetAtlasInput>,
+    assets: &[PetAssetInput],
+    strict: bool,
+) -> PetResult<()> {
+    let mut provided: std::collections::BTreeMap<String, AssetKind> = std::collections::BTreeMap::new();
+    let mut total = 0usize;
+    if let Some(atlas) = atlas {
+        let file = atlas.validate()?;
+        if !spec.atlas.is_empty() && file != spec.atlas {
+            return Err(PetError::invalid_package(format!(
+                "图集文件名与 pet.json 不一致：{file} ≠ {}",
+                spec.atlas
+            )));
+        }
+        total = total.saturating_add(atlas.data.len());
+        provided.insert(file, AssetKind::Sprite);
+    } else if strict && !spec.atlas.is_empty() {
+        return Err(PetError::invalid_package(format!(
+            "pet.json 声明了 atlas {}，但没有提供文件",
+            spec.atlas
+        )));
+    }
+    for asset in assets {
+        let file = asset.validate()?;
+        total = total.saturating_add(asset.data.len());
+        if provided.insert(file, asset.kind).is_some() {
+            return Err(PetError::invalid_package("素材文件重复"));
+        }
+    }
+    if total as u64 > crate::spec::MAX_PACKAGE_BYTES {
+        return Err(PetError::limit_exceeded(format!(
+            "宠物包超过上限（{total} > {} 字节）",
+            crate::spec::MAX_PACKAGE_BYTES
+        )));
+    }
+    for asset in &spec.assets {
+        if provided.get(&asset.file) != Some(&asset.kind) && strict {
+            return Err(PetError::invalid_package(format!(
+                "pet.json 声明的素材没有按类型提供：{} ({})",
+                asset.file,
+                asset.kind.as_str()
+            )));
+        }
+    }
+    if strict {
+        for file in provided.keys() {
+            if *file != spec.atlas && !spec.assets.iter().any(|asset| &asset.file == file) {
+                return Err(PetError::invalid_package(format!(
+                    "提供了 pet.json 未声明的素材：{file}"
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]

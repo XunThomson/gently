@@ -28,17 +28,17 @@ pub mod store;
 
 pub use codex::{CodexManifest, CODEX_ANIMATIONS, CODEX_CELL_HEIGHT, CODEX_CELL_WIDTH, CODEX_COLUMNS, CODEX_ROWS};
 pub use dispatch::dispatch;
-pub use engine::{Engine, PetAtlasInput, MAX_ATLAS_BYTES};
+pub use engine::{Engine, PetAssetInput, PetAtlasInput, MAX_ASSET_BYTES, MAX_ATLAS_BYTES};
 pub use error::{PetError, PetErrorCode, PetResult};
 pub use profile::{PetMood, PetProfile, PetProfileLimits};
 pub use sim::{Frame, Input, Sim};
 pub use error::PetErrorCode as PetCode;
 pub use spec::{
-    Action, Animation, AtlasLayout, Behavior, Condition, Motion, PetSpec, SpecLimits, MAX_ANIMATIONS,
-    MAX_ATLAS_COLUMNS, MAX_ATLAS_ROWS, MAX_FRAMES_PER_ANIMATION, MAX_PACKAGE_BYTES,
-    MAX_TEXT_KEY_LEN,
+    Action, Animation, AnimationMedia, AssetKind, AtlasLayout, Behavior, Condition, Motion, PetAsset,
+    PetSpec, SpecLimits, MAX_ANIMATIONS, MAX_ATLAS_COLUMNS, MAX_ATLAS_ROWS,
+    MAX_FRAMES_PER_ANIMATION, MAX_PACKAGE_BYTES, MAX_TEXT_KEY_LEN,
 };
-pub use store::PetStore;
+pub use store::{PetAssetRecord, PetStore};
 pub use version::Version;
 
 /// 宠物核心版本（与 Cargo.toml 一致）。

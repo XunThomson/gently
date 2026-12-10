@@ -1,10 +1,10 @@
 ---
 status: active
 kind: manual
-last_verified: 2026-10-31
+last_verified: 2026-12-10
 owner: gently
-scope: 宠物包（pet.json + 图集）的制作规范与校验规则
-tldr: 宠物包是**数据包**：一个 `pet.json` 加一张可选的图集（png/webp）。图集两种排法——**网格 sprite sheet**（`atlasLayout`，一行一个动画，推荐）或单行帧条（老格式）。没有脚本、没有网络、没有文件系统访问。行为由 `behaviors` 表声明（条件 → 动作），顺序即优先级；没有匹配就保持当前动画。仓库里就有一个真包：`pets/gently-mascot/`（内置宠物）。导入入口：设置 → 宠物（Beta）→ 导入宠物包。
+scope: 宠物包（pet.json + 图集 / GIF / APNG / 动态 WebP）的制作规范与校验规则
+tldr: 宠物包是**数据包**：`pet.json` + 素材。素材可以是 sprite 图集（网格/帧条，旧格式），也可以是 GIF / APNG / 动态 WebP；一个动画绑定一个媒体文件。没有脚本、没有网络、没有文件系统访问。行为由 `behaviors` 表声明（条件 → 动作），顺序即优先级。仓库里有一个真包：`pets/gently-mascot/`。导入入口：设置 → 宠物（Beta）→ 导入宠物包；开发面板可校验/导出。
 ---
 
 # 宠物包规范（pet.json + 图集）
@@ -328,6 +328,91 @@ my-pet/
 - **不联网、不代下载**：他们那边的 npm 安装器会做 SHA-256 校验与分步落盘，那是它们安装器的职责；
 - **许可**：那个仓库的素材是 **CC BY-NC 4.0**（非商业），代码 MIT。用户自己导入自用没问题，
   但如果要在产品里内置/分发别人的宠物，必须先看对方仓库里每个包的 `submission.json` 与许可。
+
+## 9. 多素材类型：GIF / APNG / 动态 WebP（R150）
+
+sprite 只是素材的一种。1.1 起同一只宠物可以：
+
+- 纯 sprite（旧包，零修改）；
+- 纯 animated image（GIF / APNG / 动态 WebP）；
+- 混合：部分动画走 sprite 行，部分动画绑一个 GIF/WebP 文件。
+
+### 9.1 包结构
+
+```text
+my-gif-pet/
+  pet.json
+  idle.gif
+  click.gif
+```
+
+`pet.json`（最小可用）：
+
+```json
+{
+  "id": "my-gif-pet",
+  "name": "GIF 小宠",
+  "version": "1.0.0",
+  "minPetCoreVersion": "1.1.0",
+  "assets": [
+    {"file": "idle.gif", "kind": "gif"},
+    {"file": "click.gif", "kind": "gif"}
+  ],
+  "animations": [
+    {"name": "idle", "frames": 1, "frameMs": 1200, "loop": true,
+     "media": {"file": "idle.gif", "loop": true}},
+    {"name": "clicked", "frames": 1, "frameMs": 600, "loop": false,
+     "media": {"file": "click.gif", "loop": false}}
+  ],
+  "behaviors": [
+    {"when": {"kind": "clicked"},
+     "then": {"kind": "play", "animation": "clicked", "interrupt": true},
+     "cooldownMs": 400},
+    {"when": {"kind": "idle"}, "then": {"kind": "play", "animation": "idle"}}
+  ]
+}
+```
+
+### 9.2 字段语义
+
+| 字段 | 规则 |
+|---|---|
+| `assets[].file` | 包内**纯文件名**；不能含 `/`、`\`、`..` |
+| `assets[].kind` | `gif` / `apng` / `webp`；**不写 `sprite`**（sprite 用 `atlas`） |
+| `animations[].media.file` | 必须出现在 `assets` 里 |
+| `animations[].frames` | media 动画必须为 **1**（媒体自己播放） |
+| `animations[].frameMs` | 作为**逻辑时长**（核心用它算切换/打断；不是 GIF 的真实时长） |
+| `media.loop` | 不写就跟随动画 `loop` |
+| `media.playbackRate` | 0.1–4.0，v1 的 GIF/APNG/WebP 忽略 |
+| `fit` | 媒体先按宠物显示高度适配，再乘 `fit.scale`；`offsetX/Y` 为显示像素微调 |
+| `motion` | 与 sprite 相同；media 动画也可以声明 `walk` |
+| `lookRows` | **只允许 sprite**；media 动画 + lookRows → `pet.invalid_package` |
+| `atlasLayout` | 只描述 sprite；纯 media 包写它 → 拒绝 |
+
+### 9.3 限制
+
+- 一个动画对应一个媒体文件；**不支持从一个 GIF 内部切帧段**（需要作者先拆文件）。
+- 非 sprite 的点击命中是**外接矩形**，不是逐像素 alpha。
+- 视频（WebM/MP4）**v1 不支持**；`kind:"video"` 会明确报错，schema 预留。
+- 单素材 ≤ 8 MiB，整包 ≤ 16 MiB。
+- 旧核心遇到多媒体包：通过 `minPetCoreVersion` 拒绝（不要静默画错）。
+
+### 9.4 安装 / 读取 / 校验 / 导出
+
+| 能力 | 命令 |
+|---|---|
+| 安装 | `pet.install{spec, atlas?, assets?}`；`assets` 为 `[{file, kind, dataBase64}]` |
+| 读取 | `pet.assets{id}` → `{files:[{file, kind, dataBase64}]}`；`pet.atlas` 保留 sprite 兼容 |
+| 校验 | `pet.validate{spec, assets?}`，**无副作用**；缺素材只给警告 |
+| 导出 | `pet.export{dir, spec, assets?, overwrite?}`，写 `<dir>/<id>/pet.json` + 素材 |
+
+### 9.5 渲染
+
+- sprite：现有 `atlas + row`，逐像素 alpha 命中；
+- GIF/APNG/WebP：原生 `<img>` 播放；切换动画时显示对应文件；
+- 混合包：按当前动画选择 sprite 或媒体图层；
+- 非 sprite 的 `Frame.frame` 固定为 0（核心只负责状态机，媒体自己计时）。
+
 
 
 

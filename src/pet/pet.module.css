@@ -149,6 +149,36 @@
     overflow: hidden;
 }
 
+/* 非 sprite 素材（GIF / APNG / WebP）：本体盒子是透明容器，媒体自己画角色。
+   不强制 pixelated：GIF 可能是照片/矢量风格，交给用户素材本身。 */
+.body[data-kind='media'] {
+    background: none;
+    border-radius: 0;
+    box-shadow: none;
+    cursor: grab;
+    position: relative;
+    overflow: hidden;
+}
+
+.mediaLayer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.mediaItem {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
+}
+
+.body[data-kind='media']:active {
+    cursor: grabbing;
+}
+
 .motionLayer {
     position: absolute;
     inset: 0;
@@ -171,6 +201,10 @@
 
 /* 正在被拖：光标保持「抓住」的样子（位置由渲染器自己搬窗口，不再用系统拖动） */
 .body[data-kind='sprite'].dragging {
+    cursor: grabbing;
+}
+
+.body[data-kind='media'].dragging {
     cursor: grabbing;
 }
 

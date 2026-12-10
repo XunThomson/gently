@@ -1,16 +1,17 @@
 ---
 status: active
 kind: contract
-last_verified: 2026-11-01
+last_verified: 2026-12-10
 owner: gently
 scope: 宠物核心（pet-core）的对外契约：命令命名空间、错误码、信封形状
-tldr: pet-core **Beta 1.0.0**：独立引擎（ADR 0010），因此有独立的命令命名空间 `pet.*` 与独立错误码 `pet.*`；信封形状与音乐核心一致（`{ok, data|error, traceId}`）。本文件与音乐核心契约并列，**不是**它的章节。
+tldr: pet-core **Beta 1.1.0**：独立引擎（ADR 0010），因此有独立的命令命名空间 `pet.*` 与独立错误码 `pet.*`；信封形状与音乐核心一致（`{ok, data|error, traceId}`）。本文件与音乐核心契约并列，**不是**它的章节。
 ---
 
-# pet-core 契约（Beta 1.0.0）
+# pet-core 契约（Beta 1.1.0）
 
-> 版本：`pet-core 1.0.0`（`PET_CORE_VERSION`，与 `pet-core/Cargo.toml` 一致）。
+> 版本：`pet-core 1.1.0`（`PET_CORE_VERSION`，与 `pet-core/Cargo.toml` 一致）。
 > 1.0 起的能力面：7 条命令 / 7 个错误码 / 网格与帧条两种图集 / look 两行（Codex v2）/ 图集校验和 / 包版本兼容检查。
+> 1.1 起新增：`assets/media` 多素材（GIF / APNG / 动态 WebP）、多素材安装/读取、无副作用校验、包导出。
 
 > 与音乐核心契约的关系：**并列，不包含**。`gently-core` 的契约在
 > [`local-core-api.md`](local-core-api.md)；两个引擎互不依赖，各自被宿主消费（ADR 0010）。
@@ -46,8 +47,11 @@ tldr: pet-core **Beta 1.0.0**：独立引擎（ADR 0010），因此有独立的�
 | 命令 | 参数 | 返回 |
 |---|---|---|
 | `pet.state` | — | `{active, pets:[{id,name,version,active,mood,hungry,spec,profile,growth}], dataDir, dbPath, schemaVersion, coreVersion}`：出战宠物 + 全部已安装（**单宠物展示、多宠物存储**）。`mood`（shy/friendly/close/devoted）与 `hungry` 是**派生值**，库里只存好感与饿；`growth` 是养成账本（经验/等级/次数/连续天数/解锁，R139），等级由只增的 `xp` 派生。读之前会先结算一次时间流逝（否则「关掉一夜」的宠物在面板上仍显示不饿） |
-| `pet.install{spec, atlas?}` | `pet.json` **原文**（字符串；解析与校验都在核心）。**两种格式都收**：我们自己的格式，或 **Codex Pet v1**（`{id, displayName, spritesheetPath}`——核心补齐 8×9 网格、9 个动作与默认行为表；v2 明确报错）。`atlas` 可选 `{file, dataBase64}`：素材只收 **png/webp**、**纯文件名**、≤ 8 MiB，落在 `<data>/pet/packages/<id>/`，库里只记文件名（搬家后仍有效） | `{spec, active, hasAtlas}`；覆盖安装**保留**好感度/饱食度；坏包 → `pet.invalid_package` / `pet.limit_exceeded` |
-| `pet.atlas{id}` | — | `{file, dataBase64}` 或 `null`（没有图集）；走 base64 而不是回环 URL，是因为宠物引擎**不依赖**音乐核心的媒体代理。装的时候记过 FNV-1a 64 校验和：文件被改坏/换掉 → `pet.io_error`（渲染层据此退回程序化渲染）；文件整个丢了 → `null`（当没有图集） |
+| `pet.install{spec, atlas?, assets?}` | `pet.json` **原文**（字符串；解析与校验都在核心）。**两种格式都收**：我们自己的格式，或 **Codex Pet v1**（`{id, displayName, spritesheetPath}`——核心补齐 8×9 网格、9 个动作与默认行为表；v2 明确报错）。`atlas` 可选 `{file, dataBase64}`（sprite，png/webp，≤8 MiB）；`assets` 可选 `[{file, kind, dataBase64}]`（gif/apng/webp，单文件 ≤8 MiB，整包 ≤16 MiB），落在 `<data>/pet/packages/<id>/`，库里只记文件名（搬家后仍有效） | `{spec, active, hasAtlas}`；覆盖安装**保留**好感度/饱食度；坏包 → `pet.invalid_package` / `pet.limit_exceeded` |
+| `pet.atlas{id}` | — | `{file, dataBase64}` 或 `null`（没有图集）；走 base64 而不是回环 URL，是因为宠物引擎**不依赖**音乐核心的媒体代理。装的时候记过 FNV-1a 64 校验和：文件被改坏/换掉 → `pet.io_error`（渲染层据此退回程序化渲染）；文件整个丢了 → `null`（当没有图集）。1.1 起保留为 sprite 的兼容入口 |
+| `pet.assets{id}` | — | `{files:[{file, kind, dataBase64}]}`：全部素材（sprite + GIF/APNG/WebP）。缺文件 / 校验失败 → `pet.io_error`；没有素材 → `{files:[]}` |
+| `pet.validate{spec, atlas?, assets?}` | `spec` 为 `pet.json` 原文；`assets` 为 `[{file, kind, dataBase64}]`（可只给结构） | `{spec, specJson, warnings}`：**纯校验、不安装、不写库**；缺素材只给警告（导出前必须补齐） |
+| `pet.export{dir, spec, atlas?, assets?, overwrite?}` | `dir` 绝对路径；`overwrite` 缺省 false | `{dir, files, bytes}`：写 `<dir>/<id>/pet.json` + 素材；目标已存在且未确认 → `pet.invalid_argument`；写入失败 → `pet.io_error` |
 | `pet.tick{petId, dtMs, playing?, elapsedMs?, lyricActive?, trackHash?, pointerX?, pointerY?, clicked?, lookDir?, walkDir?}` | 一帧的输入（只读播放快照 + 指针 + 点击 + 看向哪边 + 往哪边走）。`lookDir` 是 0..15（0 = 正上、顺时针），越界按 16 取模；`walkDir` 是 -1 左 / 1 右（宿主走动时给） | `{frame:{animation,frame,x,y,flip,bubble,hitArea,look,motion}, bubble:{index,key}\|null}`：气泡只给**文案键**；`look` 是 `lookDir` 的原样回传，渲染层据此在两行 look 格里挑一格（只在待机时生效）；`motion` 是当前动画允许的位移能力（`none/walk/crawl`，R139）——宿主据此决定**能不能平移窗口** |
 | `pet.setActive{id}` | 切换出战宠物（**单宠物**：换一只就换掉前一只） | `{active}`；未安装 → `pet.not_found` |
 | `pet.interact{id, kind}` | `kind` = `feed` / `touch` | `{profile, mood, hungry, growth}`：喂食在冷却内 → `pet.invalid_argument`（消息里带剩余毫秒）；触摸在冷却内**静默忽略**。养成（R139）：**不饿时喂食不加好感**；每天有收益的喂食/触摸次数有上限，超出后仍演动画、只不加分 |
@@ -145,6 +149,26 @@ tldr: pet-core **Beta 1.0.0**：独立引擎（ADR 0010），因此有独立的�
 - 喂食：**不饿时不加好感**；每天有收益次数上限；触摸同理（动作照旧、只是不加分）；
 - 解锁：`first-feed` / `feeds-50` / `bond-friendly` / `bond-close` / `bond-devoted` / `streak-7`，
   一次性写入、不回收；`growth` 随 `pet.state` / `pet.interact` 返回。
+
+### 多素材（R150 / pet-core 1.1）
+
+`pet.json` 新增可选的 `assets[]` 与 `animations[].media`；没有它们时完全按旧的 sprite `atlas` 处理。
+
+```json
+{
+  "assets": [{"file": "idle.gif", "kind": "gif"}],
+  "animations": [{
+    "name": "idle", "frames": 1, "frameMs": 1200, "loop": true,
+    "media": {"file": "idle.gif", "loop": true}
+  }]
+}
+```
+
+- `kind ∈ sprite/gif/apng/webp/video`；`pet.json.assets` 不接受 `sprite`（sprite 用 `atlas`），v1 不接受 `video`；
+- `media.file` 必须出现在 `assets`；media 动画的 `frames` 必须为 1，`frameMs` 是**逻辑时长**；
+- 非 sprite 的命中区是外接矩形；`lookRows` 只允许 sprite；
+- 单素材 ≤ 8 MiB，整包 ≤ 16 MiB；旧包无 `assets/media` 时零迁移；
+- `pet.install` 可传 `assets: [{file, kind, dataBase64}]`；`pet.assets` 返回全部素材；`pet.validate` 无副作用；`pet.export` 写完整包。
 
 ## 3. 与音乐核心的边界
 

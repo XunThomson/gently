@@ -16,7 +16,7 @@ import {coreAvailable, coreSystem} from './core.bridge';
 import {invokeHostEntry, isHost} from './host';
 
 /** 选择器作用域：不同入口各自记一份「最近目录」 */
-export type PathScope = 'scan' | 'download' | 'dataDir' | 'plugin' | 'skin' | 'backup';
+export type PathScope = 'scan' | 'download' | 'dataDir' | 'plugin' | 'skin' | 'backup' | 'pet';
 
 /** 交互式选择是否可用（需要本机核心提供目录枚举）。 */
 export function pathPickerAvailable(): boolean {

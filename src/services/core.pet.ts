@@ -26,6 +26,27 @@ export interface PetAtlasLayoutDto {
     rows: number;
 }
 
+/** 宠物包素材类型（sprite 是旧图集；其余是 R150 的多媒体类型） */
+export type PetAssetKind = 'sprite' | 'gif' | 'apng' | 'webp' | 'video';
+
+/** `pet.json.assets[]` 的元数据（不含字节） */
+export interface PetAssetDto {
+    file: string;
+    kind: PetAssetKind;
+}
+
+/** 一个动画绑定的媒体文件 */
+export interface PetAnimationMediaDto {
+    file: string;
+    loop?: boolean | null;
+    playbackRate?: number | null;
+}
+
+/** 安装/校验用的素材载荷（base64） */
+export interface PetAssetInputDto extends PetAssetDto {
+    dataBase64: string;
+}
+
 /** 某一行的显示适配（解决「同一张图集里各行画得大小不一」，见 docs/pet-package.md） */
 export interface PetAnimationFitDto {
     /** 相对整格的倍数（1 = 原样） */
@@ -50,6 +71,8 @@ export interface PetAnimationDto {
      * 必须原地播放。不声明时遵循旧包兼容规则（整包全 walk）。
      */
     motion?: 'none' | 'walk' | 'crawl' | null;
+    /** 非 sprite 素材（GIF/APNG/WebP）；不写就是 atlas + row 的 sprite 动画 */
+    media?: PetAnimationMediaDto | null;
 }
 
 export interface PetSpecDto {
@@ -64,6 +87,8 @@ export interface PetSpecDto {
     animations: PetAnimationDto[];
     behaviors?: unknown[];
     minPetCoreVersion?: string;
+    /** 非 sprite 素材清单（R150）；sprite 图集仍用 atlas 字段 */
+    assets?: PetAssetDto[];
 }
 
 /** 跨会话资料（好感度 / 饱食度） */
@@ -213,16 +238,55 @@ export const petService = {
      * `spec` 传 **JSON 原文**：解析与校验都在核心里（前端不预解析，
      * 否则「前端说合法、核心说非法」会变成两种真相）。
      * `atlas` 可选：`{file, dataBase64}`，核心只收 png/webp、纯文件名、≤ 8 MiB。
+     * `assets` 可选：GIF/APNG/WebP 多素材（R150）。
      */
-    install: (spec: string, atlas?: {file: string; dataBase64: string}) =>
-        petInvoke<{spec: PetSpecDto; active: string | null; hasAtlas: boolean}>(
-            'pet.install',
-            atlas ? {spec, atlas} : {spec},
-        ),
+    install: (
+        spec: string,
+        atlas?: {file: string; dataBase64: string},
+        assets?: PetAssetInputDto[],
+    ) =>
+        petInvoke<{spec: PetSpecDto; active: string | null; hasAtlas: boolean}>('pet.install', {
+            spec,
+            ...(atlas ? {atlas} : {}),
+            ...(assets && assets.length > 0 ? {assets} : {}),
+        }),
 
     /** 取宠物图集（没有图集回 `null`；失败照常走信封） */
     atlas: (id: string) =>
         petInvoke<{file: string; dataBase64: string} | null>('pet.atlas', {id}),
+
+    /** 取宠物的全部素材（sprite + GIF/APNG/WebP） */
+    assets: (id: string) =>
+        petInvoke<{files: Array<{file: string; kind: PetAssetKind; dataBase64: string}>}>(
+            'pet.assets',
+            {id},
+        ),
+
+    /**
+     * 纯校验：不安装、不写库。`assets` 可只带元数据（不传 dataBase64）时只做结构校验。
+     */
+    validate: (spec: string, assets?: PetAssetInputDto[], atlas?: {file: string; dataBase64: string}) =>
+        petInvoke<{spec: PetSpecDto; specJson: string; warnings: string[]}>('pet.validate', {
+            spec,
+            ...(atlas ? {atlas} : {}),
+            ...(assets && assets.length > 0 ? {assets} : {}),
+        }),
+
+    /** 把完整 Pet 包写到用户选择的目录 */
+    export: (
+        dir: string,
+        spec: string,
+        atlas?: {file: string; dataBase64: string},
+        assets?: PetAssetInputDto[],
+        overwrite = false,
+    ) =>
+        petInvoke<{dir: string; files: string[]; bytes: number}>('pet.export', {
+            dir,
+            spec,
+            overwrite,
+            ...(atlas ? {atlas} : {}),
+            ...(assets && assets.length > 0 ? {assets} : {}),
+        }),
 
     setActive: (id: string) => petInvoke<{active: string | null}>('pet.setActive', {id}),
 

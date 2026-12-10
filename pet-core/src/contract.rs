@@ -15,13 +15,16 @@
 ///
 /// 顺序按字典序：diff 与守卫比对都更好读。
 pub const PET_COMMAND_NAMES: &[&str] = &[
+    "pet.assets",
     "pet.atlas",
+    "pet.export",
     "pet.install",
     "pet.interact",
     "pet.remove",
     "pet.setActive",
     "pet.state",
     "pet.tick",
+    "pet.validate",
 ];
 
 /// 是否为宠物域已登记的命令

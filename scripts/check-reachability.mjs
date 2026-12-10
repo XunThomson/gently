@@ -67,11 +67,7 @@ const DELIBERATE_ACTIONS = {
  * 暂时移出设置；内置宠物不需要它们，未来由独立的宠物控制面板窗口接回。
  * `pet.state` / `pet.tick` / `pet.atlas` / `pet.interact` 仍在渲染器里。
  */
-const DELIBERATE_PET = {
-    'pet.install': 'R145 设置页宠物组只留启用；安装自定义宠物包后续由独立控制面板接回',
-    'pet.setActive': 'R145 设置页宠物组只留启用；多宠物切换后续由独立控制面板接回',
-    'pet.remove': 'R145 设置页宠物组只留启用；卸载自定义宠物后续由独立控制面板接回',
-};
+const DELIBERATE_PET = {};
 
 /** 递归收集源码文件 */
 function sourceFiles(dir, {exclude = []} = {}) {
@@ -463,12 +459,16 @@ const petServiceSource = readFileSync(join(root, petServicePath), 'utf8');
 
 /* 界面对应的方法名（命令 → 门面方法）：M1 的渲染适配器会调其中几个 */
 const PET_METHODS = {
+    'pet.assets': 'assets',
     'pet.atlas': 'atlas',
+    'pet.export': 'export',
+    'pet.install': 'install',
     'pet.state': 'state',
     'pet.tick': 'tick',
     'pet.setActive': 'setActive',
     'pet.interact': 'interact',
     'pet.remove': 'remove',
+    'pet.validate': 'validate',
 };
 
 /* 界面侧文件里的文本（`uiSources` 已经排除了 services / store） */

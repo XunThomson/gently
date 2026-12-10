@@ -200,6 +200,7 @@ fn invalid_specs_are_rejected_with_readable_reasons() {
             row: None,
             fit: None,
             motion: None,
+            media: None,
         });
     }
     assert_eq!(spec.validate().unwrap_err().code.as_str(), "pet.limit_exceeded");

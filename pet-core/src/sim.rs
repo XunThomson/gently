@@ -382,6 +382,7 @@ impl Sim {
             row: None,
             fit: None,
             motion: None,
+            media: None,
         };
         let animation = self
             .spec

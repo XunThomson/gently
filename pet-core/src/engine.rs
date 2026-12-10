@@ -18,8 +18,8 @@ use std::path::{Path, PathBuf};
 use crate::error::{PetError, PetResult};
 use crate::profile::{PetProfile, PetProfileLimits};
 use crate::sim::{Frame, Input, Sim};
-use crate::spec::PetSpec;
-use crate::store::PetStore;
+use crate::spec::{AssetKind, PetSpec};
+use crate::store::{PetAssetRecord, PetStore};
 
 /// 每推进多少帧把资料写回磁盘（写后置：既不每帧写盘，也不会丢太多）。
 const PERSIST_EVERY_TICKS: u32 = 200;
@@ -34,8 +34,10 @@ struct Runtime {
     ticks_since_save: u32,
 }
 
-/// 图集体积上限（与整包上限一致：8 MiB）
-pub const MAX_ATLAS_BYTES: usize = crate::spec::MAX_PACKAGE_BYTES as usize;
+/// 图集体积上限（单文件；整包上限见 `spec::MAX_PACKAGE_BYTES`）
+pub const MAX_ATLAS_BYTES: usize = 8 * 1024 * 1024;
+/// 单个非 sprite 素材体积上限（与图集一致）
+pub const MAX_ASSET_BYTES: usize = 8 * 1024 * 1024;
 
 /// 宠物图集输入（M2）：文件名 + 字节。
 #[derive(Debug, Clone)]
@@ -47,29 +49,59 @@ pub struct PetAtlasInput {
 impl PetAtlasInput {
     /// 校验并归一化文件名：纯文件名 + png/webp + 体积上限。
     pub fn validate(&self) -> PetResult<String> {
-        let file = self.file.trim().to_string();
-        if !crate::spec::is_plain_file_name(&file) {
-            return Err(PetError::invalid_package(
-                "图集文件名只能是包内的纯文件名（不允许路径分隔符或 ..）",
-            ));
-        }
-        let lower = file.to_ascii_lowercase();
-        if !(lower.ends_with(".png") || lower.ends_with(".webp")) {
-            return Err(PetError::invalid_package(
-                "图集只支持 png / webp（视频类素材耗电且成本高，暂不支持）",
-            ));
-        }
-        if self.data.is_empty() {
-            return Err(PetError::invalid_package("图集文件是空的"));
-        }
-        if self.data.len() > MAX_ATLAS_BYTES {
-            return Err(PetError::limit_exceeded(format!(
-                "图集超过上限（{} > {MAX_ATLAS_BYTES} 字节）",
-                self.data.len()
-            )));
-        }
-        Ok(file)
+        validate_asset_file(&self.file, AssetKind::Sprite, self.data.len())?;
+        Ok(self.file.trim().to_string())
     }
+}
+
+/// 非 sprite 素材输入（GIF / APNG / WebP；视频在 v1 明确拒绝）。
+#[derive(Debug, Clone)]
+pub struct PetAssetInput {
+    pub file: String,
+    pub kind: AssetKind,
+    pub data: Vec<u8>,
+}
+
+impl PetAssetInput {
+    pub fn validate(&self) -> PetResult<String> {
+        if self.kind == AssetKind::Sprite {
+            return Err(PetError::invalid_package(
+                "sprite 图集用 atlas 传入，不要放进 assets",
+            ));
+        }
+        validate_asset_file(&self.file, self.kind, self.data.len())?;
+        Ok(self.file.trim().to_string())
+    }
+}
+
+fn validate_asset_file(file: &str, kind: AssetKind, bytes: usize) -> PetResult<()> {
+    let file = file.trim();
+    if !crate::spec::is_plain_file_name(file) {
+        return Err(PetError::invalid_package(format!(
+            "素材文件名只能是包内纯文件名：{file}"
+        )));
+    }
+    if kind == AssetKind::Video {
+        return Err(PetError::invalid_package(
+            "视频类素材将在后续版本支持（当前支持 png / webp / gif / apng / 动态 webp）",
+        ));
+    }
+    if !kind.accepts_file(file) {
+        return Err(PetError::invalid_package(format!(
+            "素材类型 {} 与文件名不匹配：{file}",
+            kind.as_str()
+        )));
+    }
+    if bytes == 0 {
+        return Err(PetError::invalid_package("素材文件是空的"));
+    }
+    let limit = if kind == AssetKind::Sprite { MAX_ATLAS_BYTES } else { MAX_ASSET_BYTES };
+    if bytes > limit {
+        return Err(PetError::limit_exceeded(format!(
+            "素材超过单文件上限（{bytes} > {limit} 字节）"
+        )));
+    }
+    Ok(())
 }
 
 /// 宠物引擎。
@@ -124,25 +156,30 @@ impl Engine {
     /// 覆盖安装**保留**已有资料（好感度/饱食度/时间戳），只更新规格与名字：
     /// 用户升级宠物包不该把养了很久的好感清零。
     pub fn install(&mut self, spec_json: &str, now_ms: u64) -> PetResult<PetSpec> {
-        self.install_with_atlas(spec_json, None, now_ms)
+        self.install_with_assets(spec_json, None, Vec::new(), now_ms)
     }
 
-    /// 安装宠物包（可带图集素材）。
-    ///
-    /// 图集是**用户提供的不可信数据**，因此在这里一次性把关（M2）：
-    /// - 文件名必须是**纯文件名**（与皮肤背景同一条规则：不允许路径）；
-    /// - 只接受 png / webp；
-    /// - 体积上限 `MAX_ATLAS_BYTES`（8 MiB，与整包上限一致）；
-    /// - 素材落在 `<数据目录>/packages/<id>/<文件名>`，库里只记文件名（不记绝对路径，
-    ///   这样整个数据目录搬家后仍然有效）。
-    ///
-    /// **两种格式都收**（M5）：我们自己的 `pet.json`，以及 Codex Pet v1 的
-    /// `{id, displayName, spritesheetPath}`——后者由 `codex::CodexManifest` 补成完整规格。
-    /// 判定与翻译都在核心里，宿主只管把 JSON 原文交进来。
+    /// 兼容旧调用：只装图集（sprite 包）。
     pub fn install_with_atlas(
         &mut self,
         spec_json: &str,
         atlas: Option<PetAtlasInput>,
+        now_ms: u64,
+    ) -> PetResult<PetSpec> {
+        self.install_with_assets(spec_json, atlas, Vec::new(), now_ms)
+    }
+
+    /// 安装宠物包（sprite 图集 + 任意非 sprite 素材）。
+    ///
+    /// 所有素材都是**用户提供的不可信数据**，这里一次性把关：
+    /// - 文件名纯文件名、类型与扩展名匹配、单文件 ≤ 8 MiB、整包 ≤ 16 MiB；
+    /// - `pet.json.assets` 引用的文件必须全部提供，且不能多出未声明的文件；
+    /// - 先写临时目录再原子替换 `packages/<id>/`，失败不留下半个包。
+    pub fn install_with_assets(
+        &mut self,
+        spec_json: &str,
+        atlas: Option<PetAtlasInput>,
+        assets: Vec<PetAssetInput>,
         now_ms: u64,
     ) -> PetResult<PetSpec> {
         /* 规格本身也是不可信数据：先卡体积，再谈解析（512 KiB 足够 32 个动画 + 128 条行为） */
@@ -158,6 +195,60 @@ impl Engine {
         } else {
             PetSpec::from_json(spec_json)?
         };
+
+        /* 素材与规格必须一一对应：缺文件、多文件、类型不符都在落盘前拒绝 */
+        let expected: std::collections::BTreeMap<&str, AssetKind> =
+            spec.assets.iter().map(|asset| (asset.file.as_str(), asset.kind)).collect();
+        let mut provided = std::collections::BTreeMap::new();
+        let mut total_bytes = atlas.as_ref().map_or(0, |input| input.data.len());
+        if let Some(input) = &atlas {
+            let file = input.validate()?;
+            if !spec.atlas.is_empty() && file != spec.atlas {
+                return Err(PetError::invalid_package(format!(
+                    "图集文件名与 pet.json 不一致：{file} ≠ {}",
+                    spec.atlas
+                )));
+            }
+            if provided.insert(file, AssetKind::Sprite).is_some() {
+                return Err(PetError::invalid_package("素材文件重复"));
+            }
+        }
+        for input in &assets {
+            let file = input.validate()?;
+            total_bytes = total_bytes.saturating_add(input.data.len());
+            if provided.insert(file, input.kind).is_some() {
+                return Err(PetError::invalid_package("素材文件重复"));
+            }
+        }
+        if total_bytes as u64 > crate::spec::MAX_PACKAGE_BYTES {
+            return Err(PetError::limit_exceeded(format!(
+                "宠物包超过上限（{total_bytes} > {} 字节）",
+                crate::spec::MAX_PACKAGE_BYTES
+            )));
+        }
+        for (file, kind) in &expected {
+            match provided.get(*file) {
+                Some(actual) if actual == kind => {}
+                Some(_) => {
+                    return Err(PetError::invalid_package(format!(
+                        "素材类型与 pet.json 不一致：{file}"
+                    )))
+                }
+                None => {
+                    return Err(PetError::invalid_package(format!(
+                        "pet.json 声明的素材没有提供：{file}"
+                    )))
+                }
+            }
+        }
+        for file in provided.keys() {
+            if *file != spec.atlas && !expected.contains_key(file.as_str()) {
+                return Err(PetError::invalid_package(format!(
+                    "提供了 pet.json 未声明的素材：{file}"
+                )));
+            }
+        }
+
         let existing = self.store.load_pet(&spec.id)?;
         let profile = match existing {
             Some((_, mut profile)) => {
@@ -168,19 +259,65 @@ impl Engine {
             None => PetProfile::new(&spec.id, &spec.name, now_ms),
         };
 
-        if let Some(input) = &atlas {
-            let file = input.validate()?;
+        let mut records: Vec<PetAssetRecord> = Vec::new();
+        if atlas.is_some() || !assets.is_empty() {
+            /* 先写临时目录，再原子替换：失败时旧包还在 */
+            let packages_root = self
+                .store
+                .package_dir(&spec.id)
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| self.store.root().join("packages"));
+            std::fs::create_dir_all(&packages_root)?;
             let dir = self.store.package_dir(&spec.id);
-            std::fs::create_dir_all(&dir)?;
-            std::fs::write(dir.join(&file), &input.data)?;
-            self.store.set_atlas(&spec.id, &file)?;
-            /* 记下校验和：以后读到不一样的内容，说明文件被改坏/换掉了，
-               与其把坏图当成素材画出来，不如明确报错让渲染层退回程序化渲染 */
-            self.store.set_meta(
-                &atlas_checksum_key(&spec.id),
-                &crate::checksum::fingerprint(&input.data),
-            )?;
+            let temp = packages_root.join(format!(".{}.tmp-{now_ms}", spec.id));
+            let _ = std::fs::remove_dir_all(&temp);
+            std::fs::create_dir_all(&temp)?;
+
+            let write = |input: &[u8], file: &str| -> PetResult<()> {
+                std::fs::write(temp.join(file), input)?;
+                Ok(())
+            };
+            if let Some(input) = &atlas {
+                let file = input.validate()?;
+                write(&input.data, &file)?;
+                records.push(PetAssetRecord {
+                    file: file.clone(),
+                    kind: AssetKind::Sprite,
+                    bytes: input.data.len() as u64,
+                    checksum: crate::checksum::fingerprint(&input.data),
+                });
+                self.store.set_atlas(&spec.id, &file)?;
+                self.store.set_meta(
+                    &atlas_checksum_key(&spec.id),
+                    &crate::checksum::fingerprint(&input.data),
+                )?;
+            }
+            for input in &assets {
+                let file = input.validate()?;
+                write(&input.data, &file)?;
+                records.push(PetAssetRecord {
+                    file,
+                    kind: input.kind,
+                    bytes: input.data.len() as u64,
+                    checksum: crate::checksum::fingerprint(&input.data),
+                });
+            }
+
+            if dir.exists() {
+                std::fs::remove_dir_all(&dir)?;
+            }
+            std::fs::rename(&temp, &dir)?;
+            if atlas.is_none() {
+                self.store.clear_atlas(&spec.id)?;
+                let _ = self.store.delete_meta(&atlas_checksum_key(&spec.id));
+            }
+        } else {
+            /* 没有素材（旧测试 / 程序化渲染）：不碰文件系统；清掉旧素材记录 */
+            self.store.clear_atlas(&spec.id)?;
+            let _ = self.store.delete_meta(&atlas_checksum_key(&spec.id));
         }
+        self.store.replace_assets(&spec.id, &records)?;
 
         self.store.save_pet(&spec, &profile)?;
         // 重新领养后状态机重建（规格可能变了）
@@ -342,6 +479,42 @@ impl Engine {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(err) => Err(PetError::io(format!("读取宠物图集失败：{err}"))),
         }
+    }
+
+    /// 读某只宠物的全部素材（sprite + GIF/APNG/WebP）：`(文件名, 类型, 字节)`。
+    pub fn assets_of(&self, id: &str) -> PetResult<Vec<(String, AssetKind, Vec<u8>)>> {
+        let records = self.store.list_assets(id)?;
+        let dir = self.store.package_dir(id);
+        let mut out = Vec::with_capacity(records.len());
+        for record in records {
+            let path = dir.join(&record.file);
+            let bytes = match std::fs::read(&path) {
+                Ok(bytes) => bytes,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    return Err(PetError::io(format!(
+                        "宠物素材缺失：{}",
+                        record.file
+                    )))
+                }
+                Err(err) => {
+                    return Err(PetError::io(format!(
+                        "读取宠物素材失败（{}）：{err}",
+                        record.file
+                    )))
+                }
+            };
+            if !record.checksum.is_empty() {
+                let actual = crate::checksum::fingerprint(&bytes);
+                if actual != record.checksum {
+                    return Err(PetError::io(format!(
+                        "宠物素材校验失败（文件被改动或损坏）：{}",
+                        record.file
+                    )));
+                }
+            }
+            out.push((record.file, record.kind, bytes));
+        }
+        Ok(out)
     }
 
     /// 把在内存里推进过的资料立即写回（宿主在退出/切宠前调用）。

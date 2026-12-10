@@ -16,8 +16,8 @@ use crate::version::Version;
 pub const MAX_ANIMATIONS: usize = 32;
 /// 单个动画最多多少帧
 pub const MAX_FRAMES_PER_ANIMATION: usize = 512;
-/// 宠物包（素材 + json）的总体积上限：8 MiB
-pub const MAX_PACKAGE_BYTES: u64 = 8 * 1024 * 1024;
+/// 宠物包（素材 + json）的总体积上限：16 MiB（R150 多素材；单文件仍限 8 MiB）
+pub const MAX_PACKAGE_BYTES: u64 = 16 * 1024 * 1024;
 /// 气泡文案键的长度上限
 pub const MAX_TEXT_KEY_LEN: usize = 64;
 /// 网格图集最多多少列 / 行（防呆上限，不是能力上限）
@@ -126,6 +126,76 @@ pub struct Animation {
     /// 这一行动画允许的位移能力（R139；不写见 `Motion` 的兼容规则）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<Motion>,
+    /// 非 sprite 素材（GIF / APNG / 动态 WebP / 预留视频）：一个动画绑定一个文件。
+    ///
+    /// 没有它 = 走 `atlas` + `row` 的 sprite 路径（旧包零迁移）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<AnimationMedia>,
+}
+
+/// 非 sprite 素材类型。`sprite` 只出现在存储/API 层，不出现在 `pet.json.assets` 里
+/// （sprite 仍由 `atlas` 字段表达）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AssetKind {
+    /// 图集（旧包/混合包里的 sprite 行）；`pet.json.assets` 不接受它
+    Sprite,
+    Gif,
+    Apng,
+    Webp,
+    /// 预留：v1 校验会明确拒绝
+    Video,
+}
+
+impl AssetKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Sprite => "sprite",
+            Self::Gif => "gif",
+            Self::Apng => "apng",
+            Self::Webp => "webp",
+            Self::Video => "video",
+        }
+    }
+
+    /// 该类型允许的文件扩展名（小写，不含点）
+    pub const fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Self::Sprite => &["png", "webp"],
+            Self::Apng => &["png"],
+            Self::Gif => &["gif"],
+            Self::Webp => &["webp"],
+            Self::Video => &["webm"],
+        }
+    }
+
+    pub fn accepts_file(self, file: &str) -> bool {
+        let lower = file.to_ascii_lowercase();
+        self.extensions().iter().any(|extension| lower.ends_with(&format!(".{extension}")))
+    }
+}
+
+/// 包内素材条目（`pet.json.assets[]`）
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PetAsset {
+    /// 包内纯文件名
+    pub file: String,
+    pub kind: AssetKind,
+}
+
+/// 一个动画绑定的媒体文件
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnimationMedia {
+    /// 必须出现在 `PetSpec.assets` 里
+    pub file: String,
+    /// 不写就跟随动画的 `loop`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#loop: Option<bool>,
+    /// 视频/动画播放速度（0.1–4.0；v1 的 GIF/APNG/WebP 忽略）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback_rate: Option<f32>,
 }
 
 /// 网格图集（多行 sprite sheet）：每格 `frameWidth × frameHeight`，一行一个动画。
@@ -230,6 +300,9 @@ pub struct PetSpec {
     /// 宠物核心的最低版本要求（语义化版本字符串，M0 只做非空校验）
     #[serde(default)]
     pub min_pet_core_version: String,
+    /// 非 sprite 素材清单（GIF / APNG / WebP / 预留视频）。旧包为空。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<PetAsset>,
 }
 
 impl PetSpec {
@@ -328,6 +401,7 @@ impl PetSpec {
                 "atlas 只能是包内的纯文件名（不允许路径分隔符或 ..）",
             ));
         }
+        self.validate_assets()?;
         self.validate_atlas_layout()?;
         self.validate_motion()?;
         Ok(())
@@ -362,7 +436,8 @@ impl PetSpec {
             .animations
             .iter()
             .any(|animation| matches!(animation.motion, Some(Motion::Walk | Motion::Crawl)));
-        if !has_movable {
+        let has_media = self.animations.iter().any(|animation| animation.media.is_some());
+        if !has_movable && !has_media {
             return Err(PetError::invalid_package(
                 "声明了动画 motion，但没有任何 walk / crawl 动画（宠物将永远无法移动）",
             ));
@@ -419,6 +494,98 @@ impl PetSpec {
         Ok(())
     }
 
+    /// 非 sprite 素材清单与动画引用（R150 多类型）。
+    fn validate_assets(&self) -> PetResult<()> {
+        if self.assets.len() > MAX_ANIMATIONS {
+            return Err(PetError::limit_exceeded(format!(
+                "素材数量超过上限（{} > {MAX_ANIMATIONS}）",
+                self.assets.len()
+            )));
+        }
+        let mut files = BTreeSet::new();
+        for asset in &self.assets {
+            if !is_plain_file_name(&asset.file) {
+                return Err(PetError::invalid_package(format!(
+                    "素材文件名只能是包内纯文件名：{}",
+                    asset.file
+                )));
+            }
+            if !files.insert(asset.file.as_str()) {
+                return Err(PetError::invalid_package(format!(
+                    "素材文件重复：{}",
+                    asset.file
+                )));
+            }
+            if asset.kind == AssetKind::Sprite {
+                return Err(PetError::invalid_package(
+                    "sprite 图集用 atlas 字段表达，不要放进 assets",
+                ));
+            }
+            if asset.kind == AssetKind::Video {
+                return Err(PetError::invalid_package(
+                    "视频类素材将在后续版本支持（当前支持 gif / apng / webp）",
+                ));
+            }
+            if !asset.kind.accepts_file(&asset.file) {
+                return Err(PetError::invalid_package(format!(
+                    "素材类型 {} 与文件名不匹配：{}（应为 .{}）",
+                    asset.kind.as_str(),
+                    asset.file,
+                    asset.kind.extensions().join(" / .")
+                )));
+            }
+        }
+
+        let has_media = self.animations.iter().any(|animation| animation.media.is_some());
+        if has_media && self.look_rows.is_some() {
+            return Err(PetError::invalid_package(
+                "lookRows 只支持 sprite 动画；animated 素材暂不支持 look",
+            ));
+        }
+        let has_sprite = self
+            .animations
+            .iter()
+            .any(|animation| animation.media.is_none());
+        if !has_sprite && self.atlas_layout.is_some() {
+            return Err(PetError::invalid_package(
+                "纯 animated 素材包不能写 atlasLayout（它只描述 sprite 网格）",
+            ));
+        }
+
+        for animation in &self.animations {
+            let Some(media) = &animation.media else {
+                continue;
+            };
+            if !files.contains(media.file.as_str()) {
+                return Err(PetError::invalid_package(format!(
+                    "动画 {} 引用了不存在的素材：{}",
+                    animation.name, media.file
+                )));
+            }
+            if animation.row.is_some() {
+                return Err(PetError::invalid_package(format!(
+                    "动画 {} 同时写了 media 和 row：animated 素材不看行号",
+                    animation.name
+                )));
+            }
+            if animation.frames != 1 {
+                return Err(PetError::invalid_package(format!(
+                    "动画 {} 使用 media 时逻辑帧数必须为 1（frameMs 作为时长，媒体自己播放）",
+                    animation.name
+                )));
+            }
+            if let Some(rate) = media.playback_rate {
+                if !(0.1..=4.0).contains(&rate) {
+                    return Err(PetError::invalid_package(format!(
+                        "动画 {} 的 playbackRate 必须在 0.1–4.0",
+                        animation.name
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// 网格图集的自洽性：格子尺寸、行列上限、每个动画落在自己的行里。
     fn validate_atlas_layout(&self) -> PetResult<()> {
         let Some(layout) = &self.atlas_layout else {
@@ -447,6 +614,9 @@ impl PetSpec {
             ));
         }
         for (index, animation) in self.animations.iter().enumerate() {
+            if animation.media.is_some() {
+                continue;
+            }
             if animation.frames > layout.columns as usize {
                 return Err(PetError::invalid_package(format!(
                     "动画 {} 有 {} 帧，但一行只有 {} 格",
