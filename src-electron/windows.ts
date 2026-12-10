@@ -6,7 +6,7 @@
  * 在 Electron 下是恒等变换，不需要第二套分支。
  */
 
-import {app, BrowserWindow, screen, shell, type WebContents} from 'electron';
+import {BrowserWindow, screen, shell, type WebContents} from 'electron';
 import {
     APP_ORIGIN,
     IPC,
