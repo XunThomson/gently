@@ -152,23 +152,7 @@ tldr: pet-core **Beta 1.1.0**：独立引擎（ADR 0010），因此有独立的�
 
 ### 多素材（R150 / pet-core 1.1）
 
-`pet.json` 新增可选的 `assets[]` 与 `animations[].media`；没有它们时完全按旧的 sprite `atlas` 处理。
-
-```json
-{
-  "assets": [{"file": "idle.gif", "kind": "gif"}],
-  "animations": [{
-    "name": "idle", "frames": 1, "frameMs": 1200, "loop": true,
-    "media": {"file": "idle.gif", "loop": true}
-  }]
-}
-```
-
-- `kind ∈ sprite/gif/apng/webp/video`；`pet.json.assets` 不接受 `sprite`（sprite 用 `atlas`），v1 不接受 `video`；
-- `media.file` 必须出现在 `assets`；media 动画的 `frames` 必须为 1，`frameMs` 是**逻辑时长**；
-- 非 sprite 的命中区是外接矩形；`lookRows` 只允许 sprite；
-- 单素材 ≤ 8 MiB，整包 ≤ 16 MiB；旧包无 `assets/media` 时零迁移；
-- `pet.install` 可传 `assets: [{file, kind, dataBase64}]`；`pet.assets` 返回全部素材；`pet.validate` 无副作用；`pet.export` 写完整包。
+`pet.json` 可选 `assets[]` 与 `animations[].media`；无它们=旧 sprite。`assets` 不含 sprite、v1 不含 video；media 动画 `frames=1`、`frameMs` 为逻辑时长；非 sprite 命中为矩形，`lookRows` 仅 sprite；单素材 ≤8 MiB、整包 ≤16 MiB。完整字段见 [`pet-media.md`](../pet-media.md)。
 
 ## 3. 与音乐核心的边界
 
@@ -180,12 +164,7 @@ tldr: pet-core **Beta 1.1.0**：独立引擎（ADR 0010），因此有独立的�
 
 ## 4. 守卫现状
 
-| 守卫 | 覆盖范围 | 状态 |
-|---|---|---|
-| 契约一致性（`scripts/check-commands.mjs`） | 命令清单 ↔ 文档表格 ↔ `PET_COMMAND_NAMES` ↔ 前端字面量；错误码 ↔ 文档 | ✅ 已覆盖（R89 起） |
-| 独立性（`scripts/check-pet-independence.mjs`） | 无 `gently-core` / 无 `tauri` / 无仓内相对依赖 / 自带 `pet.db` | ✅ 已覆盖 |
-| 界面可达性（`scripts/check-reachability.mjs`） | 每条宠物命令：有服务封装 + 有界面调用（或登记为有意留白 `DELIBERATE_PET`） | ✅ R90 起覆盖；M2 起 **7 条全部有界面入口**（管理面板：state/install/setActive/remove；渲染器：tick/atlas；点击：interact），留白 0 条 |
-| 命令分发测试（`pet-core/tests/dispatch.rs`） | 每条登记的命令都真的能分发；未知命令给可读错误 | ✅ |
+`check-commands`（命令/错误码）、`check-pet-independence`（无耦合）、`check-reachability`（10 条命令均有界面入口）、`tests/dispatch.rs`（每条命令可分发）均在 `pnpm verify` 内执行。
 
 
 

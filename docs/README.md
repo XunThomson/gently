@@ -50,6 +50,7 @@ tldr: 先读 AGENTS.md §0 → 本页 → 只打开 1–2 份相关文档；逐�
 | [`ANDROID-STORAGE.md`](ANDROID-STORAGE.md) | 数据在哪、导入副本、`content://` 取舍、删除保护 | active |
 | [`pet.md`](pet.md) | 宠物使用说明、调试面板、已知边界 | active |
 | [`pet-package.md`](pet-package.md) | `pet.json` + 图集规范、校验与兼容 | active |
+| [`pet-media.md`](pet-media.md) | GIF / APNG / 动态 WebP 多素材规范、字段与限制 | active |
 | [`DESIGN-REUSE.md`](DESIGN-REUSE.md) | 可沿用到安卓 / pet-core 的概念与工程约定 | reference |
 
 ## 3. 决策记录（ADR）

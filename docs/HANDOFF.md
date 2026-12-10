@@ -123,11 +123,14 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
 - gotchas `check:` 补齐（2026-12-08）：95 条全部带 `check:`（3 `test:` / 8 `script:` / 74 `none:` 带复核日期），lessons 错误 85 → 0，**基线随之清空**；`pnpm verify` 11 步全绿。
 - 干净夹具 0 error、坏夹具 5 类各命中一次（检查器自身验收，记录在 skill 的 CHANGELOG）。
 
-## 9. R150 未提交改动（本会话，owner: lead，2026-12-08）
+## 9. R150 已提交改动（本会话，owner: lead）
 
-范围：宠物控制面板窗口化 + debug 开发面板 + 宠物单独启动。可回滚：`git checkout -- <下列文件>`；
-新文件直接删除即可（`src-tauri/tauri.pet.conf.json` / `src/utils/petGrowth.ts` /
-`src/widgets/pet-dev-panel/`）。
+已提交：
+
+- `de5a944`：控制面板窗口化 + debug 开发面板 + `pnpm pet:dev`；
+- `0a96ff1`：pet-core 1.1 多素材（GIF/APNG/WebP）+ 当前包校验/导出 + 开发面板媒体草稿。
+
+回滚：按提交 `git revert <hash>`；新文件随提交删除。下面列的是第一批改动范围（第二批见 `git show 0a96ff1 --stat`）。
 
 - `src/widgets/pet-panel/index.tsx`、`src/widgets/pet-panel/pet-panel.module.css`：面板改成普通窗口
   （拖动/缩放/置顶/最小化/关闭、几何记忆、锁定入口、养成状态）。
@@ -155,7 +158,7 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
   `docs/contracts/commands-host-and-import.md`、`docs/gotchas/tauri.md`（新增 G99）、
   `docs/archive/rounds/R146-R157.md`、`docs/STATE.md`、`docs/README.md`：文档同步。
 - 预存未提交项（非本会话）：`pets/gently-mascot/atlas.png`、`pets/gently-mascot/atlas_.png`、
-  `examples/tmp.md` 仍按 §5.1 处理，不要提交。
+  `examples/tmp.md`、`src/widgets/pet-dev-panel/index_.tsx`（Page 草稿）仍按 §5.1 处理，不要提交。
 
 验证：`pnpm typecheck`、`pnpm smoke`（644）、`pnpm check:pet`、`pnpm check:contract`、
 `pnpm docs:check`、`pnpm verify:docs` 通过；`pnpm pet:dev` 实测只有宠物 + 面板 + 开发面板，
