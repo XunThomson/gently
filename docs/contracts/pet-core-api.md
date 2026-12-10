@@ -81,7 +81,7 @@ tldr: pet-core **Beta 1.1.0**：独立引擎（ADR 0010），因此有独立的�
 | `atlasLayout{frameWidth, frameHeight, columns, rows}` | 网格图集：每格 `frameWidth × frameHeight`，**一行一个动画**；缺省则按**单行帧条**（总帧数 = 各动画 `frames` 之和，横向等分）解释 |
 | `animations[].row` | 该动画在网格里的行号（0 起）；**不写按声明顺序取行**；只能配 `atlasLayout` |
 | `animations[].fit{scale, offsetX, offsetY}` | 该行的显示适配（R105）：整行等比缩放（0.25–2.0，默认 1）+ 原图像素微调（不超过一格）。用来对齐「各行素材画得大小不一」；`lookRows` 不受影响 |
-| `animations[].frameDurations[]` | 可选逐帧时长（毫秒）；长度必须等于 `frames`，每项 > 0；不写则用 `frameMs`。状态机按逐帧边界推进，反应动作的「演完一遍」按总时长算 |
+| `animations[].frameDurations[]` | 可选逐帧时长（毫秒）；长度必须等于 `frames`、每项 > 0；不写用 `frameMs`；状态机按逐帧边界推进，反应动作按总时长演完 |
 
 校验（失败都是可读原因）：`frames` 不得超过 `columns`；行号必须落在 `rows` 内；有 `atlasLayout` 就必须有 `atlas`；
 写了 `row` 就必须有 `atlasLayout`；格子尺寸/行列不得为 0，`columns`/`rows` ≤ 64；
@@ -104,7 +104,7 @@ tldr: pet-core **Beta 1.1.0**：独立引擎（ADR 0010），因此有独立的�
 
 ### 打断型动画要演完一遍（R106）
 
-带 `"interrupt": true` 的 `play`（点击 / 换歌）当拍切换，并且**至少演完一遍**（`frames × frameMs`，有 `frameDurations` 时按总和；夹在 200–2000ms）才允许状态机接管——否则「当前状态是待机」会在 160ms 后把 `jump` 掐掉。
+带 `"interrupt": true` 的 `play`（点击 / 换歌）当拍切换，并且**至少演完一遍**（`frames × frameMs`，有 `frameDurations` 时按总和；夹在 200–2000ms）才允许状态机接管。
 ### 动画什么时候换（R105）
 
 - 状态类动画（饿 / 在走 / 在播 / 指针靠近 / 待机 / 好感档）每拍独立算出「应该是什么」，
@@ -152,15 +152,15 @@ tldr: pet-core **Beta 1.1.0**：独立引擎（ADR 0010），因此有独立的�
 
 ### 多素材（R150 / pet-core 1.1）
 
-`pet.json` 可选 `assets[]` 与 `animations[].media`；无它们=旧 sprite。`assets` 不含 sprite、v1 不含 video；media 动画 `frames=1`、`frameMs` 为逻辑时长；非 sprite 命中为矩形，`lookRows` 仅 sprite；单素材 ≤8 MiB、整包 ≤16 MiB。完整字段见 [`pet-media.md`](../pet-media.md)。
+`pet.json` 可选 `assets[]` 与 `animations[].media`；无=旧 sprite。`assets` 不含 sprite、v1 不含 video；media 动画 `frames=1`、`frameMs` 为逻辑时长；非 sprite 命中为矩形，`lookRows` 仅 sprite；单素材 ≤8 MiB、整包 ≤16 MiB。字段见 [`pet-media.md`](../pet-media.md)。
 
 ## 3. 与音乐核心的边界
 
 - 宠物**不**认识 `Track` / `AppPaths` / 音乐库；宿主把播放状态转成 `PlaybackHint`
   （`playing / elapsed_ms / lyric_active / track_hash`）再喂给 `pet.tick`；
-- 宠物**不**能暂停/切歌/改音量（ADR 0007 §3 继续有效）；
+- 宠物**不**能暂停/切歌/改音量；
 - 宠物的数据在自己的库里（`<宿主给的目录>/pet.db`），与音乐库分开；
-  数据目录迁移会把它一起搬走，并**逐库**做完整性自检（R88 的接缝修复）。
+  数据目录迁移会把它一起搬走，并**逐库**做完整性自检。
 
 ## 4. 守卫现状
 
