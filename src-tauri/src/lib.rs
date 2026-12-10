@@ -144,9 +144,9 @@ fn install_pet_dev_panel(app: &tauri::AppHandle) {
         LABEL,
         tauri::WebviewUrl::App("index.html?window=pet-dev-panel".into()),
     )
-    .title("gently 宠物开发面板")
-    .inner_size(460.0, 640.0)
-    .min_inner_size(360.0, 420.0)
+    .title("gently Pet Studio")
+    .inner_size(1100.0, 780.0)
+    .min_inner_size(820.0, 560.0)
     .resizable(true)
     .decorations(true)
     .visible(false)

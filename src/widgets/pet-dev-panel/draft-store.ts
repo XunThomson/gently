@@ -1,26 +1,15 @@
 /**
  * Pet Studio 草稿持久化（本地面板偏好，不进 pet-core）。
  *
- * `pet.json` 是文本，素材是 base64 二进制；两者一起放进 IndexedDB，刷新/重启窗口后
- * 仍能继续编辑。数据只在这台机器、这个应用里；不写 `pet.db`，也不进宠物包。
+ * 整个可视化编辑模型（含素材 base64）放 IndexedDB，刷新/重启窗口后继续编辑。
+ * 数据只在这台机器、这个应用里；不写 `pet.db`，也不进宠物包。
  */
 
-export type DraftSlot = 'idle' | 'clicked' | 'hungry';
-
-export interface StoredDraftAsset {
-    file: string;
-    kind: 'gif' | 'apng' | 'webp';
-    dataBase64: string;
-    size: number;
-}
+import type {DraftPet} from './draft';
 
 export interface StoredDraft {
-    version: 1;
-    id: string;
-    name: string;
-    spec: string;
-    slots: Record<DraftSlot, StoredDraftAsset | null>;
-    template?: 'animated-single' | 'animated-multi';
+    version: 2;
+    draft: DraftPet;
     updatedAt: number;
 }
 
@@ -57,21 +46,9 @@ export async function loadDraft(): Promise<StoredDraft | null> {
         const tx = db.transaction(STORE, 'readonly');
         const stored = await requestResult(tx.objectStore(STORE).get(KEY));
         if (!stored || typeof stored !== 'object') return null;
-        const draft = stored as Partial<StoredDraft>;
-        if (draft.version !== 1 || typeof draft.spec !== 'string') return null;
-        return {
-            version: 1,
-            id: typeof draft.id === 'string' ? draft.id : 'gif-pet',
-            name: typeof draft.name === 'string' ? draft.name : 'GIF 小宠',
-            spec: draft.spec,
-            slots: {
-                idle: draft.slots?.idle ?? null,
-                clicked: draft.slots?.clicked ?? null,
-                hungry: draft.slots?.hungry ?? null,
-            },
-            template: draft.template === 'animated-single' ? 'animated-single' : 'animated-multi',
-            updatedAt: typeof draft.updatedAt === 'number' ? draft.updatedAt : 0,
-        };
+        const candidate = stored as Partial<StoredDraft>;
+        if (candidate.version !== 2 || !candidate.draft) return null;
+        return candidate as StoredDraft;
     } catch {
         return null;
     } finally {
@@ -79,12 +56,12 @@ export async function loadDraft(): Promise<StoredDraft | null> {
     }
 }
 
-export async function saveDraft(draft: StoredDraft): Promise<boolean> {
+export async function saveDraft(draft: DraftPet): Promise<boolean> {
     const db = await openDb();
     if (!db) return false;
     try {
         const tx = db.transaction(STORE, 'readwrite');
-        tx.objectStore(STORE).put(draft, KEY);
+        tx.objectStore(STORE).put({version: 2, draft, updatedAt: Date.now()}, KEY);
         return await new Promise((resolve) => {
             tx.oncomplete = () => resolve(true);
             tx.onerror = () => resolve(false);

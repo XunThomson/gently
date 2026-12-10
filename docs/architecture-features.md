@@ -186,9 +186,9 @@ URL 是 `index.html?window=desktop-lyrics`；`main.tsx` 按 query 决定挂载�
   它是**产品能力**（`petProductEnabled`），生产随包发布，用户开关默认关。
 - **Pet Studio**（`pet-dev-panel`）只在 debug 构建由宿主在 setup 阶段创建隐藏窗口
   （原生标题栏；**必须显式带与 `tauri.conf.json` 各窗口相同的 `additionalBrowserArgs`**，
-  否则 Windows WebView2 新建窗口报 `0x8007139F`，见 G99）。页面容器是 `Page`，Basic/Advanced
-  双模式：Basic 做 GIF/APNG/WebP 媒体包草稿与导出；Advanced 显示真实状态、行为条件、运行观察，
-  可重置新生宠物。生产构建里建窗代码被 `cfg(debug_assertions)` 排除，前端入口与 chunk 被
+  否则 Windows WebView2 新建窗口报 `0x8007139F`，见 G99）。页面容器是 `Page`，内容是可视化编辑器：
+  任意素材库 / 动画列表 / 条件-动作行为，图集布局与 fit；不预设动画名或交互槽位。
+  生产构建里建窗代码被 `cfg(debug_assertions)` 排除，前端入口与 chunk 被
   `petDevToolsEnabled` 摇掉。
 - **单独启动**：`pnpm pet:dev` 用 `src-tauri/tauri.pet.conf.json` 覆盖窗口表，只创建
   `pet` 与 `pet-panel`；宠物窗口带 `standalone=1` 自己进入启用态，不依赖主窗口与设置开关。

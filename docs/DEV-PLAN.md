@@ -61,7 +61,7 @@ tldr: 开发内容登记在 `src/config/devFeatures.ts`：`hot`（发现页）�
 ## 4. 本轮边界（R151）
 
 - **普通宠物设置转入产品能力**：`petProductEnabled` 随包发布；用户开关默认关闭。`pet-panel` 改为 `Page` 页面容器，只做配置（当前宠物 / 尺寸 / 游走 / 锁定 / 窗口位置 / 隐藏），不读 growth、不调 interact/tick。
-- **Studio 进入开发名单**：`pet-dev` 窗口使用 `Page`，Basic/Advanced 双模式；Basic 做模板化媒体包（GIF/APNG/WebP）与导出，Advanced 保留状态/养成/行为条件/包校验导出。
+- **Studio 进入开发名单**：`pet-dev` 窗口使用 `Page`，是一个**可视化编辑器**：任意素材库、任意动画列表、任意「条件 → 动作」行为、图集布局 / look / fit；不预设动画名或交互槽位。校验/导出/安装仍走 pet-core。
 - 开发面板只在 Tauri debug 构建可用：真实状态 / 行为条件 / 重置新生 / 媒体草稿；
   生产包不创建该窗口，也不产出 Studio chunk。
 - `pnpm pet:dev` 只启动宠物与设置/Studio（Tauri，`src-tauri/tauri.pet.conf.json`），用于快速迭代。
