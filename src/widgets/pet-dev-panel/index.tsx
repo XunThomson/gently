@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ConfirmHost} from '../../components/ui/dialog';
 import {Page} from '../../components/ui/page';
@@ -11,6 +11,7 @@ import {
     atlasPayload,
     emptyDraft,
     newId,
+    readFileBase64,
     toSpecText,
     type BondTier,
     type DraftAnimation,
@@ -63,6 +64,7 @@ function draftFromSpec(spec: PetSpecDto, files: PetAssetInputDto[]): DraftPet {
         name: text(animation.name, `animation-${index + 1}`),
         frames: numberText(animation.frames, 1),
         frameMs: numberText(animation.frameMs, 120),
+        frameDurations: (animation.frameDurations ?? []).map((value) => String(value)),
         loop: animation.loop !== false,
         row: animation.row === null || animation.row === undefined ? '' : String(animation.row),
         motion: animation.motion ?? '',
@@ -70,6 +72,8 @@ function draftFromSpec(spec: PetSpecDto, files: PetAssetInputDto[]): DraftPet {
         fitScale: numberText(animation.fit?.scale, 1),
         fitOffsetX: numberText(animation.fit?.offsetX, 0),
         fitOffsetY: numberText(animation.fit?.offsetY, 0),
+        anchorX: '0.5',
+        anchorY: '0.5',
     }));
     const behaviors: DraftBehavior[] = (spec.behaviors ?? []).map((behavior) => {
         const record = asRecord(behavior) ?? {};
@@ -132,6 +136,12 @@ export function PetDevPanelApp() {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
+    const folderInput = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        folderInput.current?.setAttribute('webkitdirectory', '');
+        folderInput.current?.setAttribute('directory', '');
+    }, []);
 
     useEffect(() => {
         let alive = true;
@@ -290,13 +300,73 @@ export function PetDevPanelApp() {
         });
     };
 
+    const importFolder = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(event.target.files ?? []);
+        event.target.value = '';
+        if (files.length === 0) return;
+        setError('');
+        setNotice('');
+        const specFile = files.find((file) => /(^|\/)pet\.json$/i.test(file.webkitRelativePath || file.name));
+        if (!specFile) {
+            setError(t('pet.studio.importNoSpec'));
+            return;
+        }
+        let spec: PetSpecDto;
+        try {
+            spec = JSON.parse(await specFile.text()) as PetSpecDto;
+        } catch {
+            setError(t('pet.studio.importBadSpec'));
+            return;
+        }
+        const specPath = specFile.webkitRelativePath || specFile.name;
+        const slash = specPath.lastIndexOf('/');
+        const root = slash >= 0 ? specPath.slice(0, slash + 1) : '';
+        const lookup = new Map<string, File>();
+        for (const file of files) {
+            const path = file.webkitRelativePath || file.name;
+            lookup.set(path.startsWith(root) ? path.slice(root.length) : path, file);
+        }
+        const inputs: PetAssetInputDto[] = [];
+        const missing: string[] = [];
+        const add = async (file: string, kind: PetAssetInputDto['kind']) => {
+            const found = lookup.get(file);
+            if (!found) {
+                missing.push(file);
+                return;
+            }
+            const dataBase64 = await readFileBase64(found);
+            if (!dataBase64) missing.push(file);
+            else inputs.push({file, kind, dataBase64});
+        };
+        if (spec.atlas) await add(spec.atlas, 'sprite');
+        for (const asset of spec.assets ?? []) await add(asset.file, asset.kind);
+        if (missing.length > 0) {
+            setError(t('pet.studio.importMissing', {files: missing.join(', ')}));
+            return;
+        }
+        const next = draftFromSpec(spec, inputs);
+        setDraft(next);
+        setSelectedAnimationId(next.animations[0]?.id ?? null);
+        setNotice(t('pet.studio.importDone', {name: next.name}));
+    };
+
     return (
         <div className={styles.root}>
+            <input
+                ref={folderInput}
+                className={styles.hiddenInput}
+                type="file"
+                multiple
+                onChange={(event) => void importFolder(event)}
+            />
             <Page
                 title={t('pet.dev.studio')}
                 subtitle={t('pet.studio.subtitle')}
                 toolbar={
                     <div className={styles.toolbar}>
+                        <button type="button" className={styles.button} disabled={busy} onClick={() => folderInput.current?.click()}>
+                            {t('pet.studio.importFolder')}
+                        </button>
                         <button type="button" className={styles.button} disabled={busy} onClick={() => void windowService.showPetWindow()}>
                             {t('pet.studio.preview')}
                         </button>

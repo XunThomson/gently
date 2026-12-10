@@ -17,6 +17,7 @@ interface Props {
     atlas: DraftAtlas | null;
     layout: DraftLayout;
     onFitChange: (patch: Partial<DraftAnimation>) => void;
+    onDurationChange: (durations: string[]) => void;
 }
 
 interface Box {
@@ -35,6 +36,23 @@ interface AlphaBounds {
 
 function clamp(value: number, min: number, max: number): number {
     return Math.min(max, Math.max(min, value));
+}
+
+function handlePoints(box: Box) {
+    const mx = box.x + box.width / 2;
+    const my = box.y + box.height / 2;
+    const x2 = box.x + box.width;
+    const y2 = box.y + box.height;
+    return [
+        {name: 'nw', x: box.x, y: box.y, anchorX: 1, anchorY: 1, dx: -1, dy: -1},
+        {name: 'n', x: mx, y: box.y, anchorX: 0.5, anchorY: 1, dx: 0, dy: -1},
+        {name: 'ne', x: x2, y: box.y, anchorX: 0, anchorY: 1, dx: 1, dy: -1},
+        {name: 'e', x: x2, y: my, anchorX: 0, anchorY: 0.5, dx: 1, dy: 0},
+        {name: 'se', x: x2, y: y2, anchorX: 0, anchorY: 0, dx: 1, dy: 1},
+        {name: 's', x: mx, y: y2, anchorX: 0.5, anchorY: 0, dx: 0, dy: 1},
+        {name: 'sw', x: box.x, y: y2, anchorX: 1, anchorY: 0, dx: -1, dy: 1},
+        {name: 'w', x: box.x, y: my, anchorX: 1, anchorY: 0.5, dx: -1, dy: 0},
+    ];
 }
 
 function alphaBounds(
@@ -83,6 +101,7 @@ export function RuntimeViewport({
     atlas,
     layout,
     onFitChange,
+    onDurationChange,
 }: Props) {
     const {t} = useTranslation();
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -99,7 +118,7 @@ export function RuntimeViewport({
     const [showGrid, setShowGrid] = useState(true);
     const [showHitbox, setShowHitbox] = useState(true);
     const [drag, setDrag] = useState<null | {
-        mode: 'move' | 'scale' | 'pan';
+        mode: 'move' | 'scale' | 'pan' | 'anchor';
         startX: number;
         startY: number;
         offsetX: number;
@@ -107,6 +126,10 @@ export function RuntimeViewport({
         scale: number;
         panX: number;
         panY: number;
+        handle?: string;
+        anchorX?: number;
+        anchorY?: number;
+        startBox?: Box;
     }>(null);
     const [viewport, setViewport] = useState({width: 720, height: 340});
 
@@ -158,23 +181,48 @@ export function RuntimeViewport({
         if (!playing || !image || asset) return;
         const count = Math.max(1, Math.round(Number(animation.frames) || 1));
         if (count <= 1) return;
-        const ms = Math.max(16, Number(animation.frameMs) || 120);
-        const start = performance.now() - frame * ms;
+        const baseMs = Math.max(16, Number(animation.frameMs) || 120);
+        const durations = Array.from({length: count}, (_, index) => {
+            const value = animation.frameDurations?.[index];
+            return Math.max(16, Number(value) || baseMs);
+        });
+        const offsets: number[] = [0];
+        for (let index = 0; index < count; index += 1) {
+            offsets.push(offsets[index] + durations[index]);
+        }
+        const total = offsets[count];
+        const start = performance.now() - offsets[Math.min(frame, count - 1)];
         let raf = 0;
         const tick = (now: number) => {
-            const next = Math.floor((now - start) / ms);
-            if (!animation.loop && next >= count) {
+            let elapsed = now - start;
+            if (animation.loop) {
+                elapsed %= total;
+            } else {
+                elapsed = Math.min(elapsed, total - 1);
+            }
+            let next = 0;
+            while (next < count - 1 && elapsed >= offsets[next + 1]) next += 1;
+            setFrame(next);
+            if (!animation.loop && now - start >= total) {
                 setFrame(count - 1);
                 return;
             }
-            setFrame(animation.loop ? next % count : Math.min(count - 1, next));
             raf = requestAnimationFrame(tick);
         };
         raf = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(raf);
         // frame intentionally not in deps: the ticker owns progression.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [playing, image, asset, animation.frames, animation.frameMs, animation.loop, animation.id]);
+    }, [
+        playing,
+        image,
+        asset,
+        animation.frames,
+        animation.frameMs,
+        animation.frameDurations,
+        animation.loop,
+        animation.id,
+    ]);
 
     useEffect(() => {
         const count = asset ? 1 : Math.max(1, Math.round(Number(animation.frames) || 1));
@@ -335,18 +383,29 @@ export function RuntimeViewport({
             }
         }
 
-        /* 选中框与角柄。 */
+        /* 选中框、八个边界柄与锚点。 */
         ctx.strokeStyle = '#8b6bff';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(box.x, box.y, box.width, box.height);
         ctx.fillStyle = '#8b6bff';
-        const handles = [
-            [box.x, box.y],
-            [box.x + box.width, box.y],
-            [box.x, box.y + box.height],
-            [box.x + box.width, box.y + box.height],
-        ];
-        for (const [x, y] of handles) ctx.fillRect(x - 4, y - 4, 8, 8);
+        for (const handle of handlePoints(box)) {
+            ctx.fillRect(handle.x - 4, handle.y - 4, 8, 8);
+        }
+        const anchorX = clamp(Number(animation.anchorX) || 0.5, 0, 1);
+        const anchorY = clamp(Number(animation.anchorY) || 0.5, 0, 1);
+        const anchorScreenX = box.x + box.width * anchorX;
+        const anchorScreenY = box.y + box.height * anchorY;
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(anchorScreenX, anchorScreenY, 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(anchorScreenX - 11, anchorScreenY);
+        ctx.lineTo(anchorScreenX + 11, anchorScreenY);
+        ctx.moveTo(anchorScreenX, anchorScreenY - 11);
+        ctx.lineTo(anchorScreenX, anchorScreenY + 11);
+        ctx.stroke();
     }, [
         image,
         frame,
@@ -397,9 +456,30 @@ export function RuntimeViewport({
             return;
         }
         if (box) {
-            const nearCorner =
-                Math.abs(x - (box.x + box.width)) < 14 && Math.abs(y - (box.y + box.height)) < 14;
-            if (nearCorner) {
+            const ax = clamp(Number(animation.anchorX) || 0.5, 0, 1);
+            const ay = clamp(Number(animation.anchorY) || 0.5, 0, 1);
+            const anchorScreenX = box.x + box.width * ax;
+            const anchorScreenY = box.y + box.height * ay;
+            if (Math.hypot(x - anchorScreenX, y - anchorScreenY) <= 12) {
+                setDrag({
+                    mode: 'anchor',
+                    startX: x,
+                    startY: y,
+                    offsetX,
+                    offsetY,
+                    scale: fitScale,
+                    panX: pan.x,
+                    panY: pan.y,
+                    anchorX: ax,
+                    anchorY: ay,
+                    startBox: box,
+                });
+                return;
+            }
+            const handle = handlePoints(box).find(
+                (item) => Math.abs(x - item.x) <= 12 && Math.abs(y - item.y) <= 12,
+            );
+            if (handle) {
                 setDrag({
                     mode: 'scale',
                     startX: x,
@@ -409,6 +489,10 @@ export function RuntimeViewport({
                     scale: fitScale,
                     panX: pan.x,
                     panY: pan.y,
+                    handle: handle.name,
+                    anchorX: handle.anchorX,
+                    anchorY: handle.anchorY,
+                    startBox: box,
                 });
                 return;
             }
@@ -422,6 +506,9 @@ export function RuntimeViewport({
                     scale: fitScale,
                     panX: pan.x,
                     panY: pan.y,
+                    anchorX: ax,
+                    anchorY: ay,
+                    startBox: box,
                 });
                 return;
             }
@@ -450,9 +537,31 @@ export function RuntimeViewport({
                 fitOffsetX: String(Math.round(drag.offsetX + dx / zoom)),
                 fitOffsetY: String(Math.round(drag.offsetY + dy / zoom)),
             });
-        } else if (drag.mode === 'scale') {
-            const delta = (dx + dy) / 180;
-            onFitChange({fitScale: clamp(drag.scale + delta, 0.1, 4).toFixed(3)});
+        } else if (drag.mode === 'scale' && drag.startBox) {
+            const handle = handlePoints(drag.startBox).find((item) => item.name === drag.handle);
+            const dirX = handle?.dx ?? 0;
+            const dirY = handle?.dy ?? 0;
+            const delta = (dx * dirX + dy * dirY) / 180;
+            const next = clamp(drag.scale + delta, 0.1, 4);
+            const ratio = next / drag.scale;
+            const anchorX = drag.anchorX ?? 0.5;
+            const anchorY = drag.anchorY ?? 0.5;
+            const box = drag.startBox;
+            onFitChange({
+                fitScale: next.toFixed(3),
+                fitOffsetX: String(
+                    Math.round(drag.offsetX + (box.width * (ratio - 1) * (0.5 - anchorX)) / zoom),
+                ),
+                fitOffsetY: String(
+                    Math.round(drag.offsetY + (box.height * (ratio - 1) * (0.5 - anchorY)) / zoom),
+                ),
+            });
+        } else if (drag.mode === 'anchor' && drag.startBox) {
+            const box = drag.startBox;
+            onFitChange({
+                anchorX: clamp((x - box.x) / Math.max(1, box.width), 0, 1).toFixed(3),
+                anchorY: clamp((y - box.y) / Math.max(1, box.height), 0, 1).toFixed(3),
+            });
         } else {
             setPan({x: drag.panX + dx, y: drag.panY + dy});
         }
@@ -466,6 +575,14 @@ export function RuntimeViewport({
     };
 
     const frameCount = asset ? 1 : Math.max(1, Math.round(Number(animation.frames) || 1));
+    const currentFrameMs = animation.frameDurations?.[frame] ?? animation.frameMs;
+    const setFrameDuration = (value: string) => {
+        const durations = Array.from({length: frameCount}, (_, index) =>
+            animation.frameDurations?.[index] ?? animation.frameMs,
+        );
+        durations[Math.min(frame, frameCount - 1)] = value;
+        onDurationChange(durations);
+    };
 
     return (
         <section className={styles.viewportCard}>
@@ -531,6 +648,7 @@ export function RuntimeViewport({
                             type="button"
                             className={styles.frameDot}
                             data-active={frame === index}
+                            data-key={Boolean(animation.frameDurations?.[index])}
                             onClick={() => {
                                 setFrame(index);
                                 setPlaying(false);
@@ -541,8 +659,17 @@ export function RuntimeViewport({
                         </button>
                     ))}
                 </div>
+                <label className={styles.keyframeField}>
+                    <span>{t('pet.studio.frameKey')}</span>
+                    <input
+                        type="number"
+                        min={16}
+                        value={currentFrameMs}
+                        onChange={(event) => setFrameDuration(event.target.value)}
+                    />
+                </label>
                 <span className={styles.frameInfo}>
-                    {t('pet.studio.frameInfo', {frame: frame + 1, count: frameCount, ms: animation.frameMs})}
+                    {t('pet.studio.frameInfo', {frame: frame + 1, count: frameCount, ms: currentFrameMs})}
                 </span>
             </footer>
         </section>

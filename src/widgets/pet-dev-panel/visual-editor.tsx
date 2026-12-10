@@ -81,6 +81,7 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
     const atlasInput = useRef<HTMLInputElement>(null);
     const [assetError, setAssetError] = useState('');
     const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+    const [dragOver, setDragOver] = useState(false);
 
     const selectedAnimation =
         draft.animations.find((animation) => animation.id === selectedAnimationId) ??
@@ -120,34 +121,81 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
         });
     };
 
-    const uploadAsset = async (file: File | null) => {
+    const buildAsset = async (file: File | null): Promise<DraftAsset | null> => {
         setAssetError('');
-        if (!file) return;
+        if (!file) return null;
         const kind = kindFromFileName(file.name);
         if (!kind) {
             setAssetError(t('pet.studio.errorType'));
-            return;
+            return null;
         }
         if (file.size > 8 * 1024 * 1024) {
             setAssetError(t('pet.studio.errorSize'));
-            return;
+            return null;
         }
         const dataBase64 = await readFileBase64(file);
         if (!dataBase64) {
             setAssetError(t('pet.studio.errorRead'));
-            return;
+            return null;
         }
         const fileNames = draft.assets.map((asset) => asset.file);
         if (draft.atlas) fileNames.push(draft.atlas.file);
-        const asset: DraftAsset = {
+        return {
             id: newId('asset'),
             file: uniqueFileName(fileNames, file.name),
             kind,
             dataBase64,
             size: file.size,
         };
+    };
+
+    const bindAsset = (asset: DraftAsset, base: DraftPet = draft) => {
+        if (selectedAnimation) {
+            onChange({
+                ...base,
+                animations: base.animations.map((animation) =>
+                    animation.id === selectedAnimation.id
+                        ? {...animation, mediaFile: asset.file, frames: '1'}
+                        : animation,
+                ),
+            });
+            setSelectedAssetId(asset.id);
+            return;
+        }
+        const stem = asset.file.replace(/\.[^.]+$/, '') || t('pet.studio.unnamed');
+        const animation = {
+            ...newAnimation(base.animations.length + 1),
+            name: stem,
+            mediaFile: asset.file,
+            frames: '1',
+        };
+        onChange({...base, animations: [...base.animations, animation]});
+        setSelectedAssetId(asset.id);
+        onSelectAnimation(animation.id);
+    };
+
+    const uploadAsset = async (file: File | null) => {
+        const asset = await buildAsset(file);
+        if (!asset) return;
         update({assets: [...draft.assets, asset]});
         setSelectedAssetId(asset.id);
+    };
+
+    const dropAsset = (event: React.DragEvent) => {
+        event.preventDefault();
+        setDragOver(false);
+        const id = event.dataTransfer.getData('application/x-gently-pet-asset');
+        const asset = draft.assets.find((item) => item.id === id);
+        if (asset) {
+            bindAsset(asset);
+            return;
+        }
+        const file = event.dataTransfer.files?.[0];
+        if (!file) return;
+        void buildAsset(file).then((created) => {
+            if (!created) return;
+            bindAsset(created, {...draft, assets: [...draft.assets, created]});
+        });
     };
 
     const uploadAtlas = async (file: File | null) => {
@@ -247,6 +295,11 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
                                         type="button"
                                         className={styles.listItem}
                                         data-active={selectedAsset?.id === asset.id}
+                                        draggable
+                                        onDragStart={(event) => {
+                                            event.dataTransfer.setData('application/x-gently-pet-asset', asset.id);
+                                            event.dataTransfer.effectAllowed = 'copy';
+                                        }}
                                         onClick={() => setSelectedAssetId(asset.id)}
                                     >
                                         <span className={styles.listName}>{asset.file}</span>
@@ -344,14 +397,30 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
 
             <main className={styles.inspector}>
                 {selectedAnimation && (
-                    <RuntimeViewport
-                        animation={selectedAnimation}
-                        animationIndex={Math.max(0, draft.animations.findIndex((item) => item.id === selectedAnimation.id))}
-                        assets={draft.assets}
-                        atlas={draft.atlas}
-                        layout={draft.layout}
-                        onFitChange={(patch) => updateAnimation(selectedAnimation.id, patch)}
-                    />
+                    <div
+                        className={styles.viewportDrop}
+                        data-drag-over={dragOver}
+                        onDragOver={(event) => {
+                            event.preventDefault();
+                            event.dataTransfer.dropEffect = 'copy';
+                            setDragOver(true);
+                        }}
+                        onDragLeave={() => setDragOver(false)}
+                        onDrop={dropAsset}
+                    >
+                        <RuntimeViewport
+                            animation={selectedAnimation}
+                            animationIndex={Math.max(0, draft.animations.findIndex((item) => item.id === selectedAnimation.id))}
+                            assets={draft.assets}
+                            atlas={draft.atlas}
+                            layout={draft.layout}
+                            onFitChange={(patch) => updateAnimation(selectedAnimation.id, patch)}
+                            onDurationChange={(durations) =>
+                                updateAnimation(selectedAnimation.id, {frameDurations: durations})
+                            }
+                        />
+                        {dragOver && <div className={styles.dropHint}>{t('pet.studio.dropHint')}</div>}
+                    </div>
                 )}
                 {assetError && <p className={styles.error}>{assetError}</p>}
 
@@ -492,6 +561,28 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
                                             type="number"
                                             value={selectedAnimation.fitOffsetY}
                                             onChange={(event) => updateAnimation(selectedAnimation.id, {fitOffsetY: event.target.value})}
+                                        />
+                                    </label>
+                                    <label className={styles.field}>
+                                        <span>{t('pet.studio.anchorX')}</span>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            max={1}
+                                            step="0.01"
+                                            value={selectedAnimation.anchorX}
+                                            onChange={(event) => updateAnimation(selectedAnimation.id, {anchorX: event.target.value})}
+                                        />
+                                    </label>
+                                    <label className={styles.field}>
+                                        <span>{t('pet.studio.anchorY')}</span>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            max={1}
+                                            step="0.01"
+                                            value={selectedAnimation.anchorY}
+                                            onChange={(event) => updateAnimation(selectedAnimation.id, {anchorY: event.target.value})}
                                         />
                                     </label>
                                 </div>

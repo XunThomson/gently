@@ -355,8 +355,17 @@ impl Sim {
         let Some(animation) = self.spec.animations.get(index as usize) else {
             return 0;
         };
-        let cycle = (animation.frames.max(1) as u64)
-            .saturating_mul(animation.frame_ms.max(1) as u64);
+        let cycle = if animation.frame_durations.len() == animation.frames.max(1)
+            && !animation.frame_durations.is_empty()
+        {
+            animation
+                .frame_durations
+                .iter()
+                .map(|ms| (*ms).max(1) as u64)
+                .sum::<u64>()
+        } else {
+            (animation.frames.max(1) as u64).saturating_mul(animation.frame_ms.max(1) as u64)
+        };
         cycle.clamp(200, 2_000)
     }
 
@@ -378,6 +387,7 @@ impl Sim {
             name: "idle".to_string(),
             frames: 1,
             frame_ms: 1_000,
+            frame_durations: Vec::new(),
             r#loop: true,
             row: None,
             fit: None,
@@ -391,17 +401,30 @@ impl Sim {
             .cloned()
             .unwrap_or(fallback);
         let frame_ms = animation.frame_ms.max(1);
+        let duration_for = |frame: u16| -> u32 {
+            animation
+                .frame_durations
+                .get(frame as usize)
+                .copied()
+                .unwrap_or(frame_ms)
+                .max(1)
+        };
 
         self.elapsed_in_frame = self.elapsed_in_frame.saturating_add(dt_ms);
-        while self.elapsed_in_frame >= frame_ms {
-            self.elapsed_in_frame -= frame_ms;
+        let mut guard = 0u32;
+        while self.elapsed_in_frame >= duration_for(self.frame) && guard < 1024 {
+            guard = guard.saturating_add(1);
+            let current = duration_for(self.frame);
+            self.elapsed_in_frame -= current;
             self.frame = self.frame.saturating_add(1);
             if self.frame as usize >= animation.frames.max(1) {
-                self.frame = if animation.r#loop {
-                    0
+                if animation.r#loop {
+                    self.frame = 0;
                 } else {
-                    animation.frames.saturating_sub(1) as u16
-                };
+                    self.frame = animation.frames.saturating_sub(1) as u16;
+                    self.elapsed_in_frame = 0;
+                    break;
+                }
             }
         }
     }

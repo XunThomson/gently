@@ -115,6 +115,9 @@ pub struct Animation {
     pub name: String,
     pub frames: usize,
     pub frame_ms: u32,
+    /// 每帧时长（毫秒）；为空时所有帧使用 `frameMs`。非空时长度必须等于 `frames`。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub frame_durations: Vec<u32>,
     #[serde(default)]
     pub r#loop: bool,
     /// 网格图集里的行号（0 起）。**只在有 `atlasLayout` 时有效**；不写则按声明顺序取行。
@@ -348,6 +351,22 @@ impl PetSpec {
                     "动画 {} 的 frameMs 必须大于 0",
                     animation.name
                 )));
+            }
+            if !animation.frame_durations.is_empty() {
+                if animation.frame_durations.len() != animation.frames {
+                    return Err(PetError::invalid_package(format!(
+                        "动画 {} 的 frameDurations 数量必须等于 frames（{} ≠ {}）",
+                        animation.name,
+                        animation.frame_durations.len(),
+                        animation.frames
+                    )));
+                }
+                if animation.frame_durations.iter().any(|ms| *ms == 0) {
+                    return Err(PetError::invalid_package(format!(
+                        "动画 {} 的 frameDurations 必须全部大于 0",
+                        animation.name
+                    )));
+                }
             }
             if let Some(fit) = &animation.fit {
                 /* 缩放范围：太小看不清、太大撑破窗口；偏移给一点余量即可 */

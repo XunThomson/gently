@@ -196,6 +196,7 @@ fn invalid_specs_are_rejected_with_readable_reasons() {
             name: format!("extra-{index}"),
             frames: 1,
             frame_ms: 100,
+            frame_durations: Vec::new(),
             r#loop: true,
             row: None,
             fit: None,

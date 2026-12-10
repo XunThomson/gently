@@ -155,6 +155,30 @@
     color: var(--brand);
 }
 
+.frameDot[data-key='true'] {
+    box-shadow: inset 0 -2px 0 var(--warning);
+}
+
+.keyframeField {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+}
+
+.keyframeField input {
+    width: 64px;
+    min-height: var(--space-5);
+    padding: 0 var(--space-1);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--surface-content);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+}
+
 .frameInfo {
     margin-left: auto;
     color: var(--text-tertiary);

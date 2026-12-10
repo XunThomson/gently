@@ -58,6 +58,8 @@ export interface DraftAnimation {
     name: string;
     frames: string;
     frameMs: string;
+    /** 每帧时长关键帧（毫秒）；空数组 = 全部用 frameMs */
+    frameDurations: string[];
     loop: boolean;
     row: string;
     motion: Motion | '';
@@ -65,6 +67,9 @@ export interface DraftAnimation {
     fitScale: string;
     fitOffsetX: string;
     fitOffsetY: string;
+    /** 编辑器锚点（0–1，相对本体盒）；不写入 pet.json，缩放时用它保持视觉锚点 */
+    anchorX: string;
+    anchorY: string;
 }
 
 export interface DraftAsset {
@@ -142,6 +147,7 @@ export function newAnimation(index: number): DraftAnimation {
         name: `animation-${index}`,
         frames: '1',
         frameMs: '120',
+        frameDurations: [],
         loop: true,
         row: '',
         motion: '',
@@ -149,6 +155,8 @@ export function newAnimation(index: number): DraftAnimation {
         fitScale: '1',
         fitOffsetX: '0',
         fitOffsetY: '0',
+        anchorX: '0.5',
+        anchorY: '0.5',
     };
 }
 
@@ -197,12 +205,21 @@ function actionJson(action: DraftAction): Record<string, unknown> {
 }
 
 function animationJson(animation: DraftAnimation, hasAtlas: boolean): Record<string, unknown> {
+    const frames = animation.mediaFile ? 1 : Math.max(1, Math.round(numberValue(animation.frames, 1)));
     const result: Record<string, unknown> = {
         name: animation.name.trim(),
-        frames: animation.mediaFile ? 1 : Math.max(1, Math.round(numberValue(animation.frames, 1))),
+        frames,
         frameMs: Math.max(1, Math.round(numberValue(animation.frameMs, 120))),
         loop: animation.loop,
     };
+    if (!animation.mediaFile && animation.frameDurations.length === frames) {
+        const durations = animation.frameDurations.map((value) =>
+            Math.max(1, Math.round(numberValue(value, 120))),
+        );
+        if (durations.some((value) => value !== Math.max(1, Math.round(numberValue(animation.frameMs, 120))))) {
+            result.frameDurations = durations;
+        }
+    }
     if (hasAtlas && animation.row.trim() !== '') {
         result.row = Math.max(0, Math.round(numberValue(animation.row, 0)));
     }

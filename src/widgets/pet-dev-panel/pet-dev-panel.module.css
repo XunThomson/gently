@@ -55,6 +55,30 @@
     min-width: 0;
 }
 
+.viewportDrop {
+    position: relative;
+    min-width: 0;
+}
+
+.viewportDrop[data-drag-over='true'] {
+    outline: 2px dashed var(--brand);
+    outline-offset: 2px;
+    border-radius: var(--radius-lg);
+}
+
+.dropHint {
+    position: absolute;
+    inset: var(--space-6);
+    display: grid;
+    place-items: center;
+    border: 2px dashed var(--brand);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--brand) 14%, transparent);
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+    pointer-events: none;
+}
+
 .card {
     min-width: 0;
     padding: var(--space-3);

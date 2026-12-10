@@ -109,6 +109,7 @@ impl CodexManifest {
                 name: (*name).to_string(),
                 frames: *frames,
                 frame_ms: *frame_ms,
+                frame_durations: Vec::new(),
                 r#loop: true,
                 row: Some(row as u32),
                 fit: None,

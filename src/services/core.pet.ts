@@ -61,6 +61,8 @@ export interface PetAnimationDto {
     name: string;
     frames: number;
     frameMs: number;
+    /** 可选：每帧时长关键帧（毫秒）；不写则全部用 frameMs */
+    frameDurations?: number[] | null;
     loop?: boolean;
     /** 网格图集里的行号（不写按声明顺序） */
     row?: number | null;

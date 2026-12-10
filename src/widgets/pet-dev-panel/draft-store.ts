@@ -48,6 +48,12 @@ export async function loadDraft(): Promise<StoredDraft | null> {
         if (!stored || typeof stored !== 'object') return null;
         const candidate = stored as Partial<StoredDraft>;
         if (candidate.version !== 2 || !candidate.draft) return null;
+        candidate.draft.animations = (candidate.draft.animations ?? []).map((animation) => ({
+            ...animation,
+            frameDurations: Array.isArray(animation.frameDurations) ? animation.frameDurations : [],
+            anchorX: animation.anchorX || '0.5',
+            anchorY: animation.anchorY || '0.5',
+        }));
         return candidate as StoredDraft;
     } catch {
         return null;

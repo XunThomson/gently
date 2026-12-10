@@ -86,6 +86,7 @@ my-pet/
 | `atlas` | — | 图集文件名，**只能是纯文件名**（不允许 `/` `\` `..`）；写 `atlasLayout` 时必填 |
 | `atlasLayout` | — | 网格图集的格子与行列：`{frameWidth, frameHeight, columns, rows}`；不写就按**单行帧条**解释 |
 | `animations` | ✅ | 至少 1 个，最多 32 个；每个 `frames` 1–512、`frameMs` > 0；有 `atlasLayout` 时 `frames ≤ columns` |
+| `animations[].frameDurations` | — | 可选逐帧时长（毫秒）关键帧；长度必须等于 `frames`，每项 > 0；不写则全部用 `frameMs`，写全相同值会被序列化时省略 |
 | `animations[].row` | — | 网格里的行号（0 起）；不写按**声明顺序**取行；只能配 `atlasLayout` 用 |
 | `animations[].fit` | — | 该行的显示适配 `{scale, offsetX, offsetY}`：整行等比缩放 + 原图像素微调，用来对齐各行角色的视觉大小（见 §3.1） |
 | `behaviors` | — | 最多 128 条（32×4） |
