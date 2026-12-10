@@ -72,7 +72,10 @@ export default defineConfig(async () => ({
                 // @ts-expect-error process is a nodejs global
                 (process.env.VITE_DEV_FEATURES ?? '')
                     .split(',')
-                    .some((item: string) => item.trim() === 'pet'),
+                    .some(
+                        (item: string) =>
+                            item.trim() === 'pet' || item.trim() === 'petDev',
+                    ),
         ),
     },
 

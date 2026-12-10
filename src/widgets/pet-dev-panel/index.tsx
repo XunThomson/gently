@@ -2,6 +2,8 @@ import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ConfirmHost} from '../../components/ui/dialog';
 import {PathField} from '../../components/ui/path-field';
+import {Page} from '../../components/ui/page';
+import {UnderlineRadioGroup} from '../../components/ui/radio-group';
 import {useConfirm} from '../../hooks/useConfirm';
 import {petService, isTauriHost, windowService} from '../../services';
 import type {PetAssetInputDto, PetFrameDto, PetStateDto} from '../../services';
@@ -139,6 +141,7 @@ export function PetDevPanelApp() {
     });
     const [draftNotice, setDraftNotice] = useState('');
     const [draftError, setDraftError] = useState('');
+    const [mode, setMode] = useState<'basic' | 'advanced'>('basic');
 
     const refresh = async () => {
         const result = await petService.state();
@@ -555,18 +558,30 @@ export function PetDevPanelApp() {
 
     return (
         <div className={styles.root}>
-            <header className={styles.head}>
-                <div>
-                    <h1 className={styles.title}>{t('pet.dev.title')}</h1>
-                    <p className={styles.subtitle}>{t('pet.dev.subtitle')}</p>
-                </div>
-                <button type="button" className={styles.button} onClick={() => void refresh()}>
-                    {t('pet.dev.refresh')}
-                </button>
-            </header>
-
+            <Page
+                title={t('pet.dev.studio')}
+                subtitle={t('pet.dev.subtitle')}
+                toolbar={
+                    <>
+                        <UnderlineRadioGroup
+                            name="pet-dev-mode"
+                            value={mode}
+                            options={[
+                                {value: 'basic', label: t('pet.dev.modeBasic')},
+                                {value: 'advanced', label: t('pet.dev.modeAdvanced')},
+                            ]}
+                            onChange={setMode}
+                        />
+                        <button type="button" className={styles.button} onClick={() => void refresh()}>
+                            {t('pet.dev.refresh')}
+                        </button>
+                    </>
+                }
+            >
             {error && <p className={styles.error}>{error}</p>}
 
+            {mode === 'advanced' && (
+                <>
             <section className={styles.card}>
                 <h2 className={styles.sectionTitle}>{t('pet.dev.state')}</h2>
                 {state ? (
@@ -647,6 +662,8 @@ export function PetDevPanelApp() {
                     mono
                 />
             </section>
+                </>
+            )}
 
             <section className={styles.card}>
                 <h2 className={styles.sectionTitle}>{t('pet.dev.package')}</h2>
@@ -731,11 +748,16 @@ export function PetDevPanelApp() {
                     <button type="button" className={styles.primary} disabled={busy} onClick={() => void installDraft()}>
                         {t('pet.dev.draftInstall')}
                     </button>
+                    <button type="button" className={styles.button} onClick={() => void windowService.showPetPanel()}>
+                        {t('pet.dev.openPanel')}
+                    </button>
                 </div>
                 {draftError && <p className={styles.error}>{draftError}</p>}
                 {draftNotice && <p className={styles.hint}>{draftNotice}</p>}
             </section>
 
+            {mode === 'advanced' && (
+                <>
             <section className={styles.card}>
                 <h2 className={styles.sectionTitle}>{t('pet.dev.tick')}</h2>
                 <p className={styles.hint}>{t('pet.dev.tickHint')}</p>
@@ -855,6 +877,9 @@ export function PetDevPanelApp() {
                     <pre className={styles.raw}>{state ? JSON.stringify(state, null, 2) : t('pet.dev.noPet')}</pre>
                 )}
             </section>
+                </>
+            )}
+            </Page>
 
             <ConfirmHost/>
         </div>

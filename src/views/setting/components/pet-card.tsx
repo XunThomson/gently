@@ -1,5 +1,6 @@
 import {useTranslation} from 'react-i18next';
 import {Button} from '../../../components/ui/button';
+import {petDevToolsEnabled} from '../../../config/devFeatures';
 import {isTauriHost, windowService} from '../../../services';
 import {useActions, useSelect} from '../../../store';
 import styles from '../setting.module.css';
@@ -36,8 +37,8 @@ export function PetCard() {
                 >
                     {t('page.setting.petOpenPanel')}
                 </Button>
-                {/* 开发面板只在 Tauri debug 构建里存在；设置页宠物分组本身也只在开发名单里渲染。 */}
-                {isTauriHost() && (
+                {/* 开发面板只在 Tauri dev 构建里存在；普通宠物设置是产品能力，不受此开关影响。 */}
+                {petDevToolsEnabled && isTauriHost() && (
                     <Button
                         size="sm"
                         variant="ghost"

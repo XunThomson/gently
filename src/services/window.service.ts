@@ -363,7 +363,7 @@ export const windowService = {
      *
      * 窗口由 debug 构建的宿主在 setup 阶段建好（隐藏，带与其它窗口相同的
      * WebView2 `additionalBrowserArgs`；不一致会报 0x8007139F，见 gotchas G99）。
-     * 这里只负责显示/聚焦；开发内容不进生产：前端入口被 `petFeatureEnabled` 裁掉，
+     * 这里只负责显示/聚焦；开发内容不进生产：前端入口被 `petDevToolsEnabled` 裁掉，
      * 宿主建窗代码用 `cfg(debug_assertions)` 排除出 release。
      */
     showPetDevPanel: async (): Promise<boolean> => {

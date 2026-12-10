@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import {petDevToolsEnabled} from '../../config/devFeatures';
 import {PetHost, registerCorePet} from '../../pet';
 import {PET_WINDOW_EVENTS, isHost, windowService} from '../../services';
 import {emitHostEvent, listenHostEvent} from '../../services/host';
@@ -63,7 +64,7 @@ export function PetWindowApp() {
 
     /* 单独启动时把开发面板拉起来：它自己带「控制面板」入口，不需要一上来就叠两扇窗。 */
     useEffect(() => {
-        if (!standalone || !isHost()) return;
+        if (!standalone || !petDevToolsEnabled || !isHost()) return;
         const timer = window.setTimeout(() => void windowService.showPetDevPanel(), 700);
         return () => window.clearTimeout(timer);
     }, [standalone]);

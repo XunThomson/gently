@@ -6,7 +6,7 @@ import './i18n'
 import {router} from "./router";
 import {applyInitialTheme, ThemeProvider} from "./theme";
 import {DesktopLyricsApp} from "./widgets/desktop-lyrics";
-import {petFeatureEnabled} from "./config/devFeatures";
+import {petDevToolsEnabled, petProductEnabled} from "./config/devFeatures";
 import {installErrorOverlay} from "./utils/errorOverlay";
 import {installBlankScreenWatchdog} from "./utils/blankScreenWatchdog";
 import {installBackgroundKeepAlive} from "./utils/backgroundKeepAlive";
@@ -35,19 +35,19 @@ const windowMode =
         ? new URLSearchParams(window.location.search).get('window')
         : null;
 const desktopLyricsMode = windowMode === 'desktop-lyrics';
-const petWindowMode = petFeatureEnabled && windowMode === 'pet';
-const petPanelMode = petFeatureEnabled && windowMode === 'pet-panel';
-const petDevPanelMode = petFeatureEnabled && windowMode === 'pet-dev-panel';
+const petWindowMode = petProductEnabled && windowMode === 'pet';
+const petPanelMode = petProductEnabled && windowMode === 'pet-panel';
+const petDevPanelMode = petDevToolsEnabled && windowMode === 'pet-dev-panel';
 
-/* 宠物窗口按开发名单懒加载：生产构建里这两个动态导入是死代码，不产出 chunk。 */
-const PetWindowApp = petFeatureEnabled
+/* 宠物窗口按产品/开发开关懒加载：生产构建里 Studio 动态导入是死代码。 */
+const PetWindowApp = petProductEnabled
     ? lazy(() => import('./widgets/pet-window').then((module) => ({default: module.PetWindowApp})))
     : null;
-const PetPanelApp = petFeatureEnabled
+const PetPanelApp = petProductEnabled
     ? lazy(() => import('./widgets/pet-panel').then((module) => ({default: module.PetPanelApp})))
     : null;
 /* 开发面板只在 debug 构建里由宿主按需建窗；生产构建连这个 chunk 都没有。 */
-const PetDevPanelApp = petFeatureEnabled
+const PetDevPanelApp = petDevToolsEnabled
     ? lazy(() => import('./widgets/pet-dev-panel').then((module) => ({default: module.PetDevPanelApp})))
     : null;
 

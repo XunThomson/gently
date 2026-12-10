@@ -10,7 +10,7 @@ import {TitleBar} from "./components/shell/title-bar";
 import {Sidebar} from "./components/shell/sidebar";
 import {PlayerBar} from "./components/shell/player-bar";
 import {appRoutes, buildMenuRoutes} from "./router/meta.tsx";
-import {devPagesEnabled, petFeatureEnabled} from "./config/devFeatures";
+import {devPagesEnabled, petProductEnabled} from "./config/devFeatures";
 import {usePlayerEngine} from "./hooks/usePlayerEngine";
 import {useAudioEngine} from "./hooks/useAudioEngine";
 import {useDownloadEngine} from "./hooks/useDownloadEngine";
@@ -29,10 +29,10 @@ import {useTheme} from "./theme";
 import './App.css';
 
 /**
- * 宠物宿主只在开发名单开启时懒加载：生产构建里 `petFeatureEnabled` 是常量 false，
- * Rollup 会把这条动态导入整块摇掉（宠物 chunk 不产出）。
+ * 宠物宿主是产品能力（普通设置 + 宠物运行时随包发布）；
+ * 开发工具（Studio）不在这里，见 main.tsx 的 petDevToolsEnabled。
  */
-const PetHost = petFeatureEnabled
+const PetHost = petProductEnabled
     ? lazy(() => import('./pet/PetHost').then((module) => ({default: module.PetHost})))
     : null;
 
@@ -189,7 +189,7 @@ export default function App() {
     /** 夜间柔光：浅色主题白色面积大，按用户偏好把整屏压暗一点（0 = 关闭） */
     const screenDim = useSelect((s) => s.ui.screenDim);
     /* 手机端没有「独立宠物窗口」这种东西（P4 才谈替代方案），所以桥直接不启用 */
-    usePetWindowBridge(petFeatureEnabled && petEnabled && mode !== "mobile", petRevision);
+    usePetWindowBridge(petProductEnabled && petEnabled && mode !== "mobile", petRevision);
 
     const restoreFull = () => {
         void windowService.restoreFromMini();

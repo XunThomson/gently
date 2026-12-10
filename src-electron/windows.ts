@@ -85,15 +85,7 @@ export class WindowManager {
     constructor(private readonly options: WindowManagerOptions) {}
 
     createAll(): void {
-        /* 开发内容生产隔离（R149）：宠物窗口只在开发构建或显式名单里创建；
-           打包后的 Electron 不再创建两个空的隐藏窗口。 */
-        const devFeatures = (process.env.GENTLY_DEV_FEATURES ?? '')
-            .split(',')
-            .map((item) => item.trim())
-            .filter(Boolean);
-        const petAllowed = !app.isPackaged || devFeatures.includes('pet');
         for (const label of WINDOW_LABELS) {
-            if ((label === 'pet' || label === 'pet-panel') && !petAllowed) continue;
             this.create(label);
         }
     }

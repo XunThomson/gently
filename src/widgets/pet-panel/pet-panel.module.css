@@ -15,6 +15,40 @@
     box-shadow: var(--shadow-panel);
 }
 
+/* 窗口外壳：只有拖动区和窗口按钮；标题交给 Page，避免两套标题。 */
+.chrome {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    height: var(--space-8);
+    padding: 0 var(--space-2);
+    border-bottom: 1px solid var(--divider);
+    user-select: none;
+}
+
+.pageHost {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    /* Page 的全局视图 token：窗口很窄，左右留白收紧；不需要页面级最大宽度 */
+    --view-max-width: 100%;
+    --view-padding-x: var(--space-3);
+    --view-padding-y: var(--space-2);
+}
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--space-6);
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--brand-soft);
+    color: var(--brand);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+}
+
 .head {
     display: flex;
     align-items: flex-start;
@@ -273,6 +307,41 @@
     margin: 0;
     color: var(--text-tertiary);
     font-size: var(--font-size-xs);
+}
+
+.radio {
+    margin-top: var(--space-1);
+}
+
+.inlineActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-1);
+}
+
+.infoRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: var(--space-6);
+    font-size: var(--font-size-sm);
+}
+
+.infoLabel {
+    flex: none;
+    color: var(--text-secondary);
+}
+
+.infoValue {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-tertiary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .hide {

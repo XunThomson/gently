@@ -6,7 +6,7 @@ import {Button} from '../../components/ui/button';
 import {BadgeCell, TextCell} from '../../components/ui/data-table';
 import {PathField} from '../../components/ui/path-field';
 import {appConfig} from '../../config/app.config';
-import {petFeatureEnabled} from '../../config/devFeatures';
+import {petProductEnabled} from '../../config/devFeatures';
 import {SUPPORTED_LANGS} from '../../i18n';
 import {catalogService} from '../../services';
 import {useActions, usePluginState, useSelect} from '../../store';
@@ -105,7 +105,7 @@ export default function SettingView() {
             {id: 'source', label: t('page.setting.sourceSection')},
             {id: 'download', label: t('page.setting.download')},
         );
-        if (!mobile && petFeatureEnabled) list.push({id: 'pet', label: t('page.setting.petSection')});
+        if (!mobile && petProductEnabled) list.push({id: 'pet', label: t('page.setting.petSection')});
         list.push(
             {id: 'background', label: t('page.setting.backgroundGroup')},
             {id: 'storage', label: t('page.setting.storageGroup')},
@@ -349,8 +349,8 @@ export default function SettingView() {
 
                     {/* ---------- 宠物（Beta 1.0）：独立置顶窗口 + 独立引擎 pet-core，默认关 ----------
                         手机上还没有宠物渲染器（见 ANDROID-PLAN），所以整组隐藏，不给假入口 */}
-                    {/* 宠物是开发名单项：生产构建里整个分组不注册（不是仅隐藏入口）。 */}
-                    {!mobile && petFeatureEnabled && (
+                    {/* 宠物产品能力：生产包含普通设置；开发入口由 PetCard 内部按 devTools 判断。 */}
+                    {!mobile && petProductEnabled && (
                         <Section
                             id="pet"
                             title={t('page.setting.petSection')}

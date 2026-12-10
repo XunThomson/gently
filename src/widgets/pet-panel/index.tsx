@@ -1,22 +1,26 @@
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {Button} from '../../components/ui/button';
+import {EmptyState} from '../../components/ui/empty-state';
 import {IconClose, IconGear, IconMinimize, IconPip} from '../../components/ui/icon';
-import {petFeatureEnabled} from '../../config/devFeatures';
+import {Page} from '../../components/ui/page';
+import {UnderlineRadioGroup} from '../../components/ui/radio-group';
+import {SectionHeader} from '../../components/ui/section-header';
+import {petDevToolsEnabled} from '../../config/devFeatures';
 import {isTauriHost, petService, windowService} from '../../services';
 import type {PetStateDto} from '../../services';
 import {PET_SIZE_MAX, PET_SIZE_MIN} from '../../utils/petPresentation';
-import {petUnlockI18nKey} from '../../utils/petGrowth';
 import styles from './pet-panel.module.css';
 
 /**
- * 宠物控制面板（独立 Tauri 窗口，R145 / R150）。
+ * 宠物设置面板（独立 Tauri 窗口，生产内置；R150 / R151）。
  *
- * 与宠物本体窗分离：面板自己是一个**普通置顶小窗**——可以拖动标题栏、拖边框缩放、
- * 最小化、关闭，也可以取消置顶让它留在主窗口后面。数据全部走 pet-core 的
- * `pet.state / pet.interact`；尺寸/游走走窗口服务。
+ * 这里只做**用户配置**：当前宠物、尺寸、游走、点击穿透、窗口位置、隐藏。
+ * 养成操作（喂食/摸头）与好感/等级留在宠物窗口的卡片 / HUD，不再塞进设置，
+ * 避免「设置」和「养成」互相牵制（R150 拆分决策）。
  *
- * R150 去掉了「失焦自动收起」与「主窗口点一下就收起」：那会让面板不像窗口，
- * 用户刚拖到顺手的位置就消失。现在只有关闭按钮会收起它。
+ * 所有内容用 `Page` 作为页面容器；窗口外壳（拖动/置顶/最小化/关闭）仍由本组件
+ * 的 chrome 负责，因为 `Page` 不提供 OS 窗口能力。
  */
 export function PetPanelApp() {
     const {t} = useTranslation();
@@ -52,10 +56,7 @@ export function PetPanelApp() {
             }
         };
         void pull();
-        /* 养成数值会随时间衰减，面板开着时每 2 秒拉一次（切到后台也不停，
-           因为它本身就是用来观察变化的开发/调试窗口）。 */
-        const timer = window.setInterval(() => void pull(), 2000);
-        /* 应用退出 / 窗口被关闭时也把几何落盘：不能只依赖关闭按钮。 */
+        const timer = window.setInterval(() => void pull(), 5000);
         const saveGeometry = () => void windowService.savePetPanelGeometry();
         window.addEventListener('pagehide', saveGeometry);
         window.addEventListener('beforeunload', saveGeometry);
@@ -68,12 +69,11 @@ export function PetPanelApp() {
     }, []);
 
     const current = state?.pets.find((pet) => pet.active) ?? state?.pets[0] ?? null;
-    const growth = current?.growth ?? null;
 
-    const interact = async (kind: 'feed' | 'touch') => {
-        if (!current || busy) return;
+    const selectPet = async (id: string) => {
+        if (busy || current?.id === id) return;
         setBusy(true);
-        const result = await petService.interact(current.id, kind);
+        const result = await petService.setActive(id);
         setBusy(false);
         if (!result.ok && result.error) setError(result.error.message);
         await refresh();
@@ -98,24 +98,17 @@ export function PetPanelApp() {
         await windowService.setPetPanelPinned(next);
     };
 
-    const unlockLabel = (key: string): string => {
-        const i18nKey = petUnlockI18nKey(key);
-        return i18nKey ? t(i18nKey) : t('pet.unlock.unknown', {key});
+    const resetPosition = async () => {
+        setBusy(true);
+        await windowService.resetPetWindowPosition();
+        setBusy(false);
     };
-
-    const meta = current
-        ? `${current.name} · ${t(`pet.mood.${current.mood}`)} · ${t('pet.status.level', {level: current.growth.level})}`
-        : t('pet.panel.empty');
 
     return (
         <div className={styles.root}>
-            <header className={styles.head} data-tauri-drag-region="deep">
-                <div className={styles.headText}>
-                    <h1 className={styles.title}>{t('pet.panel.title')}</h1>
-                    <p className={styles.meta}>{meta}</p>
-                </div>
+            <div className={styles.chrome} data-tauri-drag-region="deep">
                 <div className={styles.windowActions}>
-                    {petFeatureEnabled && isTauriHost() && (
+                    {petDevToolsEnabled && isTauriHost() && (
                         <button
                             type="button"
                             className={styles.iconButton}
@@ -159,148 +152,146 @@ export function PetPanelApp() {
                         <IconClose size={16}/>
                     </button>
                 </div>
-            </header>
+            </div>
 
-            <div className={styles.body}>
-                {error && <p className={styles.error}>{error}</p>}
+            <div className={styles.pageHost}>
+                <Page
+                    title={t('pet.panel.title')}
+                    subtitle={
+                        current
+                            ? `${current.name} · v${current.version}`
+                            : t('pet.panel.empty')
+                    }
+                    toolbar={<span className={styles.badge}>{t('pet.panel.product')}</span>}
+                >
+                    {error && <p className={styles.error}>{error}</p>}
 
-                <section className={styles.section}>
-                    <h2 className={styles.sectionTitle}>{t('pet.panel.status')}</h2>
-                    {current && growth ? (
-                        <>
-                            <div className={styles.stats}>
-                                <div className={styles.stat}>
-                                    <span className={styles.statLabel}>
-                                        {t('pet.status.level', {level: growth.level})}
-                                    </span>
-                                    <span className={styles.statValue}>
-                                        {t('pet.status.xp', {xp: growth.xp, next: growth.nextLevelXp})}
-                                    </span>
-                                </div>
-                                <div className={styles.stat}>
-                                    <span className={styles.statLabel}>{t('pet.status.affection')}</span>
-                                    <span className={styles.statValue}>{Math.round(current.profile.affection)}</span>
-                                </div>
-                                <div className={styles.stat}>
-                                    <span className={styles.statLabel}>{t('pet.status.satiety')}</span>
-                                    <span className={styles.statValue}>{100 - current.profile.hunger}%</span>
-                                </div>
-                                <div className={styles.stat}>
-                                    <span className={styles.statLabel}>{t('pet.status.streakShort')}</span>
-                                    <span className={styles.statValue}>
-                                        {t('pet.status.daysValue', {days: growth.streakDays})}
-                                    </span>
-                                </div>
-                            </div>
-                            {growth.unlocked.length > 0 && (
-                                <div className={styles.unlocks}>
-                                    {growth.unlocked.map((key) => (
-                                        <span key={key} className={styles.unlock}>
-                                            {unlockLabel(key)}
-                                        </span>
-                                    ))}
-                                </div>
-                            )}
-                        </>
-                    ) : (
-                        <p className={styles.empty}>{t('pet.panel.empty')}</p>
-                    )}
-                </section>
+                    <section className={styles.section}>
+                        <SectionHeader
+                            title={t('pet.panel.pet')}
+                            subtitle={t('pet.panel.petHint')}
+                        />
+                        {state && state.pets.length > 0 ? (
+                            <UnderlineRadioGroup
+                                name="pet-current"
+                                value={current?.id ?? ''}
+                                options={state.pets.map((pet) => ({
+                                    value: pet.id,
+                                    label: `${pet.name}${pet.active ? ' ✓' : ''}`,
+                                }))}
+                                onChange={(id) => void selectPet(id)}
+                                className={styles.radio}
+                            />
+                        ) : (
+                            <EmptyState
+                                title={t('pet.panel.empty')}
+                                hint={t('pet.panel.emptyHint')}
+                            />
+                        )}
+                    </section>
 
-                <section className={styles.section}>
-                    <h2 className={styles.sectionTitle}>{t('pet.panel.quick')}</h2>
-                    <div className={styles.actions}>
+                    <section className={styles.section}>
+                        <SectionHeader title={t('pet.panel.appearance')}/>
+                        <div className={styles.sizeRow}>
+                            <span>{t('pet.action.size')}</span>
+                            <span className={styles.value}>{size} px</span>
+                        </div>
+                        <input
+                            className={styles.range}
+                            type="range"
+                            min={PET_SIZE_MIN}
+                            max={PET_SIZE_MAX}
+                            step={1}
+                            value={size}
+                            aria-label={t('pet.action.size')}
+                            onChange={(event) => commitSize(Number(event.target.value))}
+                        />
+                        <input
+                            className={styles.number}
+                            type="number"
+                            min={PET_SIZE_MIN}
+                            max={PET_SIZE_MAX}
+                            value={sizeInput}
+                            aria-label={t('pet.action.size')}
+                            onChange={(event) => setSizeInput(event.target.value)}
+                            onBlur={() => commitSize(Number(sizeInput))}
+                            onKeyDown={(event) => {
+                                if (event.key !== 'Enter') return;
+                                event.preventDefault();
+                                event.currentTarget.blur();
+                            }}
+                        />
+                    </section>
+
+                    <section className={styles.section}>
+                        <SectionHeader title={t('pet.panel.behavior')}/>
                         <button
                             type="button"
-                            className={styles.action}
-                            disabled={!current || busy}
-                            onClick={() => void interact('feed')}
+                            className={styles.switchRow}
+                            role="switch"
+                            aria-checked={roam}
+                            onClick={() => {
+                                const next = !roam;
+                                setRoam(next);
+                                windowService.setPetRoam(next);
+                            }}
                         >
-                            {t('pet.action.feed')}
+                            <span>{roam ? t('pet.action.roamStop') : t('pet.action.roamStart')}</span>
+                            <span className={styles.switch} data-on={roam} aria-hidden="true">
+                                <i/>
+                            </span>
                         </button>
                         <button
                             type="button"
-                            className={styles.action}
-                            disabled={!current || busy}
-                            onClick={() => void interact('touch')}
+                            className={styles.switchRow}
+                            role="switch"
+                            aria-checked={locked}
+                            onClick={() => {
+                                const next = !locked;
+                                setLocked(next);
+                                void windowService.setPetLocked(next);
+                            }}
                         >
-                            {t('pet.action.touch')}
+                            <span>{locked ? t('pet.action.unlock') : t('pet.action.lock')}</span>
+                            <span className={styles.switch} data-on={locked} aria-hidden="true">
+                                <i/>
+                            </span>
                         </button>
-                    </div>
-                </section>
+                        <p className={styles.hint}>{t('pet.action.lockHint')}</p>
+                        <div className={styles.inlineActions}>
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => void resetPosition()}
+                            >
+                                {t('pet.panel.resetPosition')}
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="danger"
+                                disabled={busy}
+                                onClick={() => void hidePet()}
+                            >
+                                {t('pet.action.hide')}
+                            </Button>
+                        </div>
+                    </section>
 
-                <section className={styles.section}>
-                    <h2 className={styles.sectionTitle}>{t('pet.panel.appearance')}</h2>
-                    <div className={styles.sizeRow}>
-                        <span>{t('pet.action.size')}</span>
-                        <span className={styles.value}>{size} px</span>
-                    </div>
-                    <input
-                        className={styles.range}
-                        type="range"
-                        min={PET_SIZE_MIN}
-                        max={PET_SIZE_MAX}
-                        step={1}
-                        value={size}
-                        aria-label={t('pet.action.size')}
-                        onChange={(event) => commitSize(Number(event.target.value))}
-                    />
-                    <input
-                        className={styles.number}
-                        type="number"
-                        min={PET_SIZE_MIN}
-                        max={PET_SIZE_MAX}
-                        value={sizeInput}
-                        aria-label={t('pet.action.size')}
-                        onChange={(event) => setSizeInput(event.target.value)}
-                        onBlur={() => commitSize(Number(sizeInput))}
-                        onKeyDown={(event) => {
-                            if (event.key !== 'Enter') return;
-                            event.preventDefault();
-                            event.currentTarget.blur();
-                        }}
-                    />
-                </section>
-
-                <section className={styles.section}>
-                    <h2 className={styles.sectionTitle}>{t('pet.panel.behavior')}</h2>
-                    <button
-                        type="button"
-                        className={styles.switchRow}
-                        role="switch"
-                        aria-checked={roam}
-                        onClick={() => {
-                            const next = !roam;
-                            setRoam(next);
-                            windowService.setPetRoam(next);
-                        }}
-                    >
-                        <span>{roam ? t('pet.action.roamStop') : t('pet.action.roamStart')}</span>
-                        <span className={styles.switch} data-on={roam} aria-hidden="true">
-                            <i/>
-                        </span>
-                    </button>
-                    <button
-                        type="button"
-                        className={styles.switchRow}
-                        role="switch"
-                        aria-checked={locked}
-                        onClick={() => {
-                            const next = !locked;
-                            setLocked(next);
-                            void windowService.setPetLocked(next);
-                        }}
-                    >
-                        <span>{locked ? t('pet.action.unlock') : t('pet.action.lock')}</span>
-                        <span className={styles.switch} data-on={locked} aria-hidden="true">
-                            <i/>
-                        </span>
-                    </button>
-                    <p className={styles.hint}>{t('pet.action.lockHint')}</p>
-                    <button type="button" className={styles.hide} onClick={() => void hidePet()}>
-                        {t('pet.action.hide')}
-                    </button>
-                </section>
+                    <section className={styles.section}>
+                        <SectionHeader title={t('pet.panel.about')}/>
+                        <div className={styles.infoRow}>
+                            <span className={styles.infoLabel}>{t('pet.dev.core')}</span>
+                            <span className={styles.infoValue}>{state?.coreVersion ?? '—'}</span>
+                        </div>
+                        <div className={styles.infoRow}>
+                            <span className={styles.infoLabel}>{t('pet.panel.dataDir')}</span>
+                            <span className={styles.infoValue} title={state?.dataDir}>
+                                {state?.dataDir ?? '—'}
+                            </span>
+                        </div>
+                    </section>
+                </Page>
             </div>
         </div>
     );

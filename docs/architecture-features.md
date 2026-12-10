@@ -179,16 +179,17 @@ URL 是 `index.html?window=desktop-lyrics`；`main.tsx` 按 query 决定挂载�
   `pet.assets` 取全部素材，`pet.validate` 纯校验，`pet.export` 写完整包；schema v2 把旧 atlas
   迁移成 sprite asset。非 sprite 的命中区是外接矩形，look 仍只支持 sprite。
 - 拖动 / 隐藏持久化的是**本体脚底锚点**（物理像素），不是窗口坐标。
-- **控制面板**是独立 Tauri 窗口（`pet-panel`，无边框 + 自绘标题栏）：标题栏
+- **宠物设置**是独立 Tauri 窗口（`pet-panel`，无边框 + 自绘标题栏）：标题栏
   `data-tauri-drag-region` 拖动、原生边框缩放、图钉/最小化/关闭；位置与尺寸存 localStorage，
-  打开时 `placePetPanel` 判可见再夹回屏幕。R150 起不再失焦自动收起，也不再被主窗口点击收起。
-- **开发面板**（`pet-dev-panel`）只在 debug 构建由宿主在 setup 阶段创建隐藏窗口
+  打开时 `placePetPanel` 判可见再夹回屏幕。R151 起页面容器是 `Page`，只做配置
+  （当前宠物 / 尺寸 / 游走 / 锁定 / 窗口位置 / 隐藏），不读 growth、不调 interact/tick；
+  它是**产品能力**（`petProductEnabled`），生产随包发布，用户开关默认关。
+- **Pet Studio**（`pet-dev-panel`）只在 debug 构建由宿主在 setup 阶段创建隐藏窗口
   （原生标题栏；**必须显式带与 `tauri.conf.json` 各窗口相同的 `additionalBrowserArgs`**，
-  否则 Windows WebView2 新建窗口报 `0x8007139F`，见 G99）。前端只负责 show/focus；
-  面板显示 `pet.state` 的真实资料/养成/冷却，并用受控输入调 `pet.tick` 观察行为条件；
-  「重置为新生宠物」先 `pet.remove` 再重装内置包，并广播 `gently:pet:reset`
-  让宠物窗口重挂渲染器。生产构建里建窗代码被 `cfg(debug_assertions)` 排除，
-  前端入口与 chunk 被 `petFeatureEnabled` 摇掉。
+  否则 Windows WebView2 新建窗口报 `0x8007139F`，见 G99）。页面容器是 `Page`，Basic/Advanced
+  双模式：Basic 做 GIF/APNG/WebP 媒体包草稿与导出；Advanced 显示真实状态、行为条件、运行观察，
+  可重置新生宠物。生产构建里建窗代码被 `cfg(debug_assertions)` 排除，前端入口与 chunk 被
+  `petDevToolsEnabled` 摇掉。
 - **单独启动**：`pnpm pet:dev` 用 `src-tauri/tauri.pet.conf.json` 覆盖窗口表，只创建
   `pet` 与 `pet-panel`；宠物窗口带 `standalone=1` 自己进入启用态，不依赖主窗口与设置开关。
 
