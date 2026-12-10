@@ -67,6 +67,9 @@
       "confirmExportDesc": "目标目录下已有同 id 的宠物包，确认后会先删除旧目录再写入。",
       "draft": "媒体包草稿（GIF / APNG / WebP）",
       "draftHint": "每个槽位一个文件；idle 必填。导出/安装前会先走核心校验。",
+      "template": "模板",
+      "templateSingle": "单动画（只有 idle）",
+      "templateMulti": "多动画（idle / clicked / hungry）",
       "draftId": "宠物 id",
       "draftName": "显示名",
       "slot": {

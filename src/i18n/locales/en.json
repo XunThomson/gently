@@ -67,6 +67,9 @@
       "confirmExportDesc": "A pet package with the same id already exists in that folder; the old folder will be removed before writing.",
       "draft": "Media package draft (GIF / APNG / WebP)",
       "draftHint": "One file per slot; idle is required. Export/install runs core validation first.",
+      "template": "Template",
+      "templateSingle": "Single animation (idle only)",
+      "templateMulti": "Multi animation (idle / clicked / hungry)",
       "draftId": "Pet id",
       "draftName": "Display name",
       "slot": {

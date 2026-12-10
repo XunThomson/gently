@@ -77,6 +77,7 @@ interface DraftAsset {
 }
 
 type MediaSlot = 'idle' | 'clicked' | 'hungry';
+type BasicTemplate = 'animated-single' | 'animated-multi';
 const MEDIA_SLOTS: MediaSlot[] = ['idle', 'clicked', 'hungry'];
 const MEDIA_SLOT_KEYS: Record<MediaSlot, string> = {
     idle: 'pet.dev.slot.idle',
@@ -140,6 +141,7 @@ export function PetDevPanelApp() {
         clicked: null,
         hungry: null,
     });
+    const [template, setTemplate] = useState<BasicTemplate>('animated-multi');
     const [draftNotice, setDraftNotice] = useState('');
     const [draftError, setDraftError] = useState('');
     const [draftSpec, setDraftSpec] = useState('');
@@ -166,6 +168,7 @@ export function PetDevPanelApp() {
                 setDraftName(stored.name);
                 setDraftSpec(stored.spec);
                 setMediaSlots(stored.slots);
+                setTemplate(stored.template ?? 'animated-multi');
                 setDraftSavedAt(stored.updatedAt || null);
             }
             setDraftLoaded(true);
@@ -184,13 +187,14 @@ export function PetDevPanelApp() {
                 name: draftName,
                 spec: draftSpec,
                 slots: mediaSlots,
+                template,
                 updatedAt: Date.now(),
             }).then((ok) => {
                 if (ok) setDraftSavedAt(Date.now());
             });
         }, 600);
         return () => window.clearTimeout(timer);
-    }, [draftLoaded, draftId, draftName, draftSpec, mediaSlots]);
+    }, [draftLoaded, draftId, draftName, draftSpec, mediaSlots, template]);
 
     useEffect(() => {
         let alive = true;
@@ -441,7 +445,7 @@ export function PetDevPanelApp() {
     };
 
     const draftAssets = (): PetAssetInputDto[] =>
-        MEDIA_SLOTS.flatMap((slot) => {
+        (template === 'animated-single' ? ['idle' as MediaSlot] : MEDIA_SLOTS).flatMap((slot) => {
             const asset = mediaSlots[slot];
             return asset ? [{file: asset.file, kind: asset.kind, dataBase64: asset.dataBase64}] : [];
         });
@@ -452,8 +456,11 @@ export function PetDevPanelApp() {
             setDraftError(t('pet.dev.draftIdleRequired'));
             return null;
         }
-        const assets = draftAssets();
-        const animations = MEDIA_SLOTS.flatMap((slot) => {
+        const assets = (template === 'animated-single' ? ['idle' as MediaSlot] : MEDIA_SLOTS).flatMap((slot) => {
+            const asset = mediaSlots[slot];
+            return asset ? [{file: asset.file, kind: asset.kind, dataBase64: asset.dataBase64}] : [];
+        });
+        const animations = (template === 'animated-single' ? ['idle' as MediaSlot] : MEDIA_SLOTS).flatMap((slot) => {
             const asset = mediaSlots[slot];
             if (!asset) return [];
             return [{
@@ -466,14 +473,14 @@ export function PetDevPanelApp() {
             }];
         });
         const behaviors: unknown[] = [];
-        if (mediaSlots.hungry) {
+        if (template !== 'animated-single' && mediaSlots.hungry) {
             behaviors.push({
                 when: {kind: 'hungry'},
                 then: {kind: 'play', animation: 'hungry'},
                 cooldownMs: 1200,
             });
         }
-        if (mediaSlots.clicked) {
+        if (template !== 'animated-single' && mediaSlots.clicked) {
             behaviors.push({
                 when: {kind: 'clicked'},
                 then: {kind: 'play', animation: 'clicked', interrupt: true},
@@ -646,6 +653,7 @@ export function PetDevPanelApp() {
         setDraftName('GIF 小宠');
         setDraftSpec('');
         setMediaSlots({idle: null, clicked: null, hungry: null});
+        setTemplate('animated-multi');
         setDraftSavedAt(null);
         setDraftNotice(t('pet.dev.draftCleared'));
         setDraftError('');
@@ -834,6 +842,16 @@ export function PetDevPanelApp() {
             <section className={styles.card}>
                 <h2 className={styles.sectionTitle}>{t('pet.dev.draft')}</h2>
                 <p className={styles.hint}>{t('pet.dev.draftHint')}</p>
+                <label className={styles.control}>
+                    <span>{t('pet.dev.template')}</span>
+                    <select
+                        value={template}
+                        onChange={(event) => setTemplate(event.target.value as BasicTemplate)}
+                    >
+                        <option value="animated-single">{t('pet.dev.templateSingle')}</option>
+                        <option value="animated-multi">{t('pet.dev.templateMulti')}</option>
+                    </select>
+                </label>
                 <div className={styles.draftFields}>
                     <label className={styles.control}>
                         <span>{t('pet.dev.draftId')}</span>

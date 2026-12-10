@@ -20,6 +20,7 @@ export interface StoredDraft {
     name: string;
     spec: string;
     slots: Record<DraftSlot, StoredDraftAsset | null>;
+    template?: 'animated-single' | 'animated-multi';
     updatedAt: number;
 }
 
@@ -68,6 +69,7 @@ export async function loadDraft(): Promise<StoredDraft | null> {
                 clicked: draft.slots?.clicked ?? null,
                 hungry: draft.slots?.hungry ?? null,
             },
+            template: draft.template === 'animated-single' ? 'animated-single' : 'animated-multi',
             updatedAt: typeof draft.updatedAt === 'number' ? draft.updatedAt : 0,
         };
     } catch {
