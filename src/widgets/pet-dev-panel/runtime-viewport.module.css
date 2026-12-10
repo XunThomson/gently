@@ -1,0 +1,163 @@
+/* 2D 运行时视口 */
+
+.viewportCard {
+    min-width: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--surface-elevated);
+}
+
+.header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+}
+
+.heading {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 1px;
+}
+
+.heading strong {
+    overflow: hidden;
+    font-size: var(--font-size-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.heading span {
+    overflow: hidden;
+    color: var(--text-tertiary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+}
+
+.check input {
+    accent-color: var(--brand);
+}
+
+.zoom {
+    min-width: 44px;
+    color: var(--text-tertiary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    text-align: center;
+}
+
+.iconButton,
+.button,
+.playButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--space-6);
+    min-height: var(--space-6);
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--surface-content);
+    color: var(--text-primary);
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+}
+
+.iconButton:hover,
+.button:hover,
+.playButton:hover {
+    background: var(--bg-hover);
+}
+
+.playButton {
+    border-color: var(--brand);
+    color: var(--brand);
+}
+
+.stage {
+    position: relative;
+    width: 100%;
+    height: clamp(280px, 42vh, 440px);
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: #171a21;
+}
+
+.canvas {
+    display: block;
+    cursor: grab;
+    touch-action: none;
+}
+
+.canvas:active {
+    cursor: grabbing;
+}
+
+.mediaOverlay {
+    position: absolute;
+    display: block;
+    pointer-events: none;
+    object-fit: fill;
+}
+
+.timeline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+}
+
+.frames {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    min-width: 0;
+}
+
+.frameDot {
+    min-width: var(--space-5);
+    height: var(--space-5);
+    padding: 0 2px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--surface-content);
+    color: var(--text-tertiary);
+    font-size: 10px;
+    cursor: pointer;
+}
+
+.frameDot[data-active='true'] {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
+}
+
+.frameInfo {
+    margin-left: auto;
+    color: var(--text-tertiary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+}

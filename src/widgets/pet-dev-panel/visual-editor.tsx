@@ -2,6 +2,7 @@ import {useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {EmptyState} from '../../components/ui/empty-state';
 import {SectionHeader} from '../../components/ui/section-header';
+import {RuntimeViewport} from './runtime-viewport';
 import {
     ACTION_KINDS,
     CONDITION_KINDS,
@@ -342,6 +343,16 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
             </aside>
 
             <main className={styles.inspector}>
+                {selectedAnimation && (
+                    <RuntimeViewport
+                        animation={selectedAnimation}
+                        animationIndex={Math.max(0, draft.animations.findIndex((item) => item.id === selectedAnimation.id))}
+                        assets={draft.assets}
+                        atlas={draft.atlas}
+                        layout={draft.layout}
+                        onFitChange={(patch) => updateAnimation(selectedAnimation.id, patch)}
+                    />
+                )}
                 {assetError && <p className={styles.error}>{assetError}</p>}
 
                 <section className={styles.card}>

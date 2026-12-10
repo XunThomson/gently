@@ -1,0 +1,550 @@
+import {useEffect, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
+import {
+    atlasUrl,
+    dataUrl,
+    type DraftAnimation,
+    type DraftAsset,
+    type DraftAtlas,
+    type DraftLayout,
+} from './draft';
+import styles from './runtime-viewport.module.css';
+
+interface Props {
+    animation: DraftAnimation;
+    animationIndex: number;
+    assets: DraftAsset[];
+    atlas: DraftAtlas | null;
+    layout: DraftLayout;
+    onFitChange: (patch: Partial<DraftAnimation>) => void;
+}
+
+interface Box {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+interface AlphaBounds {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+function clamp(value: number, min: number, max: number): number {
+    return Math.min(max, Math.max(min, value));
+}
+
+function alphaBounds(
+    image: HTMLImageElement,
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+): AlphaBounds | null {
+    const width = Math.max(1, Math.round(sw));
+    const height = Math.max(1, Math.round(sh));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', {willReadFrequently: true});
+    if (!ctx) return null;
+    ctx.drawImage(image, sx, sy, sw, sh, 0, 0, width, height);
+    const data = ctx.getImageData(0, 0, width, height).data;
+    let left = width;
+    let top = height;
+    let right = -1;
+    let bottom = -1;
+    for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+            if (data[(y * width + x) * 4 + 3] <= 8) continue;
+            if (x < left) left = x;
+            if (y < top) top = y;
+            if (x > right) right = x;
+            if (y > bottom) bottom = y;
+        }
+    }
+    if (right < left || bottom < top) return null;
+    return {x: left, y: top, width: right - left + 1, height: bottom - top + 1};
+}
+
+/**
+ * 2D 运行时视口：按当前动画的帧长播放、拖拽本体改 fit.offset、角柄改 fit.scale。
+ *
+ * 这不是"表单预览"：画布用真实图集格子 / 媒体自然尺寸绘制，叠加网格、选中框、
+ * 透明像素命中框与帧时间轴；对 sprite 动画按 frameMs 实时推进。
+ */
+export function RuntimeViewport({
+    animation,
+    animationIndex,
+    assets,
+    atlas,
+    layout,
+    onFitChange,
+}: Props) {
+    const {t} = useTranslation();
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const wrapRef = useRef<HTMLDivElement>(null);
+    const imageRef = useRef<HTMLImageElement | null>(null);
+    const bodyRef = useRef<Box | null>(null);
+    const boundsCache = useRef(new Map<string, AlphaBounds | null>());
+    const [image, setImage] = useState<HTMLImageElement | null>(null);
+    const [frame, setFrame] = useState(0);
+    const [bodyBox, setBodyBox] = useState<Box | null>(null);
+    const [playing, setPlaying] = useState(true);
+    const [zoom, setZoom] = useState(1);
+    const [pan, setPan] = useState({x: 0, y: 0});
+    const [showGrid, setShowGrid] = useState(true);
+    const [showHitbox, setShowHitbox] = useState(true);
+    const [drag, setDrag] = useState<null | {
+        mode: 'move' | 'scale' | 'pan';
+        startX: number;
+        startY: number;
+        offsetX: number;
+        offsetY: number;
+        scale: number;
+        panX: number;
+        panY: number;
+    }>(null);
+    const [viewport, setViewport] = useState({width: 720, height: 340});
+
+    const asset = animation.mediaFile
+        ? assets.find((item) => item.file === animation.mediaFile) ?? null
+        : null;
+    const source = asset ? dataUrl(asset) : atlas ? atlasUrl(atlas) : null;
+
+    useEffect(() => {
+        if (!source) {
+            imageRef.current = null;
+            setImage(null);
+            return;
+        }
+        const next = new Image();
+        next.onload = () => {
+            imageRef.current = next;
+            boundsCache.current.clear();
+            setImage(next);
+        };
+        next.onerror = () => {
+            imageRef.current = null;
+            setImage(null);
+        };
+        next.src = source;
+        return () => {
+            next.onload = null;
+            next.onerror = null;
+        };
+    }, [source]);
+
+    useEffect(() => {
+        setFrame(0);
+        boundsCache.current.clear();
+    }, [animation.id]);
+
+    useEffect(() => {
+        const element = wrapRef.current;
+        if (!element) return;
+        const observer = new ResizeObserver((entries) => {
+            const rect = entries[0]?.contentRect;
+            if (rect) setViewport({width: Math.max(240, rect.width), height: Math.max(240, rect.height)});
+        });
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
+        if (!playing || !image || asset) return;
+        const count = Math.max(1, Math.round(Number(animation.frames) || 1));
+        if (count <= 1) return;
+        const ms = Math.max(16, Number(animation.frameMs) || 120);
+        const start = performance.now() - frame * ms;
+        let raf = 0;
+        const tick = (now: number) => {
+            const next = Math.floor((now - start) / ms);
+            if (!animation.loop && next >= count) {
+                setFrame(count - 1);
+                return;
+            }
+            setFrame(animation.loop ? next % count : Math.min(count - 1, next));
+            raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(raf);
+        // frame intentionally not in deps: the ticker owns progression.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [playing, image, asset, animation.frames, animation.frameMs, animation.loop, animation.id]);
+
+    useEffect(() => {
+        const count = asset ? 1 : Math.max(1, Math.round(Number(animation.frames) || 1));
+        setFrame((value) => Math.min(value, count - 1));
+    }, [asset, animation.frames]);
+
+    useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const width = viewport.width;
+        const height = viewport.height;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+
+        /* 背景网格：与缩放无关的 24px 方格，用来判断位置。 */
+        ctx.fillStyle = '#171a21';
+        ctx.fillRect(0, 0, width, height);
+        ctx.strokeStyle = '#232833';
+        ctx.lineWidth = 1;
+        for (let x = 0; x < width; x += 24) {
+            ctx.beginPath();
+            ctx.moveTo(x + 0.5, 0);
+            ctx.lineTo(x + 0.5, height);
+            ctx.stroke();
+        }
+        for (let y = 0; y < height; y += 24) {
+            ctx.beginPath();
+            ctx.moveTo(0, y + 0.5);
+            ctx.lineTo(width, y + 0.5);
+            ctx.stroke();
+        }
+
+        const centerX = width / 2 + pan.x;
+        const centerY = height / 2 + pan.y;
+        ctx.strokeStyle = '#3b4352';
+        ctx.beginPath();
+        ctx.moveTo(centerX - 12, centerY + 0.5);
+        ctx.lineTo(centerX + 12, centerY + 0.5);
+        ctx.moveTo(centerX + 0.5, centerY - 12);
+        ctx.lineTo(centerX + 0.5, centerY + 12);
+        ctx.stroke();
+
+        if (!image) {
+            bodyRef.current = null;
+            setBodyBox(null);
+            return;
+        }
+
+        const frames = Math.max(1, Math.round(Number(animation.frames) || 1));
+        let sourceWidth = image.naturalWidth;
+        let sourceHeight = image.naturalHeight;
+        let sourceX = 0;
+        let sourceY = 0;
+        if (!asset) {
+            if (layout.enabled) {
+                const cellWidth = Math.max(1, Number(layout.frameWidth) || sourceWidth);
+                const cellHeight = Math.max(1, Number(layout.frameHeight) || sourceHeight);
+                const columns = Math.max(1, Number(layout.columns) || 1);
+                const rows = Math.max(1, Number(layout.rows) || 1);
+                const row = Math.max(
+                    0,
+                    Math.min(rows - 1, animation.row.trim() === '' ? animationIndex : Number(animation.row) || 0),
+                );
+                sourceWidth = cellWidth;
+                sourceHeight = cellHeight;
+                sourceX = (frame % columns) * cellWidth;
+                sourceY = row * cellHeight;
+            } else {
+                sourceWidth = image.naturalWidth / frames;
+                sourceHeight = image.naturalHeight;
+                sourceX = frame * sourceWidth;
+                sourceY = 0;
+            }
+        }
+
+        const fitScale = Math.max(0.05, Number(animation.fitScale) || 1);
+        const drawScale = fitScale * zoom;
+        const drawWidth = sourceWidth * drawScale;
+        const drawHeight = sourceHeight * drawScale;
+        const offsetX = (Number(animation.fitOffsetX) || 0) * zoom;
+        const offsetY = (Number(animation.fitOffsetY) || 0) * zoom;
+        const box: Box = {
+            x: centerX - drawWidth / 2 + offsetX,
+            y: centerY - drawHeight / 2 + offsetY,
+            width: drawWidth,
+            height: drawHeight,
+        };
+        bodyRef.current = box;
+        setBodyBox(box);
+
+        if (!asset) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(
+                image,
+                sourceX,
+                sourceY,
+                sourceWidth,
+                sourceHeight,
+                box.x,
+                box.y,
+                box.width,
+                box.height,
+            );
+        } else {
+            ctx.fillStyle = '#202631';
+            ctx.fillRect(box.x, box.y, box.width, box.height);
+        }
+
+        if (showGrid && !asset) {
+            ctx.strokeStyle = 'rgba(139, 107, 255, 0.35)';
+            ctx.lineWidth = 1;
+            const columns = layout.enabled ? Math.max(1, Number(layout.columns) || 1) : frames;
+            for (let i = 1; i < columns; i += 1) {
+                const x = box.x + (box.width / columns) * i;
+                ctx.beginPath();
+                ctx.moveTo(x, box.y);
+                ctx.lineTo(x, box.y + box.height);
+                ctx.stroke();
+            }
+            if (layout.enabled) {
+                const rows = Math.max(1, Number(layout.rows) || 1);
+                for (let i = 1; i < rows; i += 1) {
+                    const y = box.y + (box.height / rows) * i;
+                    ctx.beginPath();
+                    ctx.moveTo(box.x, y);
+                    ctx.lineTo(box.x + box.width, y);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        if (showHitbox) {
+            const key = `${sourceX}:${sourceY}:${sourceWidth}:${sourceHeight}:${image.naturalWidth}x${image.naturalHeight}`;
+            let bounds = boundsCache.current.get(key);
+            if (bounds === undefined) {
+                bounds = alphaBounds(image, sourceX, sourceY, sourceWidth, sourceHeight);
+                if (boundsCache.current.size > 64) boundsCache.current.clear();
+                boundsCache.current.set(key, bounds);
+            }
+            if (bounds) {
+                const sx = box.width / sourceWidth;
+                const sy = box.height / sourceHeight;
+                ctx.strokeStyle = 'rgba(255, 110, 110, 0.9)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 3]);
+                ctx.strokeRect(
+                    box.x + bounds.x * sx,
+                    box.y + bounds.y * sy,
+                    bounds.width * sx,
+                    bounds.height * sy,
+                );
+                ctx.setLineDash([]);
+            }
+        }
+
+        /* 选中框与角柄。 */
+        ctx.strokeStyle = '#8b6bff';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(box.x, box.y, box.width, box.height);
+        ctx.fillStyle = '#8b6bff';
+        const handles = [
+            [box.x, box.y],
+            [box.x + box.width, box.y],
+            [box.x, box.y + box.height],
+            [box.x + box.width, box.y + box.height],
+        ];
+        for (const [x, y] of handles) ctx.fillRect(x - 4, y - 4, 8, 8);
+    }, [
+        image,
+        frame,
+        viewport,
+        zoom,
+        pan,
+        showGrid,
+        showHitbox,
+        layout.enabled,
+        layout.frameWidth,
+        layout.frameHeight,
+        layout.columns,
+        layout.rows,
+        animation,
+        animationIndex,
+        asset,
+    ]);
+
+    const clampZoom = (value: number) => clamp(value, 0.25, 4);
+
+    const handleWheel = (event: React.WheelEvent<HTMLCanvasElement>) => {
+        event.preventDefault();
+        setZoom((value) => clampZoom(value * (event.deltaY > 0 ? 0.9 : 1.1)));
+    };
+
+    const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        const canvas = canvasRef.current;
+        const box = bodyRef.current;
+        if (!canvas) return;
+        canvas.setPointerCapture(event.pointerId);
+        const rect = canvas.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        const offsetX = Number(animation.fitOffsetX) || 0;
+        const offsetY = Number(animation.fitOffsetY) || 0;
+        const fitScale = Number(animation.fitScale) || 1;
+        if (event.button === 1 || event.altKey) {
+            setDrag({
+                mode: 'pan',
+                startX: x,
+                startY: y,
+                offsetX,
+                offsetY,
+                scale: fitScale,
+                panX: pan.x,
+                panY: pan.y,
+            });
+            return;
+        }
+        if (box) {
+            const nearCorner =
+                Math.abs(x - (box.x + box.width)) < 14 && Math.abs(y - (box.y + box.height)) < 14;
+            if (nearCorner) {
+                setDrag({
+                    mode: 'scale',
+                    startX: x,
+                    startY: y,
+                    offsetX,
+                    offsetY,
+                    scale: fitScale,
+                    panX: pan.x,
+                    panY: pan.y,
+                });
+                return;
+            }
+            if (x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height) {
+                setDrag({
+                    mode: 'move',
+                    startX: x,
+                    startY: y,
+                    offsetX,
+                    offsetY,
+                    scale: fitScale,
+                    panX: pan.x,
+                    panY: pan.y,
+                });
+                return;
+            }
+        }
+        setDrag({
+            mode: 'pan',
+            startX: x,
+            startY: y,
+            offsetX,
+            offsetY,
+            scale: fitScale,
+            panX: pan.x,
+            panY: pan.y,
+        });
+    };
+
+    const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (!drag) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        const dx = x - drag.startX;
+        const dy = y - drag.startY;
+        if (drag.mode === 'move') {
+            onFitChange({
+                fitOffsetX: String(Math.round(drag.offsetX + dx / zoom)),
+                fitOffsetY: String(Math.round(drag.offsetY + dy / zoom)),
+            });
+        } else if (drag.mode === 'scale') {
+            const delta = (dx + dy) / 180;
+            onFitChange({fitScale: clamp(drag.scale + delta, 0.1, 4).toFixed(3)});
+        } else {
+            setPan({x: drag.panX + dx, y: drag.panY + dy});
+        }
+    };
+
+    const onPointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        setDrag(null);
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+    };
+
+    const frameCount = asset ? 1 : Math.max(1, Math.round(Number(animation.frames) || 1));
+
+    return (
+        <section className={styles.viewportCard}>
+            <header className={styles.header}>
+                <div className={styles.heading}>
+                    <strong>{animation.name || t('pet.studio.unnamed')}</strong>
+                    <span>
+                        {asset ? t('pet.studio.mediaLabel', {file: asset.file}) : t('pet.studio.spriteLabel')}
+                    </span>
+                </div>
+                <div className={styles.controls}>
+                    <label className={styles.check}>
+                        <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.target.checked)}/>
+                        {t('pet.studio.grid')}
+                    </label>
+                    <label className={styles.check}>
+                        <input type="checkbox" checked={showHitbox} onChange={(event) => setShowHitbox(event.target.checked)}/>
+                        {t('pet.studio.hitbox')}
+                    </label>
+                    <button type="button" className={styles.iconButton} onClick={() => setZoom((value) => clampZoom(value / 1.2))} aria-label={t('pet.studio.zoomOut')}>−</button>
+                    <span className={styles.zoom}>{Math.round(zoom * 100)}%</span>
+                    <button type="button" className={styles.iconButton} onClick={() => setZoom((value) => clampZoom(value * 1.2))} aria-label={t('pet.studio.zoomIn')}>+</button>
+                    <button type="button" className={styles.button} onClick={() => { setZoom(1); setPan({x: 0, y: 0}); }}>
+                        {t('pet.studio.resetView')}
+                    </button>
+                </div>
+            </header>
+            <div ref={wrapRef} className={styles.stage}>
+                <canvas
+                    ref={canvasRef}
+                    className={styles.canvas}
+                    style={{width: viewport.width, height: viewport.height}}
+                    onWheel={handleWheel}
+                    onPointerDown={onPointerDown}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={onPointerUp}
+                    onPointerCancel={onPointerUp}
+                />
+                {asset && image && bodyBox && (
+                    <img
+                        className={styles.mediaOverlay}
+                        src={dataUrl(asset)}
+                        alt={asset.file}
+                        style={{
+                            left: bodyBox.x,
+                            top: bodyBox.y,
+                            width: bodyBox.width,
+                            height: bodyBox.height,
+                        }}
+                    />
+                )}
+            </div>
+            <footer className={styles.timeline}>
+                <button type="button" className={styles.iconButton} onClick={() => setFrame((value) => (value - 1 + frameCount) % frameCount)} aria-label={t('pet.studio.prevFrame')}>‹</button>
+                <button type="button" className={styles.playButton} onClick={() => setPlaying((value) => !value)}>
+                    {playing && !asset ? '❚❚' : '▶'}
+                </button>
+                <button type="button" className={styles.iconButton} onClick={() => setFrame((value) => (value + 1) % frameCount)} aria-label={t('pet.studio.nextFrame')}>›</button>
+                <div className={styles.frames}>
+                    {Array.from({length: frameCount}, (_, index) => (
+                        <button
+                            key={index}
+                            type="button"
+                            className={styles.frameDot}
+                            data-active={frame === index}
+                            onClick={() => {
+                                setFrame(index);
+                                setPlaying(false);
+                            }}
+                            aria-label={t('pet.studio.frame', {index: index + 1})}
+                        >
+                            {index + 1}
+                        </button>
+                    ))}
+                </div>
+                <span className={styles.frameInfo}>
+                    {t('pet.studio.frameInfo', {frame: frame + 1, count: frameCount, ms: animation.frameMs})}
+                </span>
+            </footer>
+        </section>
+    );
+}
