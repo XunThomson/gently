@@ -418,6 +418,16 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
                             onDurationChange={(durations) =>
                                 updateAnimation(selectedAnimation.id, {frameDurations: durations})
                             }
+                            onFixLayout={(frameWidth, frameHeight) =>
+                                update({
+                                    layout: {
+                                        ...draft.layout,
+                                        enabled: true,
+                                        frameWidth: String(frameWidth),
+                                        frameHeight: String(frameHeight),
+                                    },
+                                })
+                            }
                         />
                         {dragOver && <div className={styles.dropHint}>{t('pet.studio.dropHint')}</div>}
                     </div>

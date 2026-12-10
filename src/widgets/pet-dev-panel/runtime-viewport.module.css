@@ -105,6 +105,21 @@
     background: #171a21;
 }
 
+.warning {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+    padding: var(--space-2);
+    border: 1px solid var(--warning);
+    border-radius: var(--radius-md);
+    background: var(--surface-content);
+    color: var(--warning);
+    font-size: var(--font-size-xs);
+}
+
 .canvas {
     display: block;
     cursor: grab;

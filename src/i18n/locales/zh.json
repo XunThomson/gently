@@ -91,6 +91,8 @@
       "zoomIn": "放大",
       "zoomOut": "缩小",
       "resetView": "重置视图",
+      "layoutMismatch": "图集实际格尺寸 {{actualW}}×{{actualH}}，规格写的是 {{configuredW}}×{{configuredH}}；预览已按实际图集裁切。",
+      "layoutFix": "修正为实际尺寸",
       "prevFrame": "上一帧",
       "nextFrame": "下一帧",
       "frame": "第 {{index}} 帧",

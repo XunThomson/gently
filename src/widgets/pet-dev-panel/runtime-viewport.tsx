@@ -18,6 +18,7 @@ interface Props {
     layout: DraftLayout;
     onFitChange: (patch: Partial<DraftAnimation>) => void;
     onDurationChange: (durations: string[]) => void;
+    onFixLayout?: (frameWidth: number, frameHeight: number) => void;
 }
 
 interface Box {
@@ -102,6 +103,7 @@ export function RuntimeViewport({
     layout,
     onFitChange,
     onDurationChange,
+    onFixLayout,
 }: Props) {
     const {t} = useTranslation();
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -137,6 +139,19 @@ export function RuntimeViewport({
         ? assets.find((item) => item.file === animation.mediaFile) ?? null
         : null;
     const source = asset ? dataUrl(asset) : atlas ? atlasUrl(atlas) : null;
+    const gridColumns = Math.max(1, Number(layout.columns) || 1);
+    const gridRows = Math.max(1, Number(layout.rows) || 1);
+    const derivedCellWidth = image ? image.naturalWidth / gridColumns : 0;
+    const derivedCellHeight = image ? image.naturalHeight / gridRows : 0;
+    const configuredCellWidth = Number(layout.frameWidth) || derivedCellWidth;
+    const configuredCellHeight = Number(layout.frameHeight) || derivedCellHeight;
+    const layoutMismatch =
+        Boolean(image) &&
+        layout.enabled &&
+        (Math.abs(configuredCellWidth * gridColumns - (image?.naturalWidth ?? 0)) > 1 ||
+            Math.abs(configuredCellHeight * gridRows - (image?.naturalHeight ?? 0)) > 1);
+    const cellWidth = layoutMismatch ? derivedCellWidth : configuredCellWidth;
+    const cellHeight = layoutMismatch ? derivedCellHeight : configuredCellHeight;
 
     useEffect(() => {
         if (!source) {
@@ -283,18 +298,16 @@ export function RuntimeViewport({
         let sourceY = 0;
         if (!asset) {
             if (layout.enabled) {
-                const cellWidth = Math.max(1, Number(layout.frameWidth) || sourceWidth);
-                const cellHeight = Math.max(1, Number(layout.frameHeight) || sourceHeight);
-                const columns = Math.max(1, Number(layout.columns) || 1);
-                const rows = Math.max(1, Number(layout.rows) || 1);
+                const columns = gridColumns;
+                const rows = gridRows;
                 const row = Math.max(
                     0,
                     Math.min(rows - 1, animation.row.trim() === '' ? animationIndex : Number(animation.row) || 0),
                 );
-                sourceWidth = cellWidth;
-                sourceHeight = cellHeight;
-                sourceX = (frame % columns) * cellWidth;
-                sourceY = row * cellHeight;
+                sourceWidth = Math.max(1, cellWidth || sourceWidth);
+                sourceHeight = Math.max(1, cellHeight || sourceHeight);
+                sourceX = (frame % columns) * sourceWidth;
+                sourceY = row * sourceHeight;
             } else {
                 sourceWidth = image.naturalWidth / frames;
                 sourceHeight = image.naturalHeight;
@@ -610,6 +623,30 @@ export function RuntimeViewport({
                     </button>
                 </div>
             </header>
+            {layoutMismatch && image && (
+                <div className={styles.warning}>
+                    <span>
+                        {t('pet.studio.layoutMismatch', {
+                            actualW: Math.round(derivedCellWidth),
+                            actualH: Math.round(derivedCellHeight),
+                            configuredW: Math.round(configuredCellWidth),
+                            configuredH: Math.round(configuredCellHeight),
+                        })}
+                    </span>
+                    <button
+                        type="button"
+                        className={styles.button}
+                        onClick={() =>
+                            onFixLayout?.(
+                                Math.round(derivedCellWidth),
+                                Math.round(derivedCellHeight),
+                            )
+                        }
+                    >
+                        {t('pet.studio.layoutFix')}
+                    </button>
+                </div>
+            )}
             <div ref={wrapRef} className={styles.stage}>
                 <canvas
                     ref={canvasRef}

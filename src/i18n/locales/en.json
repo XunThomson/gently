@@ -91,6 +91,8 @@
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "resetView": "Reset view",
+      "layoutMismatch": "Atlas cell is actually {{actualW}}×{{actualH}}, spec says {{configuredW}}×{{configuredH}}; preview uses the actual atlas.",
+      "layoutFix": "Use actual size",
       "prevFrame": "Previous frame",
       "nextFrame": "Next frame",
       "frame": "Frame {{index}}",
