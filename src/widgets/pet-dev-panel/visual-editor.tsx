@@ -3,6 +3,7 @@ import {useTranslation} from 'react-i18next';
 import {EmptyState} from '../../components/ui/empty-state';
 import {SectionHeader} from '../../components/ui/section-header';
 import {LMRLayout} from '../../components/layout';
+import {AnimationTimeline} from './animation-timeline';
 import {RuntimeViewport} from './runtime-viewport';
 import {
     ACTION_KINDS,
@@ -477,7 +478,16 @@ export function VisualEditor({
                 </section>
             </aside>
                 }
-                main={<main className={styles.center}>{viewportNode}</main>}
+                main={
+                    <main className={styles.center}>
+                        {viewportNode}
+                        <AnimationTimeline
+                            draft={draft}
+                            selectedAnimationId={selectedAnimation?.id ?? null}
+                            onSelectAnimation={onSelectAnimation}
+                        />
+                    </main>
+                }
                 right={
             <aside className={styles.inspector}>
                 {assetError && <p className={styles.error}>{assetError}</p>}
