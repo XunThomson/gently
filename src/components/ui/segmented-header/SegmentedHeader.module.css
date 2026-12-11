@@ -1,0 +1,16 @@
+.root {
+    width: 100%;
+    box-sizing: border-box;
+    /* display / align-items / height / gap 由组件内联注入，此处只承载视觉样式 */
+}
+
+.segment {
+    display: flex;
+    align-items: center;
+    /* 默认等分（内联已给 flex: 1 1 0；此处兜底），并对齐方式留空 */
+}
+
+/* 常用变体：可通过 segmentClassName 按分区注入 */
+/* .align-start { justify-content: flex-start; } */
+/* .align-center { justify-content: center; } */
+/* .align-end { justify-content: flex-end; } */
