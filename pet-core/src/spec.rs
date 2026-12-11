@@ -291,6 +291,15 @@ pub struct Behavior {
     pub cooldown_ms: u32,
 }
 
+/// 两个动画之间的过场（GIF / 图集都适用）：切换时先演 `animation`，再进 `to`。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Transition {
+    pub from: String,
+    pub to: String,
+    pub animation: String,
+}
+
 /// 宠物包规格（`pet.json`）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -306,6 +315,9 @@ pub struct PetSpec {
     pub animations: Vec<Animation>,
     #[serde(default)]
     pub behaviors: Vec<Behavior>,
+    /// 动画切换过场（可选）；没有时保持原来的即时切换。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transitions: Vec<Transition>,
     /// 图集的网格布局（M4）：有它时按「格子」取帧，没有时按「单行帧条」等分。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub atlas_layout: Option<AtlasLayout>,
@@ -427,6 +439,29 @@ impl PetSpec {
                     }
                 }
                 Action::Anchor => {}
+            }
+        }
+        if self.transitions.len() > MAX_ANIMATIONS * 4 {
+            return Err(PetError::limit_exceeded("过场数量过多"));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for transition in &self.transitions {
+            if transition.from == transition.to {
+                return Err(PetError::invalid_package("过场的 from / to 不能相同"));
+            }
+            for (label, name) in [
+                ("from", &transition.from),
+                ("to", &transition.to),
+                ("animation", &transition.animation),
+            ] {
+                if !names.contains(name.as_str()) {
+                    return Err(PetError::invalid_package(format!(
+                        "过场的 {label} 引用了不存在的动画：{name}"
+                    )));
+                }
+            }
+            if !seen.insert((transition.from.clone(), transition.to.clone())) {
+                return Err(PetError::invalid_package("同一对动画只能有一条过场"));
             }
         }
         if !self.atlas.is_empty() && !is_plain_file_name(&self.atlas) {

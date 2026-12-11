@@ -2,6 +2,7 @@ import {useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {EmptyState} from '../../components/ui/empty-state';
 import {SectionHeader} from '../../components/ui/section-header';
+import {LMRLayout} from '../../components/layout';
 import {RuntimeViewport} from './runtime-viewport';
 import {
     ACTION_KINDS,
@@ -12,6 +13,7 @@ import {
     newAnimation,
     newBehavior,
     newId,
+    newTransition,
     readFileBase64,
     type ActionKind,
     type BondTier,
@@ -21,6 +23,7 @@ import {
     type DraftBehavior,
     type DraftLayout,
     type DraftPet,
+    type DraftTransition,
     type Motion,
 } from './draft';
 import styles from './pet-dev-panel.module.css';
@@ -64,6 +67,7 @@ interface Props {
     onChange: (draft: DraftPet) => void;
     selectedAnimationId: string | null;
     onSelectAnimation: (id: string | null) => void;
+    layoutMode?: 'engine' | 'code';
 }
 
 function uniqueFileName(existing: string[], requested: string): string {
@@ -76,7 +80,13 @@ function uniqueFileName(existing: string[], requested: string): string {
     return `${stem}-${index}${ext}`;
 }
 
-export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnimation}: Props) {
+export function VisualEditor({
+    draft,
+    onChange,
+    selectedAnimationId,
+    onSelectAnimation,
+    layoutMode = 'engine',
+}: Props) {
     const {t} = useTranslation();
     const assetInput = useRef<HTMLInputElement>(null);
     const atlasInput = useRef<HTMLInputElement>(null);
@@ -124,6 +134,14 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
 
     const updateLayout = (patch: Partial<DraftLayout>) => {
         update({layout: {...draft.layout, ...patch, autoFit: false}});
+    };
+
+    const updateTransition = (id: string, patch: Partial<DraftTransition>) => {
+        update({
+            transitions: draft.transitions.map((transition) =>
+                transition.id === id ? {...transition, ...patch} : transition,
+            ),
+        });
     };
 
     const buildAsset = async (file: File | null): Promise<DraftAsset | null> => {
@@ -268,8 +286,67 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
         update({behaviors: next});
     };
 
+    const viewportNode = selectedAnimation ? (
+        <div
+            className={styles.viewportDrop}
+            data-drag-over={dragOver}
+            onDragOver={(event) => {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'copy';
+                setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={dropAsset}
+        >
+            <RuntimeViewport
+                animation={selectedAnimation}
+                animationIndex={Math.max(0, draft.animations.findIndex((item) => item.id === selectedAnimation.id))}
+                assets={draft.assets}
+                atlas={draft.atlas}
+                layout={draft.layout}
+                onFitChange={(patch) => updateAnimation(selectedAnimation.id, patch)}
+                onDurationChange={(durations) =>
+                    updateAnimation(selectedAnimation.id, {frameDurations: durations})
+                }
+                onFixLayout={(frameWidth, frameHeight) =>
+                    update({
+                        layout: {
+                            ...draft.layout,
+                            enabled: true,
+                            autoFit: false,
+                            frameWidth: String(frameWidth),
+                            frameHeight: String(frameHeight),
+                        },
+                    })
+                }
+                onLayoutChange={updateLayout}
+            />
+            {dragOver && <div className={styles.dropHint}>{t('pet.studio.dropHint')}</div>}
+        </div>
+    ) : null;
+
     return (
-        <div className={styles.editor}>
+        <div className={styles.editorShell}>
+            <LMRLayout
+                config={{
+                    gap: layoutMode === 'engine' ? 8 : 4,
+                    left: {
+                        size: 'fixed',
+                        value: layoutMode === 'engine' ? 280 : 232,
+                        min: 200,
+                        max: 380,
+                        resizable: true,
+                    },
+                    main: {size: 'ratio', value: 1},
+                    right: {
+                        size: 'fixed',
+                        value: layoutMode === 'engine' ? 360 : 304,
+                        min: 280,
+                        max: 460,
+                        resizable: true,
+                    },
+                }}
+                left={
             <aside className={styles.rail}>
                 <section className={styles.railSection}>
                     <SectionHeader
@@ -399,46 +476,10 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
                     )}
                 </section>
             </aside>
-
-            <main className={styles.inspector}>
-                {selectedAnimation && (
-                    <div
-                        className={styles.viewportDrop}
-                        data-drag-over={dragOver}
-                        onDragOver={(event) => {
-                            event.preventDefault();
-                            event.dataTransfer.dropEffect = 'copy';
-                            setDragOver(true);
-                        }}
-                        onDragLeave={() => setDragOver(false)}
-                        onDrop={dropAsset}
-                    >
-                        <RuntimeViewport
-                            animation={selectedAnimation}
-                            animationIndex={Math.max(0, draft.animations.findIndex((item) => item.id === selectedAnimation.id))}
-                            assets={draft.assets}
-                            atlas={draft.atlas}
-                            layout={draft.layout}
-                            onFitChange={(patch) => updateAnimation(selectedAnimation.id, patch)}
-                            onDurationChange={(durations) =>
-                                updateAnimation(selectedAnimation.id, {frameDurations: durations})
-                            }
-                            onFixLayout={(frameWidth, frameHeight) =>
-                                update({
-                                    layout: {
-                                        ...draft.layout,
-                                        enabled: true,
-                                        autoFit: false,
-                                        frameWidth: String(frameWidth),
-                                        frameHeight: String(frameHeight),
-                                    },
-                                })
-                            }
-                            onLayoutChange={updateLayout}
-                        />
-                        {dragOver && <div className={styles.dropHint}>{t('pet.studio.dropHint')}</div>}
-                    </div>
-                )}
+                }
+                main={<main className={styles.center}>{viewportNode}</main>}
+                right={
+            <aside className={styles.inspector}>
                 {assetError && <p className={styles.error}>{assetError}</p>}
 
                 <section className={styles.card}>
@@ -848,7 +889,100 @@ export function VisualEditor({draft, onChange, selectedAnimationId, onSelectAnim
                         </div>
                     )}
                 </section>
-            </main>
+
+                <section className={styles.card}>
+                    <SectionHeader
+                        title={t('pet.studio.transitions')}
+                        extra={
+                            <button
+                                type="button"
+                                className={styles.smallButton}
+                                onClick={() =>
+                                    update({transitions: [...draft.transitions, newTransition(draft.animations)]})
+                                }
+                            >
+                                {t('pet.studio.add')}
+                            </button>
+                        }
+                    />
+                    {draft.transitions.length === 0 ? (
+                        <p className={styles.muted}>{t('pet.studio.noTransitions')}</p>
+                    ) : (
+                        <div className={styles.behaviorList}>
+                            {draft.transitions.map((transition) => (
+                                <div key={transition.id} className={styles.behavior}>
+                                    <div className={styles.behaviorHead}>
+                                        <span>{t('pet.studio.transition')}</span>
+                                        <button
+                                            type="button"
+                                            className={styles.iconMini}
+                                            onClick={() =>
+                                                update({
+                                                    transitions: draft.transitions.filter(
+                                                        (item) => item.id !== transition.id,
+                                                    ),
+                                                })
+                                            }
+                                            aria-label={t('pet.studio.remove')}
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
+                                    <div className={styles.behaviorGrid}>
+                                        <label className={styles.field}>
+                                            <span>{t('pet.studio.from')}</span>
+                                            <select
+                                                value={transition.from}
+                                                onChange={(event) =>
+                                                    updateTransition(transition.id, {from: event.target.value})
+                                                }
+                                            >
+                                                {draft.animations.map((animation) => (
+                                                    <option key={animation.id} value={animation.name}>
+                                                        {animation.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                        <label className={styles.field}>
+                                            <span>{t('pet.studio.to')}</span>
+                                            <select
+                                                value={transition.to}
+                                                onChange={(event) =>
+                                                    updateTransition(transition.id, {to: event.target.value})
+                                                }
+                                            >
+                                                {draft.animations.map((animation) => (
+                                                    <option key={animation.id} value={animation.name}>
+                                                        {animation.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                        <label className={styles.field}>
+                                            <span>{t('pet.studio.via')}</span>
+                                            <select
+                                                value={transition.animation}
+                                                onChange={(event) =>
+                                                    updateTransition(transition.id, {animation: event.target.value})
+                                                }
+                                            >
+                                                {draft.animations.map((animation) => (
+                                                    <option key={animation.id} value={animation.name}>
+                                                        {animation.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </section>
+            </aside>
+                }
+            />
         </div>
     );
 }

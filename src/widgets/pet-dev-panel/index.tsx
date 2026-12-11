@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ConfirmHost} from '../../components/ui/dialog';
-import {Page} from '../../components/ui/page';
+import {TMBLayout} from '../../components/layout';
 import {PathField} from '../../components/ui/path-field';
 import {useConfirm} from '../../hooks/useConfirm';
 import {petService, windowService} from '../../services';
@@ -96,17 +96,17 @@ function draftFromSpec(spec: PetSpecDto, files: PetAssetInputDto[]): DraftPet {
             : null,
         layout: spec.atlasLayout
             ? {
-                  enabled: true,
-                  autoFit: true,
-                  frameWidth: numberText(spec.atlasLayout.frameWidth, 1),
-                  frameHeight: numberText(spec.atlasLayout.frameHeight, 1),
-                  columns: numberText(spec.atlasLayout.columns, 1),
-                  rows: numberText(spec.atlasLayout.rows, 1),
-                  offsetX: numberText(spec.atlasLayout.offsetX, 0),
-                  offsetY: numberText(spec.atlasLayout.offsetY, 0),
-                  spacingX: numberText(spec.atlasLayout.spacingX, 0),
-                  spacingY: numberText(spec.atlasLayout.spacingY, 0),
-              }
+                enabled: true,
+                autoFit: true,
+                frameWidth: numberText(spec.atlasLayout.frameWidth, 1),
+                frameHeight: numberText(spec.atlasLayout.frameHeight, 1),
+                columns: numberText(spec.atlasLayout.columns, 1),
+                rows: numberText(spec.atlasLayout.rows, 1),
+                offsetX: numberText(spec.atlasLayout.offsetX, 0),
+                offsetY: numberText(spec.atlasLayout.offsetY, 0),
+                spacingX: numberText(spec.atlasLayout.spacingX, 0),
+                spacingY: numberText(spec.atlasLayout.spacingY, 0),
+            }
             : base.layout,
         look: spec.lookRows
             ? {enabled: true, first: String(spec.lookRows[0]), second: String(spec.lookRows[1])}
@@ -122,6 +122,12 @@ function draftFromSpec(spec: PetSpecDto, files: PetAssetInputDto[]): DraftPet {
             })),
         animations,
         behaviors,
+        transitions: (spec.transitions ?? []).map((transition) => ({
+            id: newId('transition'),
+            from: transition.from,
+            to: transition.to,
+            animation: transition.animation,
+        })),
     };
 }
 
@@ -141,6 +147,7 @@ export function PetDevPanelApp() {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
+    const [layoutMode, setLayoutMode] = useState<'engine' | 'code'>('engine');
     const folderInput = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
@@ -364,65 +371,108 @@ export function PetDevPanelApp() {
                 multiple
                 onChange={(event) => void importFolder(event)}
             />
-            <Page
-                title={t('pet.dev.studio')}
-                subtitle={t('pet.studio.subtitle')}
-                toolbar={
-                    <div className={styles.toolbar}>
-                        <button type="button" className={styles.button} disabled={busy} onClick={() => folderInput.current?.click()}>
-                            {t('pet.studio.importFolder')}
-                        </button>
-                        <button type="button" className={styles.button} disabled={busy} onClick={() => void windowService.showPetWindow()}>
-                            {t('pet.studio.preview')}
-                        </button>
-                        <button type="button" className={styles.button} disabled={busy} onClick={requestLoadCurrent}>
-                            {t('pet.studio.loadCurrent')}
-                        </button>
-                        <button type="button" className={styles.button} disabled={busy} onClick={newDraft}>
-                            {t('pet.studio.new')}
-                        </button>
-                        <button type="button" className={styles.button} disabled={busy} onClick={() => void runValidate()}>
-                            {t('pet.studio.validate')}
-                        </button>
-                        <button type="button" className={styles.button} disabled={busy || !exportDir} onClick={runExport}>
-                            {t('pet.studio.export')}
-                        </button>
-                        <button type="button" className={styles.primary} disabled={busy} onClick={() => void runInstall()}>
-                            {t('pet.studio.install')}
-                        </button>
+            <TMBLayout
+                config={{
+                    gap: 0,
+                    top: {size: 'fixed', value: 46, resizable: false, scroll: false},
+                    main: {size: 'ratio', value: 1},
+                    bottom: {size: 'fixed', value: 24, resizable: false, scroll: false},
+                }}
+                top={
+                    <header className={styles.topBar}>
+                        <div className={styles.brand}>
+                            <strong>Pet Studio</strong>
+                            <span>{draft.name || t('pet.studio.unnamed')}</span>
+                        </div>
+                        <div className={styles.headerActions}>
+                            <button
+                                type="button"
+                                className={styles.button}
+                                data-active={layoutMode === 'engine'}
+                                onClick={() => setLayoutMode('engine')}
+                            >
+                                {t('pet.studio.layoutEngine')}
+                            </button>
+                            <button
+                                type="button"
+                                className={styles.button}
+                                data-active={layoutMode === 'code'}
+                                onClick={() => setLayoutMode('code')}
+                            >
+                                {t('pet.studio.layoutCode')}
+                            </button>
+                            <span className={styles.separator}/>
+                            <button type="button" className={styles.button} disabled={busy}
+                                    onClick={() => folderInput.current?.click()}>
+                                {t('pet.studio.importFolder')}
+                            </button>
+                            <button type="button" className={styles.button} disabled={busy}
+                                    onClick={() => void windowService.showPetWindow()}>
+                                {t('pet.studio.preview')}
+                            </button>
+                            <button type="button" className={styles.button} disabled={busy} onClick={requestLoadCurrent}>
+                                {t('pet.studio.loadCurrent')}
+                            </button>
+                            <button type="button" className={styles.button} disabled={busy} onClick={newDraft}>
+                                {t('pet.studio.new')}
+                            </button>
+                            <span className={styles.separator}/>
+                            <button type="button" className={styles.button} disabled={busy}
+                                    onClick={() => void runValidate()}>
+                                {t('pet.studio.validate')}
+                            </button>
+                            <button type="button" className={styles.button} disabled={busy || !exportDir}
+                                    onClick={runExport}>
+                                {t('pet.studio.export')}
+                            </button>
+                            <button type="button" className={styles.primary} disabled={busy}
+                                    onClick={() => void runInstall()}>
+                                {t('pet.studio.install')}
+                            </button>
+                        </div>
+                    </header>
+                }
+                main={
+                    <div className={styles.mainArea}>
+                        {(error || notice) && (
+                            <div className={styles.noticeBar}>
+                                {error && <span className={styles.error}>{error}</span>}
+                                {notice && <span className={styles.muted}>{notice}</span>}
+                            </div>
+                        )}
+                        <div className={styles.editorHost}>
+                            <VisualEditor
+                                draft={draft}
+                                onChange={setDraft}
+                                selectedAnimationId={selectedAnimationId}
+                                onSelectAnimation={setSelectedAnimationId}
+                                layoutMode={layoutMode}
+                            />
+                        </div>
+                        <div className={styles.output}>
+                            <PathField
+                                scope="pet"
+                                value={exportDir}
+                                onChange={setExportDir}
+                                requireWritable
+                                label={t('pet.studio.exportDir')}
+                                pickerTitle={t('pet.studio.exportDir')}
+                            />
+                        </div>
                     </div>
                 }
-            >
-                {error && <p className={styles.error}>{error}</p>}
-                {notice && <p className={styles.muted}>{notice}</p>}
-                {savedAt && (
-                    <p className={styles.muted}>
-                        {t('pet.studio.saved', {time: new Date(savedAt).toLocaleTimeString()})}
-                    </p>
-                )}
-
-                <VisualEditor
-                    draft={draft}
-                    onChange={setDraft}
-                    selectedAnimationId={selectedAnimationId}
-                    onSelectAnimation={setSelectedAnimationId}
-                />
-
-                <div className={styles.output}>
-                    <PathField
-                        scope="pet"
-                        value={exportDir}
-                        onChange={setExportDir}
-                        requireWritable
-                        label={t('pet.studio.exportDir')}
-                        pickerTitle={t('pet.studio.exportDir')}
-                    />
-                    <span className={styles.status}>
-                        {t('pet.studio.animationsCount', {count: draft.animations.length})} ·{' '}
-                        {t('pet.studio.assetsCount', {count: draft.assets.length})}
-                    </span>
-                </div>
-            </Page>
+                bottom={
+                    <footer className={styles.statusBar}>
+                        <span>{draft.id}</span>
+                        <span>{t('pet.studio.animationsCount', {count: draft.animations.length})}</span>
+                        <span>{t('pet.studio.assetsCount', {count: draft.assets.length})}</span>
+                        <span className={styles.statusSpacer}/>
+                        {savedAt && (
+                            <span>{t('pet.studio.saved', {time: new Date(savedAt).toLocaleTimeString()})}</span>
+                        )}
+                    </footer>
+                }
+            />
             <ConfirmHost/>
         </div>
     );

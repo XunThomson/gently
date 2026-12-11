@@ -105,6 +105,10 @@ tldr: 宠物是**独立置顶小窗**（不在音乐界面里，主窗口最小�
 - **包设置**：id / 名称 / 版本 / 作者 / minPetCoreVersion、图集网格布局、lookRows。
 - **输出**：校验、导出、安装都走 pet-core；导出目录用 `PathField` 选择。草稿（`pet.json` + 素材）
   自动存 IndexedDB，重开 Studio 可继续；「新建」只清本地草稿，不影响已安装宠物。
+- **布局**：窗口用 `TMBLayout` + `LMRLayout` 嵌套组织：顶部命令条、左侧素材/动画树、
+  中央 2D 视口、右侧检查器、底部状态栏；提供「引擎布局 / 代码布局」两种预设。
+- **动画过场**：`transitions:[{from,to,animation}]` 可精细指定 A→B 时先演哪个动画；
+  pet-core 会先演过场再进目标，GIF / 图集动画都可以作为过场素材。
 - **2D 视口**：按当前动画的帧长实时播放；图集按格子裁切，媒体文件按自然尺寸显示；
   `atlasLayout` 支持 `offsetX/offsetY/spacingX/spacingY`；默认「自动适配图集尺寸」，
   也可关闭后用「裁切图集」模式在整张图上拖偏移/格宽/格高，或直接改数值。支持网格 /

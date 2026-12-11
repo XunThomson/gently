@@ -169,7 +169,8 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
   `docs/contracts/commands-host-and-import.md`、`docs/gotchas/tauri.md`（新增 G99）、
   `docs/archive/rounds/R146-R157.md`、`docs/STATE.md`、`docs/README.md`：文档同步。
 - 预存未提交项（非本会话）：`pets/gently-mascot/atlas.png`、`pets/gently-mascot/atlas_.png`、
-  `examples/tmp.md`、`src/widgets/pet-dev-panel/index_.tsx`（Page 草稿）仍按 §5.1 处理，不要提交。
+  `examples/tmp.md`、`src/widgets/pet-dev-panel/index_.tsx`（Page 草稿）、
+  `src/widgets/pet-dev-panel_/`（布局地基示例）仍按 §5.1 处理，不要提交。
 
 验证：`pnpm typecheck`、`pnpm smoke`（644）、`pnpm check:pet`、`pnpm check:contract`、
 `pnpm docs:check`、`pnpm verify:docs` 通过；`pnpm pet:dev` 实测只有宠物 + 面板 + 开发面板，

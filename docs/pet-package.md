@@ -90,6 +90,7 @@ my-pet/
 | `animations[].row` | — | 网格里的行号（0 起）；不写按**声明顺序**取行；只能配 `atlasLayout` 用 |
 | `animations[].fit` | — | 该行的显示适配 `{scale, offsetX, offsetY}`：整行等比缩放 + 原图像素微调，用来对齐各行角色的视觉大小（见 §3.1） |
 | `behaviors` | — | 最多 128 条（32×4） |
+| `transitions` | — | 可选动画过场：`[{from,to,animation}]`，三者都是动画名；切换到 `to` 时先演 `animation`，再进 `to`。同一对 from/to 只能一条，最多 128 条 |
 
 ## 3. 图集约定
 

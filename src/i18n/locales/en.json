@@ -8,7 +8,8 @@
       "title": "Pet quick actions"
     },
     "studio": {
-      "subtitle": "Visual editing for assets, animations, behaviors and output; no fixed pet shape",
+      "layoutEngine": "Engine layout",
+      "layoutCode": "Code layout",
       "assets": "Assets",
       "add": "Add",
       "remove": "Remove",
@@ -57,6 +58,12 @@
       "secondRow": "Second row",
       "behaviors": "Behaviors",
       "noBehaviors": "No behaviors yet",
+      "transitions": "Animation transitions",
+      "noTransitions": "No transitions yet; switching cuts directly",
+      "transition": "Transition",
+      "from": "From",
+      "to": "To",
+      "via": "Via animation",
       "behavior": "Behavior",
       "when": "When",
       "then": "Then",
@@ -168,12 +175,8 @@
       "unpin": "Stop keeping on top"
     },
     "dev": {
-      "studio": "Pet Studio",
       "open": "Pet Studio",
-      "core": "Pet core",
-      "title": "Pet Studio",
-      "subtitle": "Debug builds only · visual assets / animations / behaviors / output",
-      "refresh": "Refresh"
+      "core": "Pet core"
     },
     "unlock": {
       "firstFeed": "First feed",

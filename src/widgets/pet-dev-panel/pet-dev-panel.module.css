@@ -3,12 +3,107 @@
 .root {
     box-sizing: border-box;
     height: 100%;
-    overflow: auto;
+    overflow: hidden;
     background: var(--bg-app);
     color: var(--text-primary);
-    --view-max-width: 100%;
-    --view-padding-x: var(--space-4);
-    --view-padding-y: var(--space-3);
+}
+
+.topBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    box-sizing: border-box;
+    height: 100%;
+    padding: 0 var(--space-3);
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--surface-elevated);
+    user-select: none;
+}
+
+.brand {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.brand strong {
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
+}
+
+.brand span {
+    overflow: hidden;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.headerActions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    overflow-x: auto;
+}
+
+.separator {
+    width: 1px;
+    height: var(--space-4);
+    margin: 0 var(--space-1);
+    background: var(--border-subtle);
+}
+
+.mainArea {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    padding: var(--space-2);
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.editorHost {
+    flex: 1;
+    min-height: 0;
+}
+
+.noticeBar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-md);
+    background: var(--surface-content);
+}
+
+.statusBar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    box-sizing: border-box;
+    height: 100%;
+    padding: 0 var(--space-3);
+    border-top: 1px solid var(--border-subtle);
+    background: var(--surface-elevated);
+    color: var(--text-tertiary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+}
+
+.statusSpacer {
+    flex: 1;
+}
+
+.editorShell {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
 }
 
 .toolbar {
@@ -21,6 +116,16 @@
 .status {
     color: var(--text-tertiary);
     font-size: var(--font-size-xs);
+}
+
+.center {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow: auto;
 }
 
 .editor {
@@ -116,6 +221,12 @@
 .secondaryButton:hover,
 .button:hover {
     background: var(--bg-hover);
+}
+
+.button[data-active='true'] {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
 }
 
 .primary {

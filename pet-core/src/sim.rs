@@ -101,6 +101,8 @@ pub struct Sim {
     y: i32,
     /// 还没确认的「想切到哪个动画」：(目标下标, 已经持续了多久)
     pending: Option<(u16, u32)>,
+    /// 过场动画演完后要切到的目标。
+    transition_target: Option<u16>,
     /// 已经静默了多久（毫秒）：`Condition::SilentFor` 靠它，播放一恢复就归零
     silent_ms: u32,
     /// 打断型动画（点击 / 换歌这类带 `interrupt` 的）演到什么时候才允许状态机接管：
@@ -146,6 +148,7 @@ impl Sim {
             x,
             y,
             pending: None,
+            transition_target: None,
             silent_ms: 0,
             reaction_hold_until: 0,
             dt_ms: 0,
@@ -314,6 +317,10 @@ impl Sim {
     /// 状态类动画 = 由持续条件（饿 / 在走 / 在播 / 指针靠近 / 待机 / 好感档）驱动的 `play`；
     /// 带 `interrupt` 的（点击、换歌）在上面就立刻切了，不走这里。
     fn confirm_state_animation(&mut self, input: &Input, profile: &PetProfile) {
+        if self.transition_target.is_some() {
+            self.pending = None;
+            return;
+        }
         /* 反应动作还在演：状态机先别抢画面 */
         if self.clock_ms < self.reaction_hold_until {
             return;
@@ -370,10 +377,45 @@ impl Sim {
     }
 
     fn switch_to(&mut self, next: u16) {
+        if self.transition_target.is_some() {
+            self.pending = None;
+            return;
+        }
+        let from_name = self
+            .spec
+            .animations
+            .get(self.animation as usize)
+            .map(|animation| animation.name.as_str());
+        let to_name = self
+            .spec
+            .animations
+            .get(next as usize)
+            .map(|animation| animation.name.as_str());
+        if let (Some(from_name), Some(to_name)) = (from_name, to_name) {
+            if let Some(transition) = self
+                .spec
+                .transitions
+                .iter()
+                .find(|transition| transition.from == from_name && transition.to == to_name)
+            {
+                if let Some(index) = self.spec.animation_index(&transition.animation) {
+                    if index != self.animation && index != next {
+                        self.set_animation(index);
+                        self.transition_target = Some(next);
+                        return;
+                    }
+                }
+            }
+        }
+        self.set_animation(next);
+    }
+
+    fn set_animation(&mut self, next: u16) {
         self.animation = next;
         self.frame = 0;
         self.elapsed_in_frame = 0;
         self.pending = None;
+        self.transition_target = None;
     }
 
     /// 本拍的步长（`tick` 里存下来，供行为判定用）
@@ -418,6 +460,10 @@ impl Sim {
             self.elapsed_in_frame -= current;
             self.frame = self.frame.saturating_add(1);
             if self.frame as usize >= animation.frames.max(1) {
+                if let Some(target) = self.transition_target.take() {
+                    self.set_animation(target);
+                    break;
+                }
                 if animation.r#loop {
                     self.frame = 0;
                 } else {

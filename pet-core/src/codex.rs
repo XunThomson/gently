@@ -133,6 +133,7 @@ impl CodexManifest {
             atlas: manifest.spritesheet_path,
             animations,
             behaviors: default_behaviors(),
+            transitions: Vec::new(),
             atlas_layout: Some(AtlasLayout {
                 frame_width: CODEX_CELL_WIDTH,
                 frame_height: CODEX_CELL_HEIGHT,

@@ -8,7 +8,8 @@
       "title": "宠物快捷卡片"
     },
     "studio": {
-      "subtitle": "可视化编辑素材、动画、行为与输出；不限定宠物类型",
+      "layoutEngine": "引擎布局",
+      "layoutCode": "代码布局",
       "assets": "素材库",
       "add": "添加",
       "remove": "移除",
@@ -57,6 +58,12 @@
       "secondRow": "第二行",
       "behaviors": "行为",
       "noBehaviors": "还没有行为",
+      "transitions": "动画过场",
+      "noTransitions": "还没有过场；切换时直接跳转",
+      "transition": "过场",
+      "from": "从",
+      "to": "到",
+      "via": "经过动画",
       "behavior": "行为",
       "when": "条件",
       "then": "动作",
@@ -168,12 +175,8 @@
       "unpin": "取消置顶"
     },
     "dev": {
-      "studio": "Pet Studio",
       "open": "Pet Studio",
-      "core": "宠物核心",
-      "title": "Pet Studio",
-      "subtitle": "仅开发构建可见 · 可视化素材 / 动画 / 行为 / 输出",
-      "refresh": "刷新"
+      "core": "宠物核心"
     },
     "unlock": {
       "firstFeed": "第一次喂食",

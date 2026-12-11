@@ -54,6 +54,10 @@ export async function loadDraft(): Promise<StoredDraft | null> {
             anchorX: animation.anchorX || '0.5',
             anchorY: animation.anchorY || '0.5',
         }));
+        candidate.draft.transitions = (candidate.draft.transitions ?? []).map((transition) => ({
+            ...transition,
+            id: transition.id || `transition-${Math.random().toString(36).slice(2)}`,
+        }));
         candidate.draft.layout = {
             ...candidate.draft.layout,
             autoFit: candidate.draft.layout?.autoFit !== false,

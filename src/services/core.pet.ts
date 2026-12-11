@@ -92,6 +92,8 @@ export interface PetSpecDto {
     lookRows?: [number, number] | null;
     animations: PetAnimationDto[];
     behaviors?: unknown[];
+    /** 可选：动画切换过场；from/to/animation 都是动画名 */
+    transitions?: Array<{from: string; to: string; animation: string}> | null;
     minPetCoreVersion?: string;
     /** 非 sprite 素材清单（R150）；sprite 图集仍用 atlas 字段 */
     assets?: PetAssetDto[];

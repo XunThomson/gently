@@ -53,6 +53,13 @@ export interface DraftBehavior {
     cooldownMs: string;
 }
 
+export interface DraftTransition {
+    id: string;
+    from: string;
+    to: string;
+    animation: string;
+}
+
 export interface DraftAnimation {
     id: string;
     name: string;
@@ -118,6 +125,7 @@ export interface DraftPet {
     assets: DraftAsset[];
     animations: DraftAnimation[];
     behaviors: DraftBehavior[];
+    transitions: DraftTransition[];
 }
 
 let seq = 0;
@@ -154,6 +162,7 @@ export function emptyDraft(): DraftPet {
         assets: [],
         animations: [],
         behaviors: [],
+        transitions: [],
     };
 }
 
@@ -182,6 +191,16 @@ export function newBehavior(): DraftBehavior {
         when: {kind: 'idle', ms: '1000', tier: 'shy', dir: '1'},
         then: {kind: 'play', animation: '', textKey: '', dir: '1', interrupt: false},
         cooldownMs: '0',
+    };
+}
+
+export function newTransition(animations: DraftAnimation[]): DraftTransition {
+    const names = animations.map((animation) => animation.name);
+    return {
+        id: newId('transition'),
+        from: names[0] ?? '',
+        to: names[1] ?? names[0] ?? '',
+        animation: names[2] ?? names[0] ?? '',
     };
 }
 
@@ -268,6 +287,13 @@ export function toSpec(draft: DraftPet): Record<string, unknown> {
             cooldownMs: Math.max(0, Math.round(numberValue(behavior.cooldownMs, 0))),
         })),
     };
+    if (draft.transitions.length > 0) {
+        spec.transitions = draft.transitions.map((transition) => ({
+            from: transition.from,
+            to: transition.to,
+            animation: transition.animation,
+        }));
+    }
     if (draft.layout.enabled) {
         const layout: Record<string, number> = {
             frameWidth: Math.max(1, Math.round(numberValue(draft.layout.frameWidth, 1))),
