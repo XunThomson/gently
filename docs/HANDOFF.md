@@ -139,7 +139,9 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
 - `287dfe2`：Studio 2D 运行时视口（实时帧播放、网格、alpha 命中框、拖拽 fit、缩放/平移）；
 - `cacdb4a`：Studio 拖入素材/文件、锚点/八边界柄、逐帧时长关键帧、文件夹导入；
 - `29d00e8`：图集尺寸与 atlasLayout 不一致时按实际格子预览，并提供一键修正；
-- `081483c`：atlasLayout offset/spacing + Studio 手动裁切模式（整图拖偏移/格宽/格高，可关自动适配）。
+- `081483c`：atlasLayout offset/spacing + Studio 手动裁切模式（整图拖偏移/格宽/格高，可关自动适配）；
+- `3d402e0`：Studio IDE 三栏布局（TMB/LMR）+ 动画过场 transitions；
+- `b4c20dc`：Studio 动画时间轴与过场连线。
 
 回滚：按提交 `git revert <hash>`；新文件随提交删除。下面列的是第一批改动范围。
 
