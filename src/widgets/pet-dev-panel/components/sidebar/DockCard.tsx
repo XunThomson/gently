@@ -2,7 +2,7 @@ import type {CSSProperties, ReactNode} from 'react';
 import {useSortable} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
 import {useTranslation} from 'react-i18next';
-import {IconChevronDown, IconChevronRight, IconGripVertical} from '../../../../components/ui/icon';
+import {IconClose, IconGripVertical} from '../../../../components/ui/icon';
 import {cardDragId, type DockCardId} from './dock';
 import styles from './Sidebar.module.css';
 
@@ -11,26 +11,27 @@ export interface DockCardProps {
     /** 已翻译标题 */
     title: string;
     count: number;
-    collapsed: boolean;
-    onToggle: () => void;
+    onClose: () => void;
     /** 标题右侧的分区操作（例如「新增动画」） */
     action?: ReactNode;
     children: ReactNode;
 }
 
 /**
- * 一张可停靠的侧边栏卡片。
+ * 一个打开的工具窗口面板。
+ *
+ * 卡片没有「折叠成标题条」这一层：打开就是完整面板，关闭用标题栏的 ×
+ * （或再点一次聚焦的活动栏图标），侧边栏在最后一张关闭时自动隐藏。
+ * 内容里的目录树仍按自己的层级折叠，不会出现「先展开卡片再展开树」。
  *
  * - 只有左侧抓手是拖拽激活区：卡片内容里的树、滚动条不会误触发拖拽；
- * - 抓手同时是键盘拖拽的入口（dnd-kit 的 KeyboardSensor）；
- * - 拖拽中原位置保留为半透明占位，避免其它卡片跳动。
+ * - 抓手同时是键盘拖拽的入口（dnd-kit 的 KeyboardSensor）。
  */
 export function DockCard({
                              id,
                              title,
                              count,
-                             collapsed,
-                             onToggle,
+                             onClose,
                              action,
                              children,
                          }: DockCardProps) {
@@ -57,7 +58,6 @@ export function DockCard({
             ref={setNodeRef}
             style={style}
             className={styles.card}
-            data-collapsed={collapsed || undefined}
             data-dragging={isDragging || undefined}
         >
             <header className={styles.cardHeader}>
@@ -72,19 +72,22 @@ export function DockCard({
                 >
                     <IconGripVertical size={12}/>
                 </button>
+                <div className={styles.cardHeading}>
+                    <span className={styles.cardTitle}>{title}</span>
+                    <span className={styles.cardCount}>{count}</span>
+                </div>
+                {action && <div className={styles.cardAction}>{action}</div>}
                 <button
                     type="button"
-                    className={styles.cardToggle}
-                    aria-expanded={!collapsed}
-                    onClick={onToggle}
+                    className={styles.cardClose}
+                    aria-label={t('pet.studio.sidebar.closeCard', {name: title})}
+                    title={t('pet.studio.sidebar.closeCard', {name: title})}
+                    onClick={onClose}
                 >
-                    <span className={styles.cardTitle}>{title}</span>
-                    {collapsed ? <IconChevronRight size={12}/> : <IconChevronDown size={12}/>}
-                    <span className={styles.cardCount}>{count}</span>
+                    <IconClose size={12}/>
                 </button>
-                {!collapsed && action && <div className={styles.cardAction}>{action}</div>}
             </header>
-            {!collapsed && <div className={styles.cardBody}>{children}</div>}
+            <div className={styles.cardBody}>{children}</div>
         </section>
     );
 }

@@ -145,6 +145,7 @@
         "expand": "展开 {{name}}",
         "emptyTree": "暂无节点",
         "dragCard": "拖动 {{name}}",
+        "closeCard": "关闭 {{name}}",
         "dropHere": "拖到这里",
         "resizeAreas": "调整上下区域高度"
       },

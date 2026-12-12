@@ -28,13 +28,11 @@ import {toSpecText, type DraftPet} from './draft';
 import {ActivityBar, type ActivityItem} from './components/sidebar/ActivityBar';
 import {
     DOCK_CARDS,
-    areaOfItem,
-    cardsOnSide,
     iconDragId,
     isCardDragId,
     itemFromDragId,
+    openCardsOnSide,
     resolveDropTarget,
-    sideOfArea,
     type DockAreaId,
     type DockCardId,
     type DockItemId,
@@ -53,10 +51,10 @@ export interface VisualEditorProps {
     onLayoutModeChange: (mode: 'engine' | 'code') => void;
     /** 工具窗口布局：图标与卡片共用同一份 zone 顺序 */
     dock: DockLayoutState;
-    /** 活动栏点视图：显示 / 聚焦 / 再点收起侧边栏 */
+    /** 活动栏点视图：打开 / 聚焦 / 再点关闭这一张 */
     onActivateCard: (id: DockCardId) => void;
-    /** 卡片标题栏的折叠箭头 */
-    onToggleCard: (id: DockCardId) => void;
+    /** 面板标题栏 ×：关闭这一张（侧边栏在最后一张关闭时隐藏） */
+    onCloseCard: (id: DockCardId) => void;
     /**
      * 统一拖放：拖图标或拖卡片都走这一个入口。
      * `beforeItem` 来自落点 item；null 表示追加到区域末尾。
@@ -97,7 +95,7 @@ export function VisualEditor({
                                  onLayoutModeChange,
                                  dock,
                                  onActivateCard,
-                                 onToggleCard,
+                                 onCloseCard,
                                  onMoveItem,
                                  onAddAnimation,
                                  onPreview,
@@ -108,17 +106,15 @@ export function VisualEditor({
     const specText = toSpecText(draft);
     const specLines = specText.split('\n');
 
-    const isCardActive = (id: DockCardId) => {
-        const area = areaOfItem(dock, id);
-        const side = area ? sideOfArea(area) : 'left';
-        return dock.visible[side] && dock.focused === id;
-    };
+    const isCardOpen = (id: DockCardId) => dock.open[id] === true;
+    const isCardActive = (id: DockCardId) => isCardOpen(id) && dock.focused === id;
 
     const activityItems: ActivityItem[] = [
         {
             id: 'scene',
             label: t('pet.studio.activity.scene'),
             icon: <IconTree size={ide.activityIconSize}/>,
+            open: isCardOpen('scene'),
             active: isCardActive('scene'),
             onClick: () => onActivateCard('scene'),
         },
@@ -126,6 +122,7 @@ export function VisualEditor({
             id: 'filesystem',
             label: t('pet.studio.activity.files'),
             icon: <IconFolder size={ide.activityIconSize}/>,
+            open: isCardOpen('filesystem'),
             active: isCardActive('filesystem'),
             onClick: () => onActivateCard('filesystem'),
         },
@@ -133,6 +130,7 @@ export function VisualEditor({
             id: 'assets',
             label: t('pet.studio.activity.assets'),
             icon: <IconImage size={ide.activityIconSize}/>,
+            open: isCardOpen('assets'),
             active: isCardActive('assets'),
             onClick: () => onActivateCard('assets'),
         },
@@ -144,8 +142,8 @@ export function VisualEditor({
         },
     ];
 
-    const leftVisible = dock.visible.left && cardsOnSide(dock, 'left').length > 0;
-    const rightVisible = dock.visible.right && cardsOnSide(dock, 'right').length > 0;
+    const leftVisible = openCardsOnSide(dock, 'left').length > 0;
+    const rightVisible = openCardsOnSide(dock, 'right').length > 0;
 
     const [activeId, setActiveId] = useState<string | null>(null);
     const [overArea, setOverArea] = useState<DockAreaId | null>(null);
@@ -262,7 +260,7 @@ export function VisualEditor({
                                         onSelectAnimation={onSelectAnimation}
                                         onAddAnimation={onAddAnimation}
                                         layout={dock}
-                                        onToggleCard={onToggleCard}
+                                        onCloseCard={onCloseCard}
                                         overArea={overArea}
                                     />
                                 ) : null
@@ -368,7 +366,7 @@ export function VisualEditor({
                                         onSelectAnimation={onSelectAnimation}
                                         onAddAnimation={onAddAnimation}
                                         layout={dock}
-                                        onToggleCard={onToggleCard}
+                                        onCloseCard={onCloseCard}
                                         overArea={overArea}
                                     />
                                 ) : null

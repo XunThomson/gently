@@ -1,12 +1,14 @@
 /**
- * 工具窗口布局：图标与面板共用**同一份**顺序。
+ * 工具窗口布局：图标与面板共用**同一份**顺序与开关状态。
  *
  * 每个区域（左/右 × 上/下）维护一条 `DockItemId[]`：
- * - 视图项（scene / assets / filesystem）既有活动栏图标，也有侧边栏卡片；
- * - `preview` 只有图标（动作），没有卡片。
+ * - 视图项（scene / assets / filesystem）既有活动栏图标，也有侧边栏面板；
+ * - `preview` 只有图标（动作），没有面板。
  *
- * 因此拖动图标或拖动卡片都是同一个操作：把 item 移到目标区域的目标位置，
- * 图标与面板会同时跟随，不会出现两套排列。
+ * 面板是「打开 / 关闭」而不是「展开 / 折叠」：
+ * - 打开 → 图标带选中态，面板出现在同侧；
+ * - 关闭 → 面板移除，图标保留，侧边栏在最后一张关闭时自动隐藏；
+ * - 每侧最多同时打开 `DOCK_MAX_OPEN_PER_SIDE` 张，超出时只关闭该侧最久未聚焦的一张。
  */
 
 export type DockSide = 'left' | 'right';
@@ -40,12 +42,13 @@ export const DOCK_CARDS: DockCardDef[] = [
 ];
 
 /**
- * 同时展开的卡片上限。
+ * 单侧同时打开的面板上限。
  *
- * 目前固定（为了可读性），后续接设置项时替换成用户配置即可；
- * 所有展开入口（活动栏 / 卡片标题 / View 菜单）都经过同一套限制逻辑。
+ * 之前是全局上限，会导致打开右侧面板时把左侧正在用的面板关掉。
+ * 现在按侧限制；超过时只关闭该侧最久未聚焦的一张（引用计数式逐级关闭）。
+ * 后续接设置项时替换这个值即可。
  */
-export const DOCK_MAX_EXPANDED = 2;
+export const DOCK_MAX_OPEN_PER_SIDE = 2;
 
 /* ---------- 拖拽 id：同一个 item 的图标与卡片必须是两个不同的 draggable ---------- */
 
@@ -105,11 +108,11 @@ export function areaFromCardAreaId(id: string): DockAreaId | null {
 
 export interface DockLayoutState {
     zones: Record<DockAreaId, DockItemId[]>;
-    collapsed: Record<DockCardId, boolean>;
-    visible: Record<DockSide, boolean>;
-    /** 当前聚焦的视图；决定「再点一次收起侧边栏」和高亮 */
+    /** 面板是否打开；关闭后仍保留图标与区域位置 */
+    open: Record<DockCardId, boolean>;
+    /** 当前聚焦的视图；只有同时打开时才显示蓝色聚焦态 */
     focused: DockCardId;
-    /** 最近使用的视图（MRU）：展开第三张卡片时优先收起最久未用的一张 */
+    /** 最近聚焦的视图（MRU），用于逐级关闭与每侧上限 */
     recent: DockCardId[];
 }
 
@@ -119,10 +122,10 @@ export interface DockDropTarget {
     beforeItem: DockItemId | null;
 }
 
-const DEFAULT_COLLAPSED: Record<DockCardId, boolean> = {
-    scene: false,
-    assets: true,
-    filesystem: false,
+const DEFAULT_OPEN: Record<DockCardId, boolean> = {
+    scene: true,
+    assets: false,
+    filesystem: true,
 };
 
 const DEFAULT_ZONES: Record<DockAreaId, DockItemId[]> = {
@@ -139,8 +142,7 @@ export const DEFAULT_DOCK_LAYOUT: DockLayoutState = {
         'right-top': [],
         'right-bottom': [],
     },
-    collapsed: {...DEFAULT_COLLAPSED},
-    visible: {left: true, right: true},
+    open: {...DEFAULT_OPEN},
     focused: 'scene',
     recent: ['scene', 'filesystem', 'assets'],
 };
@@ -176,15 +178,172 @@ export function areaOfItem(layout: DockLayoutState, item: DockItemId): DockAreaI
     return null;
 }
 
+export function isCardOpen(layout: DockLayoutState, id: DockCardId): boolean {
+    return layout.open[id] === true;
+}
+
+/** 区域内的卡片（含已关闭） */
 export function cardsInArea(layout: DockLayoutState, area: DockAreaId): DockCardId[] {
     return layout.zones[area].filter(isDockCardId);
 }
 
+/** 区域内**打开**的卡片；侧边栏只渲染这些 */
+export function openCardsInArea(layout: DockLayoutState, area: DockAreaId): DockCardId[] {
+    return layout.zones[area].filter(
+        (item): item is DockCardId => isDockCardId(item) && layout.open[item],
+    );
+}
+
+/** 一侧的所有卡片（含已关闭） */
 export function cardsOnSide(layout: DockLayoutState, side: DockSide): DockCardId[] {
     return DOCK_AREA_IDS.filter((area) => sideOfArea(area) === side).flatMap((area) =>
         cardsInArea(layout, area),
     );
 }
+
+/** 一侧**打开**的卡片 */
+export function openCardsOnSide(layout: DockLayoutState, side: DockSide): DockCardId[] {
+    return DOCK_AREA_IDS.filter((area) => sideOfArea(area) === side).flatMap((area) =>
+        openCardsInArea(layout, area),
+    );
+}
+
+export function sideHasOpenCards(layout: DockLayoutState, side: DockSide): boolean {
+    return openCardsOnSide(layout, side).length > 0;
+}
+
+/* ---------- 打开 / 关闭 / 聚焦 ---------- */
+
+function touchRecent(recent: DockCardId[], id: DockCardId): DockCardId[] {
+    return [id, ...recent.filter((item) => item !== id)];
+}
+
+function otherOpenCard(
+    layout: DockLayoutState,
+    open: Record<DockCardId, boolean>,
+    exclude: DockCardId,
+    side?: DockSide,
+): DockCardId | null {
+    const matches = (id: DockCardId) =>
+        id !== exclude && open[id] && (!side || areaOfItem(layout, id) === null || sideOfArea(areaOfItem(layout, id)!) === side);
+    for (const id of layout.recent) {
+        if (matches(id)) return id;
+    }
+    for (const id of DOCK_CARD_IDS) {
+        if (matches(id)) return id;
+    }
+    return null;
+}
+
+/**
+ * 每侧最多打开 N 张：保留聚焦项与该侧最近使用的项，只关闭溢出的那一张。
+ * 不再影响另一侧。
+ */
+export function enforceOpenLimit(layout: DockLayoutState, side: DockSide): DockLayoutState {
+    const openCards = openCardsOnSide(layout, side);
+    if (openCards.length <= DOCK_MAX_OPEN_PER_SIDE) return layout;
+
+    const order = [layout.focused, ...layout.recent, ...openCards];
+    const keep: DockCardId[] = [];
+    for (const id of order) {
+        if (!openCards.includes(id) || keep.includes(id)) continue;
+        keep.push(id);
+        if (keep.length >= DOCK_MAX_OPEN_PER_SIDE) break;
+    }
+    for (const id of openCards) {
+        if (keep.length >= DOCK_MAX_OPEN_PER_SIDE) break;
+        if (!keep.includes(id)) keep.push(id);
+    }
+
+    const open = {...layout.open};
+    for (const id of openCards) {
+        if (!keep.includes(id)) open[id] = false;
+    }
+    return {...layout, open};
+}
+
+/** 打开并聚焦；超过该侧上限时只关闭最久未用的一张 */
+export function openDockCard(layout: DockLayoutState, id: DockCardId): DockLayoutState {
+    const area = areaOfItem(layout, id);
+    if (!area) return layout;
+    const side = sideOfArea(area);
+    const open = {...layout.open, [id]: true};
+    const next: DockLayoutState = {
+        ...layout,
+        open,
+        focused: id,
+        recent: touchRecent(layout.recent, id),
+    };
+    return enforceOpenLimit(next, side);
+}
+
+/**
+ * 关闭一张面板。若关闭的是当前聚焦项，焦点移交到仍在打开的项
+ * （优先同侧最近使用），没有打开项时侧边栏自然隐藏。
+ */
+export function closeDockCard(layout: DockLayoutState, id: DockCardId): DockLayoutState {
+    if (!layout.open[id]) return layout;
+    const area = areaOfItem(layout, id);
+    const side = area ? sideOfArea(area) : undefined;
+    const open = {...layout.open, [id]: false};
+    let focused = layout.focused;
+    let recent = layout.recent;
+
+    if (focused === id) {
+        focused =
+            (side ? otherOpenCard(layout, open, id, side) : null) ??
+            otherOpenCard(layout, open, id) ??
+            id;
+        recent = touchRecent(recent, focused);
+    }
+    return {...layout, open, focused, recent};
+}
+
+/** 只聚焦，不改变打开状态；关闭项会被直接打开 */
+export function focusDockCard(layout: DockLayoutState, id: DockCardId): DockLayoutState {
+    if (!layout.open[id]) return openDockCard(layout, id);
+    return {...layout, focused: id, recent: touchRecent(layout.recent, id)};
+}
+
+/**
+ * 活动栏点击：
+ * - 关闭 → 打开并聚焦；
+ * - 打开但未聚焦 → 聚焦（不关闭任何东西）；
+ * - 打开且聚焦 → 关闭这一张（另一张仍打开时侧边栏保留）。
+ */
+export function activateDockCard(layout: DockLayoutState, id: DockCardId): DockLayoutState {
+    if (!layout.open[id]) return openDockCard(layout, id);
+    if (layout.focused === id) return closeDockCard(layout, id);
+    return focusDockCard(layout, id);
+}
+
+/** View 菜单：无条件切换开关 */
+export function toggleOpenDockCard(layout: DockLayoutState, id: DockCardId): DockLayoutState {
+    return layout.open[id] ? closeDockCard(layout, id) : openDockCard(layout, id);
+}
+
+/** View 菜单的「左侧栏 / 右侧栏」：整侧关闭；没有打开项时打开最近使用的一张 */
+export function toggleSideDock(layout: DockLayoutState, side: DockSide): DockLayoutState {
+    const sideCards = cardsOnSide(layout, side);
+    const openCards = sideCards.filter((id) => layout.open[id]);
+    if (openCards.length > 0) {
+        const open = {...layout.open};
+        for (const id of openCards) open[id] = false;
+        let focused = layout.focused;
+        let recent = layout.recent;
+        if (openCards.includes(focused)) {
+            focused = otherOpenCard(layout, open, focused) ?? focused;
+            recent = touchRecent(recent, focused);
+        }
+        return {...layout, open, focused, recent};
+    }
+    const target =
+        layout.recent.find((id) => sideCards.includes(id)) ??
+        sideCards[0];
+    return target ? openDockCard(layout, target) : layout;
+}
+
+/* ---------- 拖拽移动 ---------- */
 
 /**
  * 解析一次拖放的落点：
@@ -207,7 +366,10 @@ export function resolveDropTarget(
     return area ? {area, beforeItem: item} : null;
 }
 
-/** 把 item 移到目标区域；图标与卡片顺序同时生效 */
+/**
+ * 把 item 移到目标区域；图标与卡片顺序同时生效。
+ * 打开状态不变：拖一个关闭的图标不会强行打开它的面板。
+ */
 export function moveDockItem(
     layout: DockLayoutState,
     item: DockItemId,
@@ -237,67 +399,12 @@ export function moveDockItem(
     }
     zones[area] = target;
     const side = sideOfArea(area);
-    const focused = isDockCardId(item) ? item : layout.focused;
-    const recent = isDockCardId(item)
-        ? [item, ...layout.recent.filter((id) => id !== item)]
-        : layout.recent;
+    const openCard = isDockCardId(item) && layout.open[item];
+    const focused = openCard ? item : layout.focused;
+    const recent = openCard ? touchRecent(layout.recent, item) : layout.recent;
 
-    return {
-        ...layout,
-        zones,
-        visible: {...layout.visible, [side]: true},
-        focused,
-        recent,
-    };
-}
-
-/* ---------- 展开上限 ---------- */
-
-export function enforceDockLimit(layout: DockLayoutState): DockLayoutState {
-    const expanded = DOCK_CARD_IDS.filter((id) => !layout.collapsed[id]);
-    if (expanded.length <= DOCK_MAX_EXPANDED) return layout;
-
-    const order = [layout.focused, ...layout.recent, ...expanded];
-    const keep: DockCardId[] = [];
-    for (const id of order) {
-        if (!expanded.includes(id) || keep.includes(id)) continue;
-        keep.push(id);
-        if (keep.length >= DOCK_MAX_EXPANDED) break;
-    }
-    const collapsed = {...layout.collapsed};
-    for (const id of expanded) {
-        if (!keep.includes(id)) collapsed[id] = true;
-    }
-    return {...layout, collapsed};
-}
-
-export function expandDockCard(layout: DockLayoutState, id: DockCardId): DockLayoutState {
-    const recent = [id, ...layout.recent.filter((item) => item !== id)];
-    if (!layout.collapsed[id]) {
-        return {...layout, focused: id, recent};
-    }
-
-    const collapsed = {...layout.collapsed, [id]: false};
-    const expanded = DOCK_CARD_IDS.filter((card) => !collapsed[card]);
-    const keep: DockCardId[] = [id];
-    for (const card of recent) {
-        if (card === id || collapsed[card]) continue;
-        keep.push(card);
-        if (keep.length >= DOCK_MAX_EXPANDED) break;
-    }
-    for (const card of expanded) {
-        if (keep.length >= DOCK_MAX_EXPANDED) break;
-        if (!keep.includes(card)) keep.push(card);
-    }
-    for (const card of expanded) {
-        if (!keep.includes(card)) collapsed[card] = true;
-    }
-    return {...layout, collapsed, focused: id, recent};
-}
-
-export function collapseDockCard(layout: DockLayoutState, id: DockCardId): DockLayoutState {
-    if (layout.collapsed[id]) return layout;
-    return {...layout, collapsed: {...layout.collapsed, [id]: true}};
+    const next: DockLayoutState = {...layout, zones, focused, recent};
+    return openCard ? enforceOpenLimit(next, side) : next;
 }
 
 /* ---------- 持久化 / 归一化 ---------- */
@@ -335,13 +442,24 @@ function normalizeZones(value: unknown): Record<DockAreaId, DockItemId[]> {
     return zones;
 }
 
-function normalizeVisible(value: unknown): Record<DockSide, boolean> {
-    if (typeof value === 'boolean') return {left: value, right: true};
-    if (value && typeof value === 'object') {
-        const record = value as Partial<Record<DockSide, boolean>>;
-        return {left: record.left !== false, right: record.right !== false};
+/** v3 早期版本用 collapsed/visible；这里迁移到 open，visible 不再使用 */
+function normalizeOpen(value: {
+    open?: unknown;
+    collapsed?: unknown;
+}): Record<DockCardId, boolean> {
+    const open = {...DEFAULT_OPEN};
+    if (value.open && typeof value.open === 'object') {
+        for (const id of DOCK_CARD_IDS) {
+            open[id] = (value.open as Partial<Record<DockCardId, unknown>>)[id] === true;
+        }
+        return open;
     }
-    return {left: true, right: true};
+    if (value.collapsed && typeof value.collapsed === 'object') {
+        for (const id of DOCK_CARD_IDS) {
+            open[id] = (value.collapsed as Partial<Record<DockCardId, unknown>>)[id] !== true;
+        }
+    }
+    return open;
 }
 
 function normalizeRecent(value: unknown, focused: DockCardId, zones: Record<DockAreaId, DockItemId[]>): DockCardId[] {
@@ -367,25 +485,24 @@ function normalizeRecent(value: unknown, focused: DockCardId, zones: Record<Dock
 
 export function normalizeDockLayout(value: unknown): DockLayoutState | null {
     if (!value || typeof value !== 'object') return null;
-    const record = value as Partial<DockLayoutState>;
+    const record = value as Partial<DockLayoutState> & {
+        collapsed?: unknown;
+        visible?: unknown;
+    };
     const zones = normalizeZones(record.zones);
-    const collapsed: Record<DockCardId, boolean> = {...DEFAULT_COLLAPSED};
-    if (record.collapsed && typeof record.collapsed === 'object') {
-        for (const id of DOCK_CARD_IDS) {
-            collapsed[id] = record.collapsed[id] === true;
-        }
-    }
     const focused =
         typeof record.focused === 'string' && isDockCardId(record.focused)
             ? record.focused
             : 'scene';
-    return enforceDockLimit({
+    let layout: DockLayoutState = {
         zones,
-        collapsed,
-        visible: normalizeVisible(record.visible),
+        open: normalizeOpen(record),
         focused,
         recent: normalizeRecent(record.recent, focused, zones),
-    });
+    };
+    layout = enforceOpenLimit(layout, 'left');
+    layout = enforceOpenLimit(layout, 'right');
+    return layout;
 }
 
 export function loadDockLayout(): DockLayoutState {

@@ -18,7 +18,9 @@ export interface ActivityItem {
     /** 已翻译的悬浮提示 / 无障碍标签 */
     label: string;
     icon: ReactNode;
-    /** 对应视图当前是否聚焦（侧边栏显示且是当前视图） */
+    /** 面板当前打开（选中态） */
+    open?: boolean;
+    /** 当前聚焦（蓝色聚焦态） */
     active?: boolean;
     onClick: () => void;
 }
@@ -58,8 +60,10 @@ function SortableActivity({item, onClick}: {item: ActivityItem; onClick: () => v
             <button
                 type="button"
                 className={styles.activityButton}
+                data-open={item.open || undefined}
                 data-active={item.active || undefined}
-                aria-pressed={item.active === true}
+                aria-pressed={item.open === true}
+                aria-current={item.active ? 'true' : undefined}
                 aria-label={item.label}
                 title={item.label}
                 onClick={onClick}

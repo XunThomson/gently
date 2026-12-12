@@ -48,7 +48,7 @@ export interface SidebarProps {
     onAddAnimation: () => void;
     /** 停靠布局由页面层持有（View 菜单、活动栏、拖拽共用一份） */
     layout: DockLayoutState;
-    onToggleCard: (id: DockCardId) => void;
+    onCloseCard: (id: DockCardId) => void;
     /** 统一拖拽当前命中的区域（活动栏区域 / 侧边栏区域共用） */
     overArea: DockAreaId | null;
 }
@@ -189,7 +189,7 @@ export function Sidebar({
                             onSelectAnimation,
                             onAddAnimation,
                             layout,
-                            onToggleCard,
+                            onCloseCard,
                             overArea,
                         }: SidebarProps) {
     const {t} = useTranslation();
@@ -272,7 +272,7 @@ export function Sidebar({
             <DockLayout
                 side={side}
                 layout={layout}
-                onToggleCard={onToggleCard}
+                onCloseCard={onCloseCard}
                 overArea={overArea}
                 cardCount={(id) => counts[id]}
                 renderCard={renderCard}

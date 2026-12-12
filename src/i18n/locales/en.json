@@ -145,6 +145,7 @@
         "expand": "Expand {{name}}",
         "emptyTree": "No items",
         "dragCard": "Drag {{name}}",
+        "closeCard": "Close {{name}}",
         "dropHere": "Drop here",
         "resizeAreas": "Resize the top and bottom areas"
       },

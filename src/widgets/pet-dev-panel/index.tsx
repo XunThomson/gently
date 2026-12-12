@@ -24,6 +24,7 @@ import {
 } from './draft';
 import {clearDraft as clearStoredDraft, loadDraft, saveDraft} from './draft-store';
 import {useDockLayout} from './components/sidebar/useDockLayout';
+import {openCardsOnSide} from './components/sidebar/dock';
 import {buildPetStudioMenus} from './menu';
 import {VisualEditor} from './visual-editor';
 import styles from './pet-dev-panel.module.css';
@@ -531,10 +532,10 @@ export function PetDevPanelApp() {
 
     const menus = buildPetStudioMenus(t, {
         layoutMode,
-        sceneOpen: !dock.layout.collapsed.scene,
-        filesOpen: !dock.layout.collapsed.filesystem,
-        sidebarLeftVisible: dock.layout.visible.left,
-        sidebarRightVisible: dock.layout.visible.right,
+        sceneOpen: dock.layout.open.scene,
+        filesOpen: dock.layout.open.filesystem,
+        sidebarLeftVisible: openCardsOnSide(dock.layout, 'left').length > 0,
+        sidebarRightVisible: openCardsOnSide(dock.layout, 'right').length > 0,
         animationCount: draft.animations.length,
         selectedIndex,
         maximized,
@@ -556,10 +557,10 @@ export function PetDevPanelApp() {
         'edit.clear': newDraft,
         'view.engine': () => setLayoutMode('engine'),
         'view.code': () => setLayoutMode('code'),
-        'view.scene': () => dock.toggleCard('scene'),
-        'view.files': () => dock.toggleCard('filesystem'),
-        'view.sidebarLeft': () => dock.toggleVisible('left'),
-        'view.sidebarRight': () => dock.toggleVisible('right'),
+        'view.scene': () => dock.toggleOpen('scene'),
+        'view.files': () => dock.toggleOpen('filesystem'),
+        'view.sidebarLeft': () => dock.toggleSide('left'),
+        'view.sidebarRight': () => dock.toggleSide('right'),
         'view.reset': dock.resetLayout,
         'navigate.next': () => selectAnimationOffset(1),
         'navigate.prev': () => selectAnimationOffset(-1),
@@ -648,7 +649,7 @@ export function PetDevPanelApp() {
                                 onLayoutModeChange={setLayoutMode}
                                 dock={dock.layout}
                                 onActivateCard={dock.activateCard}
-                                onToggleCard={dock.toggleCard}
+                                onCloseCard={dock.closeCard}
                                 onMoveItem={dock.moveItem}
                                 onAddAnimation={addAnimation}
                                 onPreview={() => void windowService.showPetWindow()}
