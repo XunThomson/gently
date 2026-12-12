@@ -3052,20 +3052,30 @@ async function main(): Promise<void> {
             shouldOpenNowPlaying('/now-playing') === false &&
                 shouldOpenNowPlaying('/collection/album/mock/album%3Ax') === true,
         );
-        /* 最大化 / 向下还原必须是两个可区分的图标与文案 */
-        const normalTitle = renderToString(<Toolbar/>);
-        const maximizedTitle = renderToString(<Toolbar maximized/>);
+        /*
+         * 最大化 / 向下还原必须是两个可区分的图标与文案。
+         * 新用法：左侧内容用 `items` 显式声明（这里为空），window 三键走内置组。
+         */
+        const normalTitle = renderToString(<Toolbar items={[]}/>);
+        const maximizedTitle = renderToString(<Toolbar items={[]} maximized/>);
         check(
             '窗口：最大化与向下还原使用不同图标 / 文案',
             normalTitle.includes(`title="${i18n.t('toolbar.maximize')}"`) &&
                 maximizedTitle.includes(`title="${i18n.t('toolbar.restore')}"`) &&
                 !maximizedTitle.includes(`title="${i18n.t('toolbar.maximize')}"`),
         );
-        const lyricsTitle = renderToString(<Toolbar desktopLyricsOpen/>);
+        /*
+         * 桌面歌词入口现在属于标题栏的默认功能组，按下态来自 store 的
+         * `desktopLyricsOpen`；不再用 Toolbar 的旧 props。
+         */
+        useActions().ui.setDesktopLyricsOpen(true);
+        const lyricsTitle = renderTitleBar(<TitleBar/>);
         check(
             '窗口：桌面歌词按钮有独立入口与按下态',
-            lyricsTitle.includes(i18n.t('toolbar.desktopLyrics')),
+            lyricsTitle.includes(i18n.t('toolbar.desktopLyrics')) &&
+                lyricsTitle.includes('aria-pressed="true"'),
         );
+        useActions().ui.setDesktopLyricsOpen(false);
 
         /* 尺寸阈值：参考 Netodia 的响应式外壳，完整 / 紧凑 / 迷你三档 */
         const bp = appConfig.window.breakpoints;
