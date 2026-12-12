@@ -2977,6 +2977,75 @@ async function main(): Promise<void> {
             '窗口：标题栏挂载拖动区（无边框窗口可拖动）',
             titleBarHtml.includes('data-tauri-drag-region'),
         );
+
+        /*
+         * 标题栏通用性：左侧功能项与右侧 window 控制组都能被调用方整体接管。
+         * 接管后默认项必须消失，否则会出现两套按钮并存。
+         */
+        const renderTitleBar = (node: ReactNode) =>
+            renderToString(
+                <MemoryRouter initialEntries={['/ranking']}>
+                    <ThemeProvider>{node}</ThemeProvider>
+                </MemoryRouter>,
+            );
+
+        const customItemsHtml = renderTitleBar(
+            <TitleBar
+                items={[
+                    {key: 'probe-item', label: 'PROBE-ITEM', icon: null, onClick: () => undefined},
+                ]}
+            />,
+        );
+        check(
+            '标题栏：items 接管左侧功能项（默认功能项消失、内置三键保留）',
+            customItemsHtml.includes('PROBE-ITEM') &&
+                !customItemsHtml.includes(i18n.t('toolbar.settings')) &&
+                !customItemsHtml.includes(i18n.t('toolbar.desktopLyrics')) &&
+                customItemsHtml.includes(i18n.t('toolbar.minimize')),
+        );
+
+        const customStartHtml = renderTitleBar(
+            <TitleBar
+                items={[{key: 'probe-item', label: 'PROBE-ITEM', icon: null}]}
+                startSlot={<span>PROBE-SLOT</span>}
+            />,
+        );
+        check(
+            '标题栏：startSlot 优先于 items',
+            customStartHtml.includes('PROBE-SLOT') && !customStartHtml.includes('PROBE-ITEM'),
+        );
+
+        const customWindowHtml = renderTitleBar(
+            <TitleBar
+                windowControls={[
+                    {key: 'probe-window', label: 'PROBE-WINDOW', icon: null, onClick: () => undefined},
+                ]}
+            />,
+        );
+        check(
+            '标题栏：windowControls 数组接管右侧（默认三键消失、功能项保留）',
+            customWindowHtml.includes('PROBE-WINDOW') &&
+                !customWindowHtml.includes(i18n.t('toolbar.minimize')) &&
+                !customWindowHtml.includes(i18n.t('toolbar.maximize')) &&
+                !customWindowHtml.includes(i18n.t('toolbar.close')) &&
+                customWindowHtml.includes(i18n.t('toolbar.settings')),
+        );
+
+        const noWindowHtml = renderTitleBar(<TitleBar windowControls={false}/>);
+        check(
+            '标题栏：windowControls=false 隐藏整组',
+            !noWindowHtml.includes(i18n.t('toolbar.minimize')) &&
+                !noWindowHtml.includes(i18n.t('toolbar.close')),
+        );
+
+        check(
+            '标题栏：默认形态保留功能组与内置三键',
+            titleBarHtml.includes(i18n.t('toolbar.themeMarket')) &&
+                titleBarHtml.includes(i18n.t('toolbar.pip')) &&
+                titleBarHtml.includes(i18n.t('toolbar.maximize')) &&
+                titleBarHtml.includes(i18n.t('toolbar.close')),
+        );
+
         /* 已在歌词页时不再 push：否则返回要点 N 次才回得去 */
         check(
             '窗口：播放条在歌词页不再重复压入历史',
