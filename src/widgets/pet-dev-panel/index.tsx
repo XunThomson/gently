@@ -2,14 +2,18 @@ import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ConfirmHost} from '../../components/ui/dialog';
 import {TMBLayout} from '../../components/layout';
-import {PathField} from '../../components/ui/path-field';
+import {MenuBar} from '../../components/ui/menu-bar';
+import {Toolbar} from '../../components/shell/title-bar';
 import {useConfirm} from '../../hooks/useConfirm';
-import {petService, windowService} from '../../services';
+import {isHost, petService, windowService} from '../../services';
 import type {PetAssetInputDto, PetSpecDto} from '../../services';
+import {pickSystemDirectory} from '../../services/path.service';
 import {
     assetPayload,
     atlasPayload,
     emptyDraft,
+    newAnimation,
+    newBehavior,
     newId,
     readFileBase64,
     toSpecText,
@@ -19,9 +23,11 @@ import {
     type DraftPet,
 } from './draft';
 import {clearDraft as clearStoredDraft, loadDraft, saveDraft} from './draft-store';
+import {buildPetStudioMenus} from './menu';
 import {VisualEditor} from './visual-editor';
 import styles from './pet-dev-panel.module.css';
 
+/** 从不可信 JSON 结构里安全取对象（`pet.json` 由用户提供） */
 function asRecord(value: unknown): Record<string, unknown> | null {
     return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
 }
@@ -53,6 +59,27 @@ function actionFrom(value: unknown): DraftBehavior['then'] {
         dir: numberText(record.dir, 1),
         interrupt: record.interrupt === true,
     };
+}
+
+/** 新动画名：避开已有名字，避免「新增 → 重名」让行为引用变得歧义 */
+function nextAnimationName(animations: DraftAnimation[]): string {
+    const names = new Set(animations.map((animation) => animation.name));
+    let index = animations.length + 1;
+    while (names.has(`animation-${index}`)) index += 1;
+    return `animation-${index}`;
+}
+
+/** 复制动画时的名字：`name-copy` / `name-copy-2` … */
+function copyAnimationName(animations: DraftAnimation[], base: string): string {
+    const names = new Set(animations.map((animation) => animation.name));
+    const stem = base || 'animation';
+    let candidate = `${stem}-copy`;
+    let index = 2;
+    while (names.has(candidate)) {
+        candidate = `${stem}-copy-${index}`;
+        index += 1;
+    }
+    return candidate;
 }
 
 function draftFromSpec(spec: PetSpecDto, files: PetAssetInputDto[]): DraftPet {
@@ -132,9 +159,11 @@ function draftFromSpec(spec: PetSpecDto, files: PetAssetInputDto[]): DraftPet {
 }
 
 /**
- * Pet Studio：可视化编辑 `pet.json`，不预设动画名或交互槽位。
+ * Pet Studio：IDE 风格的宠物开发面板。
  *
- * 窗口只负责编辑与输出；校验/导出/安装仍走 pet-core，不在前端复制一套规则。
+ * 顶部菜单 / 侧边栏的交互入口全部落到这里：菜单项只产出命令 id，
+ * 本组件把它们映射到草稿编辑、草稿持久化与 pet-core 调用。
+ * 校验 / 导出 / 安装仍由 pet-core 负责，前端不复制规则。
  */
 export function PetDevPanelApp() {
     const {t} = useTranslation();
@@ -148,13 +177,13 @@ export function PetDevPanelApp() {
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
     const [layoutMode, setLayoutMode] = useState<'engine' | 'code'>('engine');
+    const [sceneOpen, setSceneOpen] = useState(true);
+    const [filesOpen, setFilesOpen] = useState(true);
+    const [maximized, setMaximized] = useState(false);
     const folderInput = useRef<HTMLInputElement>(null);
+    const isTauri = isHost();
 
-    useEffect(() => {
-        folderInput.current?.setAttribute('webkitdirectory', '');
-        folderInput.current?.setAttribute('directory', '');
-    }, []);
-
+    /* 恢复草稿 → 允许自动保存 */
     useEffect(() => {
         let alive = true;
         void loadDraft().then((stored) => {
@@ -171,6 +200,13 @@ export function PetDevPanelApp() {
         };
     }, []);
 
+    /* React 不会透传非标准属性：手动把 input 变成「选择文件夹」 */
+    useEffect(() => {
+        folderInput.current?.setAttribute('webkitdirectory', '');
+        folderInput.current?.setAttribute('directory', '');
+    }, []);
+
+    /* 草稿变更后防抖保存（菜单里的 Ctrl+S 是立即保存） */
     useEffect(() => {
         if (!loaded) return;
         const timer = window.setTimeout(() => {
@@ -181,7 +217,38 @@ export function PetDevPanelApp() {
         return () => window.clearTimeout(timer);
     }, [loaded, draft]);
 
+    /* Ctrl+S：保存当前草稿（菜单里的快捷键提示必须真的可用） */
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
+            event.preventDefault();
+            void saveDraft(draft).then((ok) => {
+                if (!ok) {
+                    setError(t('pet.studio.error'));
+                    return;
+                }
+                setSavedAt(Date.now());
+                setNotice(t('pet.studio.menu.saveDone'));
+            });
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [draft, t]);
+
     const specText = toSpecText(draft);
+    const selectedIndex = selectedAnimationId
+        ? draft.animations.findIndex((animation) => animation.id === selectedAnimationId)
+        : -1;
+
+    const saveNow = async () => {
+        const ok = await saveDraft(draft);
+        if (!ok) {
+            setError(t('pet.studio.error'));
+            return;
+        }
+        setSavedAt(Date.now());
+        setNotice(t('pet.studio.menu.saveDone'));
+    };
 
     const runValidate = async () => {
         if (busy) return;
@@ -201,16 +268,12 @@ export function PetDevPanelApp() {
         );
     };
 
-    const doExport = async () => {
-        if (!exportDir) {
-            setError(t('pet.studio.exportDirRequired'));
-            return;
-        }
+    const doExport = async (dir: string) => {
         setBusy(true);
         setError('');
         setNotice('');
         const result = await petService.export(
-            exportDir,
+            dir,
             specText,
             atlasPayload(draft),
             assetPayload(draft),
@@ -224,16 +287,35 @@ export function PetDevPanelApp() {
         setNotice(t('pet.studio.exportDone', {dir: result.data.dir}));
     };
 
-    const runExport = () => {
-        if (!exportDir) {
-            setError(t('pet.studio.exportDirRequired'));
-            return;
+    /** 导出：没有导出目录时先弹系统目录选择器，再二次确认 */
+    const requestExport = async () => {
+        let dir = exportDir;
+        if (!dir) {
+            const picked = await pickSystemDirectory(false);
+            if (picked === null) {
+                setError(t('pet.studio.menu.exportDirFailed'));
+                return;
+            }
+            if (picked.length === 0) return;
+            dir = picked[0];
+            setExportDir(dir);
         }
         confirm({
             titleKey: 'pet.studio.exportTitle',
             descKey: 'pet.studio.exportDesc',
-            onConfirm: () => void doExport(),
+            onConfirm: () => void doExport(dir),
         });
+    };
+
+    const chooseExportDir = async () => {
+        const picked = await pickSystemDirectory(false);
+        if (picked === null) {
+            setError(t('pet.studio.menu.exportDirFailed'));
+            return;
+        }
+        if (picked.length === 0) return;
+        setExportDir(picked[0]);
+        setNotice(t('pet.studio.menu.exportDirSet', {dir: picked[0]}));
     };
 
     const runInstall = async () => {
@@ -312,6 +394,91 @@ export function PetDevPanelApp() {
         });
     };
 
+    const reloadDraft = async () => {
+        const stored = await loadDraft();
+        if (!stored) {
+            setNotice(t('pet.studio.menu.noDraft'));
+            return;
+        }
+        setDraft(stored.draft);
+        setSelectedAnimationId(stored.draft.animations[0]?.id ?? null);
+        setSavedAt(stored.updatedAt || null);
+        setNotice(t('pet.studio.menu.reloaded'));
+    };
+
+    const addAnimation = () => {
+        const animation = {
+            ...newAnimation(draft.animations.length + 1),
+            name: nextAnimationName(draft.animations),
+        };
+        setDraft({...draft, animations: [...draft.animations, animation]});
+        setSelectedAnimationId(animation.id);
+    };
+
+    const addBehavior = () => {
+        setDraft({...draft, behaviors: [...draft.behaviors, newBehavior()]});
+    };
+
+    const removeSelectedAnimation = () => {
+        const animation = selectedIndex >= 0 ? draft.animations[selectedIndex] : null;
+        if (!animation) return;
+        confirm({
+            titleKey: 'pet.studio.menu.removeTitle',
+            descKey: 'pet.studio.menu.removeDesc',
+            descParams: {name: animation.name},
+            tone: 'danger',
+            onConfirm: () => {
+                const animations = draft.animations.filter((item) => item.id !== animation.id);
+                setDraft({
+                    ...draft,
+                    animations,
+                    behaviors: draft.behaviors.map((behavior) =>
+                        behavior.then.kind === 'play' && behavior.then.animation === animation.name
+                            ? {...behavior, then: {...behavior.then, animation: ''}}
+                            : behavior,
+                    ),
+                });
+                setSelectedAnimationId(animations[0]?.id ?? null);
+                setNotice(t('pet.studio.menu.removed', {name: animation.name}));
+            },
+        });
+    };
+
+    const duplicateSelectedAnimation = () => {
+        if (selectedIndex < 0) return;
+        const source = draft.animations[selectedIndex];
+        const clone: DraftAnimation = {
+            ...source,
+            id: newId('anim'),
+            name: copyAnimationName(draft.animations, source.name),
+        };
+        const animations = [...draft.animations];
+        animations.splice(selectedIndex + 1, 0, clone);
+        setDraft({...draft, animations});
+        setSelectedAnimationId(clone.id);
+    };
+
+    const moveSelectedAnimation = (direction: -1 | 1) => {
+        const target = selectedIndex + direction;
+        if (selectedIndex < 0 || target < 0 || target >= draft.animations.length) return;
+        const animations = [...draft.animations];
+        [animations[selectedIndex], animations[target]] = [animations[target], animations[selectedIndex]];
+        setDraft({...draft, animations});
+    };
+
+    const selectAnimationAt = (index: number) => {
+        if (draft.animations.length === 0) return;
+        const target = index < 0 ? draft.animations.length - 1 : index;
+        setSelectedAnimationId(draft.animations[target]?.id ?? null);
+    };
+
+    const selectAnimationOffset = (offset: number) => {
+        if (draft.animations.length === 0) return;
+        const current = selectedIndex >= 0 ? selectedIndex : 0;
+        const next = (current + offset + draft.animations.length) % draft.animations.length;
+        setSelectedAnimationId(draft.animations[next].id);
+    };
+
     const importFolder = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(event.target.files ?? []);
         event.target.value = '';
@@ -362,8 +529,57 @@ export function PetDevPanelApp() {
         setNotice(t('pet.studio.importDone', {name: next.name}));
     };
 
+    const menus = buildPetStudioMenus(t, {
+        layoutMode,
+        sceneOpen,
+        filesOpen,
+        animationCount: draft.animations.length,
+        selectedIndex,
+        maximized,
+        windowControlsEnabled: isTauri,
+    });
+
+    const menuHandlers: Record<string, () => void> = {
+        'file.newDraft': newDraft,
+        'file.loadCurrent': requestLoadCurrent,
+        'file.import': () => folderInput.current?.click(),
+        'file.save': () => void saveNow(),
+        'file.reload': () => void reloadDraft(),
+        'file.exportDir': () => void chooseExportDir(),
+        'file.export': () => void requestExport(),
+        'file.close': () => void windowService.close(),
+        'edit.addAnimation': addAnimation,
+        'edit.addBehavior': addBehavior,
+        'edit.removeAnimation': removeSelectedAnimation,
+        'edit.clear': newDraft,
+        'view.engine': () => setLayoutMode('engine'),
+        'view.code': () => setLayoutMode('code'),
+        'view.scene': () => setSceneOpen((open) => !open),
+        'view.files': () => setFilesOpen((open) => !open),
+        'navigate.next': () => selectAnimationOffset(1),
+        'navigate.prev': () => selectAnimationOffset(-1),
+        'navigate.first': () => selectAnimationAt(0),
+        'navigate.last': () => selectAnimationAt(-1),
+        'build.validate': () => void runValidate(),
+        'build.install': () => void runInstall(),
+        'refactor.duplicate': duplicateSelectedAnimation,
+        'refactor.up': () => moveSelectedAnimation(-1),
+        'refactor.down': () => moveSelectedAnimation(1),
+        'run.show': () => void windowService.showPetWindow(),
+        'run.hide': () => void windowService.hidePetWindow(),
+        'window.minimize': () => void windowService.minimize(),
+        'window.maximize': () => {
+            void windowService.toggleMaximize();
+            setMaximized((value) => !value);
+        },
+        'window.close': () => void windowService.close(),
+    };
+
+    const onCommand = (id: string) => menuHandlers[id]?.();
+
     return (
         <div className={styles.root}>
+            {/* 菜单「导入文件夹」的隐藏入口；webkitdirectory 由浏览器隐式支持 */}
             <input
                 ref={folderInput}
                 className={styles.hiddenInput}
@@ -374,61 +590,39 @@ export function PetDevPanelApp() {
             <TMBLayout
                 config={{
                     gap: 0,
-                    top: {size: 'fixed', value: 46, resizable: false, scroll: false},
+                    top: {size: 'fixed', value: 40, resizable: false, scroll: false},
                     main: {size: 'ratio', value: 1},
                     bottom: {size: 'fixed', value: 24, resizable: false, scroll: false},
                 }}
                 top={
-                    <header className={styles.topBar}>
-                        <div className={styles.brand}>
-                            <strong>Pet Studio</strong>
-                            <span>{draft.name || t('pet.studio.unnamed')}</span>
+                    <header className={styles.topBar} data-tauri-drag-region="deep">
+                        <span className={styles.brand} aria-hidden="true">
+                            <img src="/logo.png" alt=""/>
+                        </span>
+                        <div className={styles.menuBarHost} data-no-drag>
+                            <MenuBar
+                                menus={menus}
+                                onCommand={onCommand}
+                                ariaLabel={t('pet.studio.menu.label')}
+                            />
                         </div>
-                        <div className={styles.headerActions}>
-                            <button
-                                type="button"
-                                className={styles.button}
-                                data-active={layoutMode === 'engine'}
-                                onClick={() => setLayoutMode('engine')}
-                            >
-                                {t('pet.studio.layoutEngine')}
-                            </button>
-                            <button
-                                type="button"
-                                className={styles.button}
-                                data-active={layoutMode === 'code'}
-                                onClick={() => setLayoutMode('code')}
-                            >
-                                {t('pet.studio.layoutCode')}
-                            </button>
-                            <span className={styles.separator}/>
-                            <button type="button" className={styles.button} disabled={busy}
-                                    onClick={() => folderInput.current?.click()}>
-                                {t('pet.studio.importFolder')}
-                            </button>
-                            <button type="button" className={styles.button} disabled={busy}
-                                    onClick={() => void windowService.showPetWindow()}>
-                                {t('pet.studio.preview')}
-                            </button>
-                            <button type="button" className={styles.button} disabled={busy} onClick={requestLoadCurrent}>
-                                {t('pet.studio.loadCurrent')}
-                            </button>
-                            <button type="button" className={styles.button} disabled={busy} onClick={newDraft}>
-                                {t('pet.studio.new')}
-                            </button>
-                            <span className={styles.separator}/>
-                            <button type="button" className={styles.button} disabled={busy}
-                                    onClick={() => void runValidate()}>
-                                {t('pet.studio.validate')}
-                            </button>
-                            <button type="button" className={styles.button} disabled={busy || !exportDir}
-                                    onClick={runExport}>
-                                {t('pet.studio.export')}
-                            </button>
-                            <button type="button" className={styles.primary} disabled={busy}
-                                    onClick={() => void runInstall()}>
-                                {t('pet.studio.install')}
-                            </button>
+                        <span className={styles.windowTitle}>
+                            {draft.name || t('pet.studio.unnamed')} — Pet Studio
+                        </span>
+                        <div className={styles.dragSpacer} data-tauri-drag-region="deep"/>
+                        <div className={styles.windowControls}>
+                            <Toolbar
+                                items={[]}
+                                windowControls
+                                windowControlsEnabled={isTauri}
+                                maximized={maximized}
+                                onMinimizeClick={() => void windowService.minimize()}
+                                onMaximizeClick={() => {
+                                    void windowService.toggleMaximize();
+                                    setMaximized((value) => !value);
+                                }}
+                                onCloseClick={() => void windowService.close()}
+                            />
                         </div>
                     </header>
                 }
@@ -443,30 +637,31 @@ export function PetDevPanelApp() {
                         <div className={styles.editorHost}>
                             <VisualEditor
                                 draft={draft}
-                                onChange={setDraft}
                                 selectedAnimationId={selectedAnimationId}
                                 onSelectAnimation={setSelectedAnimationId}
                                 layoutMode={layoutMode}
-                            />
-                        </div>
-                        <div className={styles.output}>
-                            <PathField
-                                scope="pet"
-                                value={exportDir}
-                                onChange={setExportDir}
-                                requireWritable
-                                label={t('pet.studio.exportDir')}
-                                pickerTitle={t('pet.studio.exportDir')}
+                                sceneOpen={sceneOpen}
+                                filesOpen={filesOpen}
+                                onToggleScene={() => setSceneOpen((open) => !open)}
+                                onToggleFiles={() => setFilesOpen((open) => !open)}
+                                onAddAnimation={addAnimation}
+                                onPreview={() => void windowService.showPetWindow()}
                             />
                         </div>
                     </div>
                 }
                 bottom={
                     <footer className={styles.statusBar}>
-                        <span>{draft.id}</span>
+                        <span className={styles.statusPath}>{draft.id} · pet.json</span>
                         <span>{t('pet.studio.animationsCount', {count: draft.animations.length})}</span>
                         <span>{t('pet.studio.assetsCount', {count: draft.assets.length})}</span>
+                        <span>{layoutMode === 'engine' ? t('pet.studio.layoutEngine') : t('pet.studio.layoutCode')}</span>
                         <span className={styles.statusSpacer}/>
+                        <span className={styles.statusExport} title={exportDir || undefined}>
+                            {exportDir
+                                ? `${t('pet.studio.exportDir')}: ${exportDir}`
+                                : t('pet.studio.menu.noExportDir')}
+                        </span>
                         {savedAt && (
                             <span>{t('pet.studio.saved', {time: new Date(savedAt).toLocaleTimeString()})}</span>
                         )}

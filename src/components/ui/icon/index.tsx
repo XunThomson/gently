@@ -336,3 +336,39 @@ export const IconFolderOpen = (p: IconProps) => (
         <path d="M3 10h18l-2 8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2l-1-8Z"/>
     </Svg>
 );
+
+/* ============================== IDE 工作台 ============================== */
+
+/** 场景树：给「场景 / 结构」面板用，比列表图标多一层层级语义 */
+export const IconTree = (p: IconProps) => (
+    <Svg {...p}>
+        <path d="M5 4v16M5 9h4M5 15h4"/>
+        <rect x="9" y="6" width="11" height="6" rx="1.5"/>
+        <rect x="9" y="12" width="8" height="6" rx="1.5"/>
+    </Svg>
+);
+
+/** 图片 / 图集素材 */
+export const IconImage = (p: IconProps) => (
+    <Svg {...p}>
+        <rect x="3" y="4" width="18" height="16" rx="2"/>
+        <circle cx="8.5" cy="9.5" r="1.5"/>
+        <path d="m21 15-5-5L5 21"/>
+    </Svg>
+);
+
+/** pet.json / 规格文件 */
+export const IconFileJson = (p: IconProps) => (
+    <Svg {...p}>
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/>
+        <path d="M14 3v5h5"/>
+        <path d="M10 12h4M10 15h4"/>
+    </Svg>
+);
+
+/** 勾选：菜单 checked 态与校验入口 */
+export const IconCheck = (p: IconProps) => (
+    <Svg strokeWidth={2} {...p}>
+        <path d="m5 12 4 4L19 6"/>
+    </Svg>
+);

@@ -1,0 +1,180 @@
+/* ==========================================================================
+   IDE 菜单栏 / 多级菜单浮层
+   颜色与尺寸全部来自 theme.config.json 的 `components.ide`（固定深色工作台）
+   ========================================================================== */
+
+.menuBar {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    height: 100%;
+    min-width: 0;
+    white-space: nowrap;
+}
+
+.menuHost {
+    display: inline-flex;
+    flex: none;
+}
+
+.menuButton {
+    display: inline-flex;
+    align-items: center;
+    height: calc(var(--ide-menu-bar-height) - var(--space-2));
+    padding: 0 var(--ide-menu-button-padding-x);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ide-text-color);
+    font-family: inherit;
+    font-size: var(--ide-menu-font-size);
+    line-height: 1;
+    white-space: nowrap;
+    cursor: default;
+    transition: background-color var(--motion-fast);
+}
+
+.menuButton:hover,
+.menuButton[data-open='true'] {
+    background: var(--ide-hover-bg);
+}
+
+.menuButton:focus-visible {
+    outline: 1px solid var(--ide-accent-color);
+    outline-offset: -1px;
+}
+
+/* ---------- Portal 容器（定位由 hook 写入内联样式） ---------- */
+
+.portal {
+    z-index: var(--z-dropdown);
+    /* 子菜单与父级项之间留 4px 视觉缝隙，这段 padding 同时充当 Hover 桥接区，
+       鼠标斜向移动时不会穿过「真空」触发父级 mouseleave */
+    pointer-events: auto;
+}
+
+.portal[data-placement='right-start'] {
+    padding-left: var(--space-1);
+}
+
+/* ---------- 菜单卡片 ---------- */
+
+.panel {
+    box-sizing: border-box;
+    min-width: var(--ide-menu-panel-width);
+    max-height: min(70vh, 560px);
+    padding: var(--ide-menu-panel-padding-y) 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    border: 1px solid var(--ide-border-color);
+    border-radius: var(--radius-sm);
+    background: var(--ide-panel-bg);
+    box-shadow: var(--ide-panel-shadow);
+    color: var(--ide-text-color);
+    font-family: var(--font-sans);
+    font-size: var(--ide-menu-font-size);
+    outline: none;
+    user-select: none;
+}
+
+/* ---------- 菜单项 ---------- */
+
+.rowHost {
+    display: block;
+    width: 100%;
+}
+
+.item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    box-sizing: border-box;
+    width: calc(100% - 2 * var(--space-1));
+    height: var(--ide-menu-item-height);
+    margin: 0 var(--space-1);
+    padding: 0 var(--ide-menu-item-padding-x);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: default;
+}
+
+.item:hover:not(:disabled),
+.item:focus-visible {
+    background: var(--ide-hover-bg);
+}
+
+/* 子菜单展开时父级项保持深蓝高亮（参考 JetBrains 的 File Properties 态） */
+.item[data-open='true'] {
+    background: var(--ide-active-bg);
+    color: var(--ide-active-text-color);
+}
+
+.item:focus {
+    outline: none;
+}
+
+.item:focus-visible {
+    outline: 1px solid var(--ide-accent-color);
+    outline-offset: -1px;
+}
+
+.item:disabled {
+    color: var(--ide-muted-color);
+    opacity: 0.5;
+}
+
+.icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--ide-menu-icon-width);
+    color: var(--ide-muted-color);
+}
+
+.item[data-open='true'] .icon {
+    color: inherit;
+}
+
+.item[data-checked='true'] .icon {
+    color: var(--ide-accent-color);
+}
+
+.label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.shortcut {
+    flex: none;
+    margin-left: var(--space-4);
+    color: var(--ide-muted-color);
+    font-size: var(--ide-menu-shortcut-font-size);
+    font-variant-numeric: tabular-nums;
+}
+
+.arrow {
+    flex: none;
+    margin-left: var(--space-1);
+    color: var(--ide-muted-color);
+    font-size: var(--font-size-base);
+    line-height: 1;
+}
+
+.item[data-open='true'] .shortcut,
+.item[data-open='true'] .arrow {
+    color: inherit;
+}
+
+.divider {
+    height: 1px;
+    margin: var(--space-1) var(--space-2);
+    background: var(--ide-border-color);
+}

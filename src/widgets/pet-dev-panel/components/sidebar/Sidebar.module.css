@@ -1,0 +1,281 @@
+/* ==========================================================================
+   Pet Studio 侧边栏：活动栏 + 场景树 / 文件树（固定深色 IDE 工作台）
+   尺寸与颜色来自 theme.config.json → components.ide
+   ========================================================================== */
+
+/* ---------- 活动栏（最左侧图标导航） ---------- */
+
+.activityBar {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-sizing: border-box;
+    width: var(--ide-activity-bar-width);
+    height: 100%;
+    padding: var(--space-1) 0;
+    border-right: 1px solid var(--ide-border-color);
+    background: var(--ide-chrome-bg);
+}
+
+.activityGroup {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    width: 100%;
+}
+
+.activitySpacer {
+    flex: 1;
+}
+
+.activityButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--ide-activity-button-size);
+    height: var(--ide-activity-button-size);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ide-muted-color);
+    cursor: pointer;
+}
+
+.activityButton:hover {
+    background: var(--ide-hover-bg);
+    color: var(--ide-text-color);
+}
+
+.activityButton[data-active='true'] {
+    background: var(--ide-active-bg);
+    color: var(--ide-active-text-color);
+}
+
+.activityButton:focus-visible {
+    outline: 1px solid var(--ide-accent-color);
+    outline-offset: -1px;
+}
+
+/* ---------- 侧边栏容器 ---------- */
+
+.sidebar {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 0;
+    background: var(--ide-sidebar-bg);
+    border-right: 1px solid var(--ide-border-color);
+    color: var(--ide-text-color);
+    font-size: var(--ide-tree-font-size);
+}
+
+.section {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.section + .section {
+    border-top: 1px solid var(--ide-border-color);
+}
+
+.section[data-collapsed='true'] {
+    flex: 0 0 auto;
+}
+
+.sectionHeader {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: var(--ide-section-header-height);
+    padding: 0 var(--space-1);
+    user-select: none;
+}
+
+.sectionToggle {
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    height: 100%;
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
+    color: var(--ide-muted-color);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sectionToggle:hover {
+    color: var(--ide-text-color);
+}
+
+.sectionToggle:focus-visible {
+    outline: 1px solid var(--ide-accent-color);
+    outline-offset: -1px;
+}
+
+.sectionTitle {
+    overflow: hidden;
+    font-size: var(--ide-section-header-font-size);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.08em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.sectionCount {
+    flex: none;
+    margin-left: 2px;
+    font-size: var(--ide-section-header-font-size);
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+}
+
+.sectionAction {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-5);
+    height: var(--space-5);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ide-muted-color);
+    cursor: pointer;
+}
+
+.sectionAction:hover {
+    background: var(--ide-hover-bg);
+    color: var(--ide-text-color);
+}
+
+.sectionBody {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: var(--space-2);
+    overflow: auto;
+}
+
+.sidebarHint {
+    margin: var(--space-2);
+    color: var(--ide-muted-color);
+    font-size: var(--font-size-xs);
+    line-height: 1.5;
+}
+
+/* ---------- 树 ---------- */
+
+.tree {
+    outline: none;
+}
+
+.tree:focus-visible {
+    outline: 1px solid var(--ide-accent-color);
+    outline-offset: -1px;
+}
+
+.treeGroup {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.treeNode {
+    list-style: none;
+}
+
+.treeRow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    height: var(--ide-tree-row-height);
+    padding-right: var(--space-2);
+    color: var(--ide-text-color);
+    font-size: var(--ide-tree-font-size);
+    white-space: nowrap;
+    cursor: default;
+    user-select: none;
+}
+
+.treeRow:hover {
+    background: var(--ide-hover-bg);
+}
+
+.treeRow[data-selected='true'] {
+    background: var(--ide-active-bg);
+    color: var(--ide-active-text-color);
+}
+
+.treeRow:focus-visible {
+    outline: 1px solid var(--ide-accent-color);
+    outline-offset: -1px;
+}
+
+.chevron {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-4);
+    height: var(--space-4);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ide-muted-color);
+    cursor: pointer;
+}
+
+.chevronPlaceholder {
+    flex: none;
+    width: var(--space-4);
+}
+
+.treeIcon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--ide-tree-icon-size);
+    color: var(--ide-muted-color);
+}
+
+.treeRow[data-selected='true'] .treeIcon,
+.treeRow[data-selected='true'] .chevron {
+    color: inherit;
+}
+
+.treeLabel {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.treeMeta {
+    flex: none;
+    margin-left: var(--space-1);
+    color: var(--ide-muted-color);
+    font-size: var(--ide-section-header-font-size);
+    font-variant-numeric: tabular-nums;
+}
+
+.treeRow[data-selected='true'] .treeMeta {
+    color: inherit;
+    opacity: 0.85;
+}
+
+.treeEmpty {
+    margin: var(--space-2);
+    color: var(--ide-muted-color);
+    font-size: var(--font-size-xs);
+}

@@ -151,6 +151,47 @@ export interface ComponentTokens {
         hoverBg: string;
         dividerColor: string;
     };
+    /**
+     * IDE 面板（Pet Studio 开发窗口）：菜单栏 / 菜单浮层 / 活动栏 / 侧边栏 / 场景树。
+     *
+     * 颜色是**固定的深色工作台**，不跟随明暗方案：这是开发工具窗口，
+     * 与参考的 JetBrains / VS Code / Godot 截图保持同一观感；
+     * 尺寸仍来自主题，便于统一密度。
+     */
+    ide: {
+        chromeBg: string;
+        sidebarBg: string;
+        editorBg: string;
+        panelBg: string;
+        borderColor: string;
+        textColor: string;
+        mutedColor: string;
+        hoverBg: string;
+        activeBg: string;
+        activeTextColor: string;
+        accentColor: string;
+        panelShadow: string;
+        menuBarHeight: number;
+        menuButtonPaddingX: number;
+        menuFontSize: number;
+        menuItemHeight: number;
+        menuItemPaddingX: number;
+        menuIconWidth: number;
+        menuShortcutFontSize: number;
+        menuPanelWidth: number;
+        menuPanelPaddingY: number;
+        activityBarWidth: number;
+        activityButtonSize: number;
+        activityIconSize: number;
+        sidebarWidth: number;
+        sidebarMinWidth: number;
+        sectionHeaderHeight: number;
+        sectionHeaderFontSize: number;
+        treeRowHeight: number;
+        treeIndent: number;
+        treeFontSize: number;
+        treeIconSize: number;
+    };
     sidebar: {
         width: number;
         /** 紧凑模式下的图标栏宽度 */

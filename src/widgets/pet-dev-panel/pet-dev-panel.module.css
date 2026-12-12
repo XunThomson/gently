@@ -1,44 +1,80 @@
-/* Pet Studio：可视化编辑器（独立开发窗口） */
+/* Pet Studio：IDE 风格开发窗口（固定深色工作台） */
 
 .root {
     box-sizing: border-box;
     height: 100%;
     overflow: hidden;
-    background: var(--bg-app);
-    color: var(--text-primary);
+    background: var(--ide-editor-bg);
+    color: var(--ide-text-color);
 }
 
 .topBar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
+    gap: var(--space-1);
     box-sizing: border-box;
     height: 100%;
-    padding: 0 var(--space-3);
-    border-bottom: 1px solid var(--border-subtle);
-    background: var(--surface-elevated);
+    padding: 0 var(--space-1) 0 var(--space-2);
+    border-bottom: 1px solid var(--ide-border-color);
+    background: var(--ide-chrome-bg);
+    color: var(--ide-text-color);
     user-select: none;
 }
 
 .brand {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-5);
+    height: var(--space-5);
+}
+
+.brand img {
+    width: var(--space-4);
+    height: var(--space-4);
+    object-fit: contain;
+}
+
+.menuBarHost {
     display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
+    flex: none;
+    align-items: center;
+    height: 100%;
     min-width: 0;
 }
 
-.brand strong {
-    font-size: var(--font-size-sm);
-    white-space: nowrap;
-}
-
-.brand span {
+.windowTitle {
+    flex: 0 1 auto;
+    max-width: 320px;
+    margin-left: var(--space-2);
     overflow: hidden;
-    color: var(--text-tertiary);
+    color: var(--ide-muted-color);
     font-size: var(--font-size-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.dragSpacer {
+    flex: 1;
+    align-self: stretch;
+    min-width: var(--space-2);
+}
+
+.windowControls {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: 100%;
+    /* 工具栏是通用组件（读主题的 toolbar token）；这里把它的配色压到 IDE 深色上 */
+    --toolbar-icon-color: var(--ide-muted-color);
+    --toolbar-hover-color: var(--ide-text-color);
+    --toolbar-hover-bg: var(--ide-hover-bg);
+}
+
+.windowControls button:last-child:hover:not(:disabled) {
+    background: var(--danger);
+    color: var(--brand-contrast);
 }
 
 .headerActions {
@@ -48,6 +84,7 @@
     min-width: 0;
     overflow-x: auto;
 }
+
 
 .separator {
     width: 1px;
@@ -62,7 +99,6 @@
     min-width: 0;
     min-height: 0;
     height: 100%;
-    padding: var(--space-2);
     box-sizing: border-box;
     overflow: hidden;
 }
@@ -77,8 +113,9 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     padding: var(--space-1) var(--space-2);
-    border-radius: var(--radius-md);
-    background: var(--surface-content);
+    border-bottom: 1px solid var(--ide-border-color);
+    background: var(--ide-panel-bg);
+    color: var(--ide-text-color);
 }
 
 .statusBar {
@@ -87,13 +124,23 @@
     gap: var(--space-3);
     box-sizing: border-box;
     height: 100%;
-    padding: 0 var(--space-3);
-    border-top: 1px solid var(--border-subtle);
-    background: var(--surface-elevated);
-    color: var(--text-tertiary);
+    padding: 0 var(--space-2);
+    border-top: 1px solid var(--ide-border-color);
+    background: var(--ide-chrome-bg);
+    color: var(--ide-muted-color);
     font-family: var(--font-mono);
     font-size: var(--font-size-xs);
     white-space: nowrap;
+}
+
+.statusPath {
+    color: var(--ide-text-color);
+}
+
+.statusExport {
+    max-width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .statusSpacer {
@@ -105,6 +152,100 @@
     height: 100%;
     min-height: 0;
 }
+
+/* ---------- 舞台 / 控制台 / 右栏（后续运行时视口与属性检查器的落点） ---------- */
+
+.stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: var(--space-6);
+    overflow: auto;
+    background: var(--ide-editor-bg);
+}
+
+.stageEmpty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: 46ch;
+    color: var(--ide-muted-color);
+    text-align: center;
+}
+
+.stageTitle {
+    margin: 0;
+    color: var(--ide-text-color);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+}
+
+.stageHint {
+    margin: 0;
+    color: var(--ide-muted-color);
+    font-size: var(--font-size-xs);
+    line-height: 1.6;
+}
+
+.codePreview {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: var(--space-4);
+    overflow: auto;
+    background: var(--ide-editor-bg);
+    color: var(--ide-text-color);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    line-height: 1.6;
+    tab-size: 2;
+    white-space: pre;
+}
+
+.console {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 0;
+    background: var(--ide-editor-bg);
+    border-top: 1px solid var(--ide-border-color);
+}
+
+.consoleHeader {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: var(--ide-section-header-height);
+    padding: 0 var(--space-2);
+    border-bottom: 1px solid var(--ide-border-color);
+    color: var(--ide-muted-color);
+    font-size: var(--ide-section-header-font-size);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.consoleEmpty {
+    margin: 0;
+    padding: var(--space-2);
+    color: var(--ide-muted-color);
+    font-size: var(--font-size-xs);
+}
+
+.rightRail {
+    box-sizing: border-box;
+    height: 100%;
+    background: var(--ide-chrome-bg);
+    border-left: 1px solid var(--ide-border-color);
+}
+
 
 .toolbar {
     display: flex;
@@ -124,6 +265,7 @@
     gap: var(--space-3);
     min-width: 0;
     min-height: 0;
+    width: 100%;
     height: 100%;
     overflow: auto;
 }
