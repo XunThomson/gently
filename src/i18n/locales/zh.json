@@ -141,7 +141,10 @@
         "emptySceneHint": "还没有动画；用「编辑 > 新增动画」开始。",
         "collapse": "收起 {{name}}",
         "expand": "展开 {{name}}",
-        "emptyTree": "暂无节点"
+        "emptyTree": "暂无节点",
+        "dragCard": "拖动 {{name}}",
+        "dropHere": "拖到这里",
+        "resizeAreas": "调整上下区域高度"
       },
       "activity": {
         "label": "活动栏",

@@ -201,7 +201,6 @@ export function buildPetStudioMenus(t: TFunction, state: PetStudioMenuState): To
                 {
                     id: 'view.reset',
                     label: t('pet.studio.menu.viewReset'),
-                    disabled: true,
                 },
             ],
         },

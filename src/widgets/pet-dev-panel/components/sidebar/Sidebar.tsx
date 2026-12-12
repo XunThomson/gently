@@ -1,9 +1,7 @@
-import {useEffect, useMemo, useState, type ReactNode} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {TFunction} from 'i18next';
 import {
-    IconChevronDown,
-    IconChevronRight,
     IconFileJson,
     IconFolder,
     IconFolderOpen,
@@ -14,7 +12,9 @@ import {
     IconRepeat,
     IconTree,
 } from '../../../../components/ui/icon';
-import type {DraftPet, ActionKind, ConditionKind} from '../../draft';
+import type {ActionKind, ConditionKind, DraftPet} from '../../draft';
+import type {DockCardId, DockLayoutState} from './dock';
+import {DockLayout} from './DockLayout';
 import {TreeView, type TreeNodeData} from './TreeView';
 import styles from './Sidebar.module.css';
 
@@ -43,12 +43,11 @@ export interface SidebarProps {
     draft: DraftPet;
     selectedAnimationId: string | null;
     onSelectAnimation: (id: string | null) => void;
-    /** 两个面板的展开态由调用方持有（View 菜单与活动栏都能改） */
-    sceneOpen: boolean;
-    filesOpen: boolean;
-    onToggleScene: () => void;
-    onToggleFiles: () => void;
     onAddAnimation: () => void;
+    /** 停靠布局由页面层持有（View 菜单、活动栏、拖拽共用一份） */
+    layout: DockLayoutState;
+    onToggleCard: (id: DockCardId) => void;
+    onMoveCard: (activeId: string, overId: string) => void;
 }
 
 /** 场景树：宠物 → 图集 / 动画 / 行为 / 过场（Godot Scene 面板的对应物） */
@@ -151,52 +150,47 @@ function buildFileTree(draft: DraftPet, t: TFunction): TreeNodeData[] {
     ];
 }
 
-function SidebarSection({title, count, open, onToggle, action, children}: {
-    title: string;
-    count: number;
-    open: boolean;
-    onToggle: () => void;
-    action?: ReactNode;
-    children: ReactNode;
-}) {
-    return (
-        <section className={styles.section} data-collapsed={!open || undefined}>
-            <header className={styles.sectionHeader}>
-                <button
-                    type="button"
-                    className={styles.sectionToggle}
-                    aria-expanded={open}
-                    onClick={onToggle}
-                >
-                    {open ? <IconChevronDown size={12}/> : <IconChevronRight size={12}/>}
-                    <span className={styles.sectionTitle}>{title}</span>
-                    <span className={styles.sectionCount}>{count}</span>
-                </button>
-                {open && action}
-            </header>
-            {open && <div className={styles.sectionBody}>{children}</div>}
-        </section>
-    );
+/** 素材树：图集 + 媒体素材（与场景树里的「图集」区分：这里只列文件） */
+function buildAssetTree(draft: DraftPet): TreeNodeData[] {
+    const nodes: TreeNodeData[] = [];
+    if (draft.atlas) {
+        nodes.push({
+            id: 'assets:atlas',
+            label: draft.atlas.file,
+            icon: <IconImage size={14}/>,
+            meta: draft.atlas.kind.toUpperCase(),
+        });
+    }
+    for (const asset of draft.assets) {
+        nodes.push({
+            id: `assets:${asset.id}`,
+            label: asset.file,
+            icon: <IconMusic size={14}/>,
+            meta: asset.kind.toUpperCase(),
+        });
+    }
+    return nodes;
 }
 
 /**
- * Pet Studio 侧边栏：上半「场景」、下半「文件系统」，可分别折叠。
+ * Pet Studio 侧边栏：可拖拽的卡片停靠区。
  *
- * 两棵树都从草稿派生（没有第二份数据）：动画节点点击即切换当前动画，
- * 其余节点只改变高亮；文件树是工程结构的只读视图。
+ * - 默认上半「场景 + 素材」、下半「文件系统」；拖拽卡片头部可重排 / 跨区；
+ * - 顺序与折叠态由页面层的 `useDockLayout` 持有，刷新后保持；
+ * - 三棵树都从草稿派生（没有第二份数据），动画行点击即切换当前动画。
  */
 export function Sidebar({
                             draft,
                             selectedAnimationId,
                             onSelectAnimation,
-                            sceneOpen,
-                            filesOpen,
-                            onToggleScene,
-                            onToggleFiles,
                             onAddAnimation,
+                            layout,
+                            onToggleCard,
+                            onMoveCard,
                         }: SidebarProps) {
     const {t} = useTranslation();
     const [sceneSelected, setSceneSelected] = useState<string | null>(null);
+    const [assetSelected, setAssetSelected] = useState<string | null>(null);
     const [fileSelected, setFileSelected] = useState<string | null>(null);
 
     /* 外部切换动画（菜单 / 时间轴）时，场景树高亮跟着走 */
@@ -206,56 +200,79 @@ export function Sidebar({
 
     const sceneNodes = useMemo(() => buildSceneTree(draft, t), [draft, t]);
     const fileNodes = useMemo(() => buildFileTree(draft, t), [draft, t]);
-    const fileCount = 1 + (draft.atlas ? 1 : 0) + draft.assets.length;
+    const assetNodes = useMemo(() => buildAssetTree(draft), [draft]);
+
+    const counts: Record<DockCardId, number> = {
+        scene: draft.animations.length,
+        assets: (draft.atlas ? 1 : 0) + draft.assets.length,
+        filesystem: 1 + (draft.atlas ? 1 : 0) + draft.assets.length,
+    };
 
     const selectSceneNode = (node: TreeNodeData) => {
         setSceneSelected(node.id);
         if (node.id.startsWith('anim:')) onSelectAnimation(node.id.slice('anim:'.length));
     };
 
+    const renderCard = (id: DockCardId) => {
+        switch (id) {
+            case 'scene':
+                return (
+                    <>
+                        <TreeView
+                            nodes={sceneNodes}
+                            selectedId={sceneSelected}
+                            onSelect={selectSceneNode}
+                            ariaLabel={t('pet.studio.sidebar.scene')}
+                        />
+                        {draft.animations.length === 0 && (
+                            <p className={styles.cardHint}>{t('pet.studio.sidebar.emptySceneHint')}</p>
+                        )}
+                    </>
+                );
+            case 'assets':
+                return (
+                    <TreeView
+                        nodes={assetNodes}
+                        selectedId={assetSelected}
+                        onSelect={(node) => setAssetSelected(node.id)}
+                        ariaLabel={t('pet.studio.sidebar.assets')}
+                    />
+                );
+            case 'filesystem':
+                return (
+                    <TreeView
+                        nodes={fileNodes}
+                        selectedId={fileSelected}
+                        onSelect={(node) => setFileSelected(node.id)}
+                        ariaLabel={t('pet.studio.sidebar.files')}
+                    />
+                );
+        }
+    };
+
+    const cardAction = (id: DockCardId) =>
+        id === 'scene' ? (
+            <button
+                type="button"
+                className={styles.cardActionButton}
+                aria-label={t('pet.studio.sidebar.addAnimation')}
+                title={t('pet.studio.sidebar.addAnimation')}
+                onClick={onAddAnimation}
+            >
+                <IconPlus size={13}/>
+            </button>
+        ) : undefined;
+
     return (
         <aside className={styles.sidebar} aria-label={t('pet.studio.sidebar.label')}>
-            <SidebarSection
-                title={t('pet.studio.sidebar.scene')}
-                count={draft.animations.length}
-                open={sceneOpen}
-                onToggle={onToggleScene}
-                action={
-                    <button
-                        type="button"
-                        className={styles.sectionAction}
-                        aria-label={t('pet.studio.sidebar.addAnimation')}
-                        title={t('pet.studio.sidebar.addAnimation')}
-                        onClick={onAddAnimation}
-                    >
-                        <IconPlus size={13}/>
-                    </button>
-                }
-            >
-                <TreeView
-                    nodes={sceneNodes}
-                    selectedId={sceneSelected}
-                    onSelect={selectSceneNode}
-                    ariaLabel={t('pet.studio.sidebar.scene')}
-                />
-                {draft.animations.length === 0 && (
-                    <p className={styles.sidebarHint}>{t('pet.studio.sidebar.emptySceneHint')}</p>
-                )}
-            </SidebarSection>
-
-            <SidebarSection
-                title={t('pet.studio.sidebar.files')}
-                count={fileCount}
-                open={filesOpen}
-                onToggle={onToggleFiles}
-            >
-                <TreeView
-                    nodes={fileNodes}
-                    selectedId={fileSelected}
-                    onSelect={(node) => setFileSelected(node.id)}
-                    ariaLabel={t('pet.studio.sidebar.files')}
-                />
-            </SidebarSection>
+            <DockLayout
+                layout={layout}
+                onToggleCard={onToggleCard}
+                onMoveCard={onMoveCard}
+                cardCount={(id) => counts[id]}
+                renderCard={renderCard}
+                cardAction={cardAction}
+            />
         </aside>
     );
 }

@@ -23,6 +23,7 @@ import {
     type DraftPet,
 } from './draft';
 import {clearDraft as clearStoredDraft, loadDraft, saveDraft} from './draft-store';
+import {useDockLayout} from './components/sidebar/useDockLayout';
 import {buildPetStudioMenus} from './menu';
 import {VisualEditor} from './visual-editor';
 import styles from './pet-dev-panel.module.css';
@@ -177,8 +178,7 @@ export function PetDevPanelApp() {
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
     const [layoutMode, setLayoutMode] = useState<'engine' | 'code'>('engine');
-    const [sceneOpen, setSceneOpen] = useState(true);
-    const [filesOpen, setFilesOpen] = useState(true);
+    const dock = useDockLayout();
     const [maximized, setMaximized] = useState(false);
     const folderInput = useRef<HTMLInputElement>(null);
     const isTauri = isHost();
@@ -531,8 +531,8 @@ export function PetDevPanelApp() {
 
     const menus = buildPetStudioMenus(t, {
         layoutMode,
-        sceneOpen,
-        filesOpen,
+        sceneOpen: !dock.layout.collapsed.scene,
+        filesOpen: !dock.layout.collapsed.filesystem,
         animationCount: draft.animations.length,
         selectedIndex,
         maximized,
@@ -554,8 +554,9 @@ export function PetDevPanelApp() {
         'edit.clear': newDraft,
         'view.engine': () => setLayoutMode('engine'),
         'view.code': () => setLayoutMode('code'),
-        'view.scene': () => setSceneOpen((open) => !open),
-        'view.files': () => setFilesOpen((open) => !open),
+        'view.scene': () => dock.toggleCard('scene'),
+        'view.files': () => dock.toggleCard('filesystem'),
+        'view.reset': dock.resetLayout,
         'navigate.next': () => selectAnimationOffset(1),
         'navigate.prev': () => selectAnimationOffset(-1),
         'navigate.first': () => selectAnimationAt(0),
@@ -640,10 +641,9 @@ export function PetDevPanelApp() {
                                 selectedAnimationId={selectedAnimationId}
                                 onSelectAnimation={setSelectedAnimationId}
                                 layoutMode={layoutMode}
-                                sceneOpen={sceneOpen}
-                                filesOpen={filesOpen}
-                                onToggleScene={() => setSceneOpen((open) => !open)}
-                                onToggleFiles={() => setFilesOpen((open) => !open)}
+                                dock={dock.layout}
+                                onToggleCard={dock.toggleCard}
+                                onMoveCard={dock.moveCard}
                                 onAddAnimation={addAnimation}
                                 onPreview={() => void windowService.showPetWindow()}
                             />

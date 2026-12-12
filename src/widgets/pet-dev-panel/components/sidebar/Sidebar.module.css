@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Pet Studio 侧边栏：活动栏 + 场景树 / 文件树（固定深色 IDE 工作台）
+   Pet Studio 侧边栏：活动栏 + 可拖拽停靠卡片（场景 / 素材 / 文件系统）
    尺寸与颜色来自 theme.config.json → components.ide
    ========================================================================== */
 
@@ -58,7 +58,7 @@
     outline-offset: -1px;
 }
 
-/* ---------- 侧边栏容器 ---------- */
+/* ---------- 侧边栏容器 / 停靠区 ---------- */
 
 .sidebar {
     display: flex;
@@ -72,31 +72,148 @@
     font-size: var(--ide-tree-font-size);
 }
 
-.section {
+.dockGroup {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+}
+
+.dockPanel {
+    min-height: 0;
+}
+
+/* 上下两个可拖放区域：空白时也是有效落点 */
+.area {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.area[data-over='true'] {
+    background: color-mix(in srgb, var(--ide-accent-color) 9%, transparent);
+    box-shadow: inset 0 0 0 1px var(--ide-accent-color);
+}
+
+.dropHint {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    margin: var(--space-1);
+    border: 1px dashed var(--ide-border-color);
+    border-radius: var(--radius-sm);
+    color: var(--ide-muted-color);
+    font-size: var(--font-size-xs);
+    line-height: 1.5;
+    text-align: center;
+    pointer-events: none;
+}
+
+/* 区域分隔条：4px 命中区，画 1px 线；拖拽 / 悬浮时变主题蓝 */
+.resizeHandle {
+    position: relative;
+    flex: none;
+    height: var(--space-1);
+    background: transparent;
+    cursor: row-resize;
+}
+
+.resizeHandle::after {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: var(--ide-border-color);
+    content: '';
+    transition: background-color var(--motion-fast);
+}
+
+.resizeHandle:hover::after,
+.resizeHandle:active::after,
+.resizeHandle:focus-visible::after {
+    background: var(--ide-accent-color);
+}
+
+.resizeHandle:focus-visible {
+    outline: none;
+}
+
+/* ---------- 卡片 ---------- */
+
+.card {
     display: flex;
     flex: 1 1 0;
     flex-direction: column;
     min-height: 0;
+    overflow: hidden;
 }
 
-.section + .section {
+.card + .card {
     border-top: 1px solid var(--ide-border-color);
 }
 
-.section[data-collapsed='true'] {
+.card[data-collapsed='true'] {
     flex: 0 0 auto;
 }
 
-.sectionHeader {
+.card[data-dragging='true'] {
+    opacity: 0.35;
+}
+
+.cardHeader {
     display: flex;
     flex: none;
     align-items: center;
+    gap: 2px;
     height: var(--ide-section-header-height);
     padding: 0 var(--space-1);
     user-select: none;
 }
 
-.sectionToggle {
+.dragHandle {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-4);
+    height: var(--space-4);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ide-muted-color);
+    opacity: 0.5;
+    cursor: grab;
+    transition: color var(--motion-fast), opacity var(--motion-fast), background-color var(--motion-fast);
+}
+
+.cardHeader:hover .dragHandle {
+    opacity: 1;
+}
+
+.dragHandle:hover {
+    background: var(--ide-hover-bg);
+    color: var(--ide-text-color);
+    opacity: 1;
+}
+
+.dragHandle:active {
+    cursor: grabbing;
+}
+
+.dragHandle:focus-visible {
+    outline: 1px solid var(--ide-accent-color);
+    outline-offset: -1px;
+    color: var(--ide-text-color);
+    opacity: 1;
+}
+
+.cardToggle {
     display: inline-flex;
     flex: 1;
     align-items: center;
@@ -112,16 +229,16 @@
     cursor: pointer;
 }
 
-.sectionToggle:hover {
+.cardToggle:hover {
     color: var(--ide-text-color);
 }
 
-.sectionToggle:focus-visible {
+.cardToggle:focus-visible {
     outline: 1px solid var(--ide-accent-color);
     outline-offset: -1px;
 }
 
-.sectionTitle {
+.cardTitle {
     overflow: hidden;
     font-size: var(--ide-section-header-font-size);
     font-weight: var(--font-weight-semibold);
@@ -131,7 +248,7 @@
     white-space: nowrap;
 }
 
-.sectionCount {
+.cardCount {
     flex: none;
     margin-left: 2px;
     font-size: var(--ide-section-header-font-size);
@@ -139,9 +256,14 @@
     opacity: 0.8;
 }
 
-.sectionAction {
-    display: inline-flex;
+.cardAction {
+    display: flex;
     flex: none;
+    align-items: center;
+}
+
+.cardActionButton {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     width: var(--space-5);
@@ -154,23 +276,40 @@
     cursor: pointer;
 }
 
-.sectionAction:hover {
+.cardActionButton:hover {
     background: var(--ide-hover-bg);
     color: var(--ide-text-color);
 }
 
-.sectionBody {
+.cardBody {
     flex: 1;
     min-height: 0;
     padding-bottom: var(--space-2);
     overflow: auto;
 }
 
-.sidebarHint {
+.cardHint {
     margin: var(--space-2);
     color: var(--ide-muted-color);
     font-size: var(--font-size-xs);
     line-height: 1.5;
+}
+
+/* 拖拽跟随的浮层 */
+.dragOverlay {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    box-sizing: border-box;
+    width: 240px;
+    height: var(--ide-section-header-height);
+    padding: 0 var(--space-2);
+    border: 1px solid var(--ide-accent-color);
+    border-radius: var(--radius-sm);
+    background: var(--ide-panel-bg);
+    box-shadow: var(--ide-panel-shadow);
+    color: var(--ide-text-color);
+    font-size: var(--ide-section-header-font-size);
 }
 
 /* ---------- 树 ---------- */

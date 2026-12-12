@@ -372,3 +372,15 @@ export const IconCheck = (p: IconProps) => (
         <path d="m5 12 4 4L19 6"/>
     </Svg>
 );
+
+/** 拖拽手柄：侧边栏卡片重排 / 跨区停靠 */
+export const IconGripVertical = (p: IconProps) => (
+    <Svg {...p}>
+        <circle cx="9" cy="6" r="1.2" fill="currentColor" stroke="none"/>
+        <circle cx="15" cy="6" r="1.2" fill="currentColor" stroke="none"/>
+        <circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none"/>
+        <circle cx="15" cy="12" r="1.2" fill="currentColor" stroke="none"/>
+        <circle cx="9" cy="18" r="1.2" fill="currentColor" stroke="none"/>
+        <circle cx="15" cy="18" r="1.2" fill="currentColor" stroke="none"/>
+    </Svg>
+);

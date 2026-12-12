@@ -4,6 +4,7 @@ import {IconFolder, IconImage, IconPlay, IconTree} from '../../components/ui/ico
 import {useTheme} from '../../theme';
 import {toSpecText, type DraftPet} from './draft';
 import {ActivityBar} from './components/sidebar/ActivityBar';
+import type {DockCardId, DockLayoutState} from './components/sidebar/dock';
 import {Sidebar} from './components/sidebar/Sidebar';
 import styles from './pet-dev-panel.module.css';
 
@@ -13,10 +14,10 @@ export interface VisualEditorProps {
     onSelectAnimation: (id: string | null) => void;
     /** 引擎视图 / JSON 视图（View > Layout） */
     layoutMode: 'engine' | 'code';
-    sceneOpen: boolean;
-    filesOpen: boolean;
-    onToggleScene: () => void;
-    onToggleFiles: () => void;
+    /** 侧边栏停靠布局（区域顺序 + 折叠态） */
+    dock: DockLayoutState;
+    onToggleCard: (id: DockCardId) => void;
+    onMoveCard: (activeId: string, overId: string) => void;
     onAddAnimation: () => void;
     /** 活动栏「显示宠物」：拉起宠物窗口预览 */
     onPreview: () => void;
@@ -33,10 +34,9 @@ export function VisualEditor({
                                  selectedAnimationId,
                                  onSelectAnimation,
                                  layoutMode,
-                                 sceneOpen,
-                                 filesOpen,
-                                 onToggleScene,
-                                 onToggleFiles,
+                                 dock,
+                                 onToggleCard,
+                                 onMoveCard,
                                  onAddAnimation,
                                  onPreview,
                              }: VisualEditorProps) {
@@ -61,15 +61,15 @@ export function VisualEditor({
                                 id: 'scene',
                                 label: t('pet.studio.activity.scene'),
                                 icon: <IconTree size={ide.activityIconSize}/>,
-                                active: sceneOpen,
-                                onClick: onToggleScene,
+                                active: !dock.collapsed.scene,
+                                onClick: () => onToggleCard('scene'),
                             },
                             {
                                 id: 'files',
                                 label: t('pet.studio.activity.files'),
                                 icon: <IconFolder size={ide.activityIconSize}/>,
-                                active: filesOpen,
-                                onClick: onToggleFiles,
+                                active: !dock.collapsed.filesystem,
+                                onClick: () => onToggleCard('filesystem'),
                             },
                         ]}
                         bottom={[
@@ -98,11 +98,10 @@ export function VisualEditor({
                                 draft={draft}
                                 selectedAnimationId={selectedAnimationId}
                                 onSelectAnimation={onSelectAnimation}
-                                sceneOpen={sceneOpen}
-                                filesOpen={filesOpen}
-                                onToggleScene={onToggleScene}
-                                onToggleFiles={onToggleFiles}
                                 onAddAnimation={onAddAnimation}
+                                layout={dock}
+                                onToggleCard={onToggleCard}
+                                onMoveCard={onMoveCard}
                             />
                         }
                         main={

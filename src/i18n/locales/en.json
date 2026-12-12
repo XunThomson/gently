@@ -141,7 +141,10 @@
         "emptySceneHint": "No animations yet — use Edit > Add animation to start.",
         "collapse": "Collapse {{name}}",
         "expand": "Expand {{name}}",
-        "emptyTree": "No items"
+        "emptyTree": "No items",
+        "dragCard": "Drag {{name}}",
+        "dropHere": "Drop here",
+        "resizeAreas": "Resize the top and bottom areas"
       },
       "activity": {
         "label": "Activity bar",
