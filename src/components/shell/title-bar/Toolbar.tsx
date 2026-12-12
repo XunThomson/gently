@@ -1,22 +1,11 @@
 import {Fragment, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
-import type {ColorScheme} from '../../../theme';
-import {
-    IconBulb,
-    IconClose,
-    IconLyrics,
-    IconMaximize,
-    IconMinimize,
-    IconPalette,
-    IconPip,
-    IconGear,
-    IconRestore,
-} from '../../ui/icon';
+import {IconClose, IconMaximize, IconMinimize, IconRestore} from '../../ui/icon';
 import styles from './title-bar.module.css';
 
 /**
  * 通用工具栏按钮项。
- * 新调用方推荐直接用 `items` 传入，避免为每个按钮新增 props。
+ * 起始区与 window 控制组都用同一种结构描述，渲染与响应式收纳只有一份实现。
  */
 export interface ToolbarItem {
     /** 唯一 key，用于列表渲染 */
@@ -40,42 +29,18 @@ export interface ToolbarItem {
     className?: string;
     /** 响应式收纳标记，窄窗口优先隐藏 */
     slot?: string;
-    /**
-     * 在该项之前画一条分隔符（仅 `items` 模式生效），用于把按钮分组。
-     * 不传时不画；旧 API 模式的分隔符位置固定，与此字段无关。
-     */
+    /** 在该项之前画一条分隔符，用于把按钮分组 */
     dividerBefore?: boolean;
 }
 
 export interface ToolbarProps {
     // ============================================================
-    // 兼容旧 API
-    // ------------------------------------------------------------
-    // 保持原字段与默认值不变，调用方无需改动。
-    // 若同时传了 items 或 startSlot，则以下旧字段的按钮不再渲染。
-    // ============================================================
-
-    /** 当前配色方案（灯泡亮/暗状态） */
-    scheme?: ColorScheme;
-    /** 明暗背景一键切换 */
-    onSchemeToggle?: () => void;
-    /** 打开主题市场 */
-    onThemeMarketClick?: () => void;
-    onSettingsClick?: () => void;
-    /** 悬浮小窗（置顶小尺寸）开关 */
-    onCompactClick?: () => void;
-    compact?: boolean;
-    /** 桌面歌词窗口（独立置顶窗口）开关 */
-    onDesktopLyricsClick?: () => void;
-    desktopLyricsOpen?: boolean;
-
-    // ============================================================
-    // 通用 API
+    // 起始区
     // ============================================================
 
     /**
-     * 自定义起始区按钮数组。
-     * 传入后**替代**旧 API 的灯泡 / 主题 / 设置 / PIP / 歌词按钮。
+     * 起始区按钮数组。
+     * 工具栏不内置任何应用级按钮，内容全部由调用方提供。
      * 与 `startSlot` 同时提供时，`startSlot` 优先。
      */
     items?: ToolbarItem[];
@@ -93,9 +58,8 @@ export interface ToolbarProps {
     centerSlot?: ReactNode;
 
     /**
-     * 是否渲染「起始区与尾部之间的分隔符」。
-     * - 旧 API 模式：默认 `true`（保持原视觉）；
-     * - `items` / `startSlot` 模式：默认 `false`（结构由调用方掌控）。
+     * 是否在起始区与尾部之间再画一条分隔符，默认 `false`。
+     * 需要分组时优先用 `ToolbarItem.dividerBefore`，它能把分隔符放在任意两项之间。
      */
     showDivider?: boolean;
 
@@ -137,8 +101,7 @@ function cx(...values: Array<string | undefined | false>): string {
 
 /**
  * 内部统一的工具栏按钮。
- * 抽出为独立组件，使「旧 API 模式」与「items 模式」共享同一套渲染逻辑，
- * 避免两条路径样式漂移。
+ * 起始区、window 控制组、以及调用方的自定义项共用同一套渲染逻辑，避免样式漂移。
  */
 function ToolbarButton({
                            label,
@@ -176,19 +139,12 @@ function ToolbarButton({
 }
 
 /**
- * 顶部工具栏。
+ * 顶部工具栏（通用）。
  *
- * 三个应用级入口职责互不重叠（兼容旧 API 时）：
- * - 灯泡  → 明暗背景切换
- * - 调色板 → 主题市场（预设主题）
- * - 齿轮  → 设置
+ * 起始区完全由调用方通过 `items` / `startSlot` 提供，组件不再内置应用级按钮；
+ * 右侧 window 控制组默认是内置三键，也可以传 `windowControls` 数组整组替换。
  *
- * 右侧为原生窗口控制，**独立于起始区**，不受 items / startSlot 影响；
- * 默认是内置三键，传 `windowControls` 数组可以整组替换（自定义小窗 / 宿主）。
- *
- * 推荐新调用方直接使用 `items`：
- *
- * ```tsx
+ * @example
  * <Toolbar
  *   items={[
  *     {key: 'theme', label: t('toolbar.themeMarket'), icon: <IconPalette size={18} />, onClick: openMarket},
@@ -196,25 +152,16 @@ function ToolbarButton({
  *   ]}
  *   windowControls
  *   windowControlsEnabled={isTauri}
+ *   onMinimizeClick={minimize}
+ *   onMaximizeClick={toggleMaximize}
+ *   onCloseClick={close}
  * />
- * ```
  */
 export function Toolbar({
-                            // 兼容旧 API
-                            scheme = 'light',
-                            onSchemeToggle,
-                            onThemeMarketClick,
-                            onSettingsClick,
-                            onCompactClick,
-                            compact = false,
-                            onDesktopLyricsClick,
-                            desktopLyricsOpen = false,
-                            // 通用 API
                             items,
                             startSlot,
                             centerSlot,
                             showDivider,
-                            // Window 控制
                             windowControls = true,
                             windowControlsEnabled = false,
                             maximized = false,
@@ -223,10 +170,9 @@ export function Toolbar({
                             onCloseClick,
                         }: ToolbarProps) {
     const {t} = useTranslation();
-    const lightOn = scheme === 'light';
 
     /**
-     * Window 控制组：无论 items / startSlot 是否提供，都固定渲染在尾部。
+     * Window 控制组：无论起始区怎么组织，都固定渲染在尾部。
      * - `false`：整组不渲染；
      * - 数组：调用方完全接管（自定义按钮）；
      * - `true`（默认）：内置最小化 / 最大化(还原) / 关闭。
@@ -271,97 +217,36 @@ export function Toolbar({
         );
     }
 
-    // ============================================================
-    // 通用模式：startSlot 或 items 任一提供，即走自定义路径
-    // ============================================================
-    const customStart = startSlot !== undefined || items !== undefined;
-    if (customStart) {
-        // startSlot 优先级最高；否则用 items 映射
-        const startContent =
-            startSlot !== undefined
-                ? startSlot
-                : items!.map((item) => (
-                    <Fragment key={item.key}>
-                        {item.dividerBefore && (
-                            <div className={styles.toolbarDivider} aria-hidden="true"/>
-                        )}
-                        <ToolbarButton
-                            label={item.label}
-                            icon={item.icon}
-                            onClick={item.onClick}
-                            pressed={item.pressed}
-                            disabled={item.disabled}
-                            className={item.className}
-                            slot={item.slot}
-                        />
-                    </Fragment>
-                ));
+    /* 起始区：startSlot 优先；否则按 items 映射；都不传则为空（只剩 window 控制组） */
+    const startContent =
+        startSlot !== undefined
+            ? startSlot
+            : items?.map((item) => (
+                <Fragment key={item.key}>
+                    {item.dividerBefore && (
+                        <div className={styles.toolbarDivider} aria-hidden="true"/>
+                    )}
+                    <ToolbarButton
+                        label={item.label}
+                        icon={item.icon}
+                        onClick={item.onClick}
+                        pressed={item.pressed}
+                        disabled={item.disabled}
+                        className={item.className}
+                        slot={item.slot}
+                    />
+                </Fragment>
+            )) ?? null;
 
-        // 自定义模式下默认不显示分隔符，由调用方通过 showDivider 显式开启
-        const dividerVisible = showDivider === true;
-
-        return (
-            <div className={styles.toolbar}>
-                {startContent}
-                {dividerVisible && <div className={styles.toolbarDivider} aria-hidden="true"/>}
-                {centerSlot ? (
-                    <div className={styles.toolbarCenter}>{centerSlot}</div>
-                ) : (
-                    <div className={styles.toolbarSpacer} aria-hidden="true"/>
-                )}
-                {windowGroup}
-            </div>
-        );
-    }
-
-    // ============================================================
-    // 兼容旧模式：结构、样式、按钮顺序均保持与旧版本一致
-    // 唯一行为差异：未提供 onClick 的按钮会禁用（而非仅"点了没反应"）
-    // ============================================================
     return (
         <div className={styles.toolbar}>
-            <ToolbarButton
-                label={lightOn ? t('toolbar.switchToDark') : t('toolbar.switchToLight')}
-                icon={<IconBulb size={18}/>}
-                onClick={onSchemeToggle}
-                pressed={lightOn}
-                className={lightOn ? styles.bulbOn : styles.bulbOff}
-                slot="scheme"
-                disabled={onSchemeToggle === undefined}
-            />
-            <ToolbarButton
-                label={t('toolbar.themeMarket')}
-                icon={<IconPalette size={18}/>}
-                onClick={onThemeMarketClick}
-                slot="theme"
-                disabled={onThemeMarketClick === undefined}
-            />
-            <ToolbarButton
-                label={t('toolbar.settings')}
-                icon={<IconGear size={18}/>}
-                onClick={onSettingsClick}
-                slot="settings"
-                disabled={onSettingsClick === undefined}
-            />
-            {/* 旧视觉：三入口与 pip/歌词之间固定一条分隔符 */}
-            <div className={styles.toolbarDivider} aria-hidden="true"/>
-            {/* PIP / 歌词属于独立窗口能力，禁用条件沿用旧逻辑（按 Tauri 宿主可用性） */}
-            <ToolbarButton
-                label={t('toolbar.pip')}
-                icon={<IconPip size={18}/>}
-                onClick={onCompactClick}
-                pressed={compact}
-                disabled={!windowControlsEnabled}
-                slot="pip"
-            />
-            <ToolbarButton
-                label={t('toolbar.desktopLyrics')}
-                icon={<IconLyrics size={18}/>}
-                onClick={onDesktopLyricsClick}
-                pressed={desktopLyricsOpen}
-                disabled={!windowControlsEnabled}
-                slot="lyrics"
-            />
+            {startContent}
+            {showDivider === true && <div className={styles.toolbarDivider} aria-hidden="true"/>}
+            {centerSlot ? (
+                <div className={styles.toolbarCenter}>{centerSlot}</div>
+            ) : (
+                <div className={styles.toolbarSpacer} aria-hidden="true"/>
+            )}
             {windowGroup}
         </div>
     );
