@@ -27,6 +27,10 @@ export interface DockLayoutState {
     bottom: DockCardId[];
     /** 每张卡片的折叠态 */
     collapsed: Record<DockCardId, boolean>;
+    /** 左侧栏整体是否可见（活动栏点当前视图 / View > 侧边栏切换） */
+    visible: boolean;
+    /** 活动栏当前聚焦的视图；决定「再点一次收起侧边栏」和高亮 */
+    focused: DockCardId;
 }
 
 /** 区域 droppable id 前缀：与卡片 id 区分，拖到空白区域时直接追加到末尾 */
@@ -50,6 +54,8 @@ export const DEFAULT_DOCK_LAYOUT: DockLayoutState = {
     top: ['scene', 'assets'],
     bottom: ['filesystem'],
     collapsed: {scene: false, assets: false, filesystem: false},
+    visible: true,
+    focused: 'scene',
 };
 
 export function findDockArea(layout: DockLayoutState, cardId: DockCardId): DockAreaId | null {
@@ -95,7 +101,16 @@ export function normalizeDockLayout(value: unknown): DockLayoutState | null {
         }
     }
     const areas = normalizeAreas(record);
-    return {...areas, collapsed};
+    const focused =
+        typeof record.focused === 'string' && isDockCardId(record.focused)
+            ? record.focused
+            : 'scene';
+    return {
+        ...areas,
+        collapsed,
+        visible: record.visible !== false,
+        focused,
+    };
 }
 
 const STORAGE_KEY = 'gently:pet-studio:dock-layout';

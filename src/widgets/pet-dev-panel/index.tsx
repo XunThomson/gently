@@ -533,6 +533,7 @@ export function PetDevPanelApp() {
         layoutMode,
         sceneOpen: !dock.layout.collapsed.scene,
         filesOpen: !dock.layout.collapsed.filesystem,
+        sidebarVisible: dock.layout.visible,
         animationCount: draft.animations.length,
         selectedIndex,
         maximized,
@@ -556,6 +557,7 @@ export function PetDevPanelApp() {
         'view.code': () => setLayoutMode('code'),
         'view.scene': () => dock.toggleCard('scene'),
         'view.files': () => dock.toggleCard('filesystem'),
+        'view.sidebar': dock.toggleVisible,
         'view.reset': dock.resetLayout,
         'navigate.next': () => selectAnimationOffset(1),
         'navigate.prev': () => selectAnimationOffset(-1),
@@ -642,6 +644,7 @@ export function PetDevPanelApp() {
                                 onSelectAnimation={setSelectedAnimationId}
                                 layoutMode={layoutMode}
                                 dock={dock.layout}
+                                onActivateCard={dock.activateCard}
                                 onToggleCard={dock.toggleCard}
                                 onMoveCard={dock.moveCard}
                                 onAddAnimation={addAnimation}

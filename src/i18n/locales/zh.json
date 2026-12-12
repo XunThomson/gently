@@ -88,6 +88,7 @@
         "editUndo": "撤销",
         "editRedo": "重做",
         "viewLayout": "布局",
+        "viewSidebar": "侧边栏",
         "viewEngine": "引擎布局",
         "viewCode": "代码布局",
         "viewScene": "场景树",
@@ -150,6 +151,7 @@
         "label": "活动栏",
         "scene": "场景树",
         "files": "文件树",
+        "assets": "素材",
         "preview": "显示宠物"
       },
       "stageTitle": "运行时预览",

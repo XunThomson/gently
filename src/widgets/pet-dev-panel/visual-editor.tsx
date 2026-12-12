@@ -14,8 +14,11 @@ export interface VisualEditorProps {
     onSelectAnimation: (id: string | null) => void;
     /** 引擎视图 / JSON 视图（View > Layout） */
     layoutMode: 'engine' | 'code';
-    /** 侧边栏停靠布局（区域顺序 + 折叠态） */
+    /** 侧边栏停靠布局（区域顺序 + 折叠态 + 可见性） */
     dock: DockLayoutState;
+    /** 活动栏点视图：显示 / 聚焦 / 再点收起侧边栏 */
+    onActivateCard: (id: DockCardId) => void;
+    /** 卡片标题栏的折叠箭头 */
     onToggleCard: (id: DockCardId) => void;
     onMoveCard: (activeId: string, overId: string) => void;
     onAddAnimation: () => void;
@@ -35,6 +38,7 @@ export function VisualEditor({
                                  onSelectAnimation,
                                  layoutMode,
                                  dock,
+                                 onActivateCard,
                                  onToggleCard,
                                  onMoveCard,
                                  onAddAnimation,
@@ -45,6 +49,40 @@ export function VisualEditor({
     const ide = config.components.ide;
     const specText = toSpecText(draft);
 
+    const activityItems = [
+        {
+            id: 'scene',
+            group: 'top' as const,
+            label: t('pet.studio.activity.scene'),
+            icon: <IconTree size={ide.activityIconSize}/>,
+            active: dock.visible && dock.focused === 'scene',
+            onClick: () => onActivateCard('scene'),
+        },
+        {
+            id: 'files',
+            group: 'top' as const,
+            label: t('pet.studio.activity.files'),
+            icon: <IconFolder size={ide.activityIconSize}/>,
+            active: dock.visible && dock.focused === 'filesystem',
+            onClick: () => onActivateCard('filesystem'),
+        },
+        {
+            id: 'assets',
+            group: 'top' as const,
+            label: t('pet.studio.activity.assets'),
+            icon: <IconImage size={ide.activityIconSize}/>,
+            active: dock.visible && dock.focused === 'assets',
+            onClick: () => onActivateCard('assets'),
+        },
+        {
+            id: 'preview',
+            group: 'bottom' as const,
+            label: t('pet.studio.activity.preview'),
+            icon: <IconPlay size={ide.activityIconSize}/>,
+            onClick: onPreview,
+        },
+    ];
+
     return (
         <div className={styles.editorShell}>
             <LMRLayout
@@ -54,55 +92,32 @@ export function VisualEditor({
                     main: {size: 'ratio', value: 1},
                     right: {size: 'fixed', value: ide.activityBarWidth},
                 }}
-                left={
-                    <ActivityBar
-                        top={[
-                            {
-                                id: 'scene',
-                                label: t('pet.studio.activity.scene'),
-                                icon: <IconTree size={ide.activityIconSize}/>,
-                                active: !dock.collapsed.scene,
-                                onClick: () => onToggleCard('scene'),
-                            },
-                            {
-                                id: 'files',
-                                label: t('pet.studio.activity.files'),
-                                icon: <IconFolder size={ide.activityIconSize}/>,
-                                active: !dock.collapsed.filesystem,
-                                onClick: () => onToggleCard('filesystem'),
-                            },
-                        ]}
-                        bottom={[
-                            {
-                                id: 'preview',
-                                label: t('pet.studio.activity.preview'),
-                                icon: <IconPlay size={ide.activityIconSize}/>,
-                                onClick: onPreview,
-                            },
-                        ]}
-                    />
-                }
+                left={<ActivityBar items={activityItems}/>}
                 main={
                     <LMRLayout
                         config={{
                             gap: 0,
-                            left: {
-                                size: 'fixed',
-                                value: ide.sidebarWidth,
-                                min: ide.sidebarMinWidth,
-                            },
+                            left: dock.visible
+                                ? {
+                                    size: 'fixed',
+                                    value: ide.sidebarWidth,
+                                    min: ide.sidebarMinWidth,
+                                }
+                                : {size: 'hidden'},
                             main: {size: 'ratio', value: 1},
                         }}
                         left={
-                            <Sidebar
-                                draft={draft}
-                                selectedAnimationId={selectedAnimationId}
-                                onSelectAnimation={onSelectAnimation}
-                                onAddAnimation={onAddAnimation}
-                                layout={dock}
-                                onToggleCard={onToggleCard}
-                                onMoveCard={onMoveCard}
-                            />
+                            dock.visible ? (
+                                <Sidebar
+                                    draft={draft}
+                                    selectedAnimationId={selectedAnimationId}
+                                    onSelectAnimation={onSelectAnimation}
+                                    onAddAnimation={onAddAnimation}
+                                    layout={dock}
+                                    onToggleCard={onToggleCard}
+                                    onMoveCard={onMoveCard}
+                                />
+                            ) : null
                         }
                         main={
                             <TMBLayout

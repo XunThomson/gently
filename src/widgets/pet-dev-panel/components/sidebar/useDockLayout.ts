@@ -22,10 +22,57 @@ export function useDockLayout() {
     }, [layout]);
 
     const toggleCard = useCallback((id: DockCardId) => {
-        setLayout((prev) => ({
-            ...prev,
-            collapsed: {...prev.collapsed, [id]: !prev.collapsed[id]},
-        }));
+        setLayout((prev) => {
+            const collapsed = !prev.collapsed[id];
+            return {
+                ...prev,
+                collapsed: {...prev.collapsed, [id]: collapsed},
+                /* 展开时顺带显示侧边栏并聚焦到这张卡；收起时不动可见性 */
+                visible: collapsed ? prev.visible : true,
+                focused: collapsed ? prev.focused : id,
+            };
+        });
+    }, []);
+
+    /**
+     * 活动栏点一个视图：
+     * - 侧边栏隐藏 → 显示并聚焦 / 展开；
+     * - 已聚焦且已展开 → 再点一次收起整个侧边栏；
+     * - 其它 → 聚焦并展开（侧边栏保持显示）。
+     */
+    const activateCard = useCallback((id: DockCardId) => {
+        setLayout((prev) => {
+            if (!prev.visible) {
+                return {
+                    ...prev,
+                    visible: true,
+                    focused: id,
+                    collapsed: {...prev.collapsed, [id]: false},
+                };
+            }
+            if (prev.focused === id && !prev.collapsed[id]) {
+                return {...prev, visible: false};
+            }
+            return {
+                ...prev,
+                focused: id,
+                collapsed: {...prev.collapsed, [id]: false},
+            };
+        });
+    }, []);
+
+    const toggleVisible = useCallback(() => {
+        setLayout((prev) => {
+            const visible = !prev.visible;
+            return {
+                ...prev,
+                visible,
+                /* 重新显示时保证聚焦的视图是展开的，否则会出现「显示了但什么都没有」 */
+                collapsed: visible
+                    ? {...prev.collapsed, [prev.focused]: false}
+                    : prev.collapsed,
+            };
+        });
     }, []);
 
     const moveCard = useCallback((activeId: string, overId: string) => {
@@ -37,5 +84,5 @@ export function useDockLayout() {
 
     const resetLayout = useCallback(() => setLayout(DEFAULT_DOCK_LAYOUT), []);
 
-    return {layout, toggleCard, moveCard, resetLayout};
+    return {layout, toggleCard, activateCard, toggleVisible, moveCard, resetLayout};
 }

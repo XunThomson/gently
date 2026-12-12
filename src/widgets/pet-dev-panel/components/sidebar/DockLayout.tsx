@@ -67,6 +67,7 @@ function DockArea({
                       area,
                       layout,
                       highlight,
+                      auto,
                       onToggleCard,
                       cardCount,
                       renderCard,
@@ -75,6 +76,8 @@ function DockArea({
     area: DockAreaId;
     layout: DockLayoutState;
     highlight: boolean;
+    /** 该区域所有卡片都折叠：高度随内容收缩，把空间让给另一区 */
+    auto: boolean;
     onToggleCard: (id: DockCardId) => void;
     cardCount: (id: DockCardId) => number;
     renderCard: (id: DockCardId) => ReactNode;
@@ -85,45 +88,60 @@ function DockArea({
     const cards = layout[area];
 
     return (
-        <div ref={setNodeRef} className={styles.area} data-over={isOver || highlight || undefined}>
+        <div
+            ref={setNodeRef}
+            className={styles.area}
+            data-over={isOver || highlight || undefined}
+            data-auto={auto || undefined}
+        >
             <SortableContext
                 id={dockAreaId(area)}
                 items={cards}
                 strategy={verticalListSortingStrategy}
             >
-                {cards.length === 0 ? (
-                    <p className={styles.dropHint}>{t('pet.studio.sidebar.dropHere')}</p>
-                ) : (
-                    cards.map((id) => {
-                        const def = DOCK_CARDS.find((card) => card.id === id);
-                        if (!def) return null;
-                        const title = t(def.titleKey);
-                        return (
-                            <DockCard
-                                key={id}
-                                id={id}
-                                title={title}
-                                count={cardCount(id)}
-                                collapsed={layout.collapsed[id]}
-                                onToggle={() => onToggleCard(id)}
-                                action={cardAction?.(id)}
-                            >
-                                {renderCard(id)}
-                            </DockCard>
-                        );
-                    })
-                )}
+                {cards.map((id) => {
+                    const def = DOCK_CARDS.find((card) => card.id === id);
+                    if (!def) return null;
+                    const title = t(def.titleKey);
+                    return (
+                        <DockCard
+                            key={id}
+                            id={id}
+                            title={title}
+                            count={cardCount(id)}
+                            collapsed={layout.collapsed[id]}
+                            onToggle={() => onToggleCard(id)}
+                            action={cardAction?.(id)}
+                        >
+                            {renderCard(id)}
+                        </DockCard>
+                    );
+                })}
             </SortableContext>
         </div>
     );
 }
 
+/** 空区域的临时落点：只在拖拽时出现，松手后如果放进来卡片就变成正式区域 */
+function DropZone({area}: { area: DockAreaId }) {
+    const {t} = useTranslation();
+    const {setNodeRef, isOver} = useDroppable({id: dockAreaId(area)});
+    return (
+        <div ref={setNodeRef} className={styles.dropStrip} data-over={isOver || undefined}>
+            <span className={styles.dropStripHint}>{t('pet.studio.sidebar.dropHere')}</span>
+        </div>
+    );
+}
+
 /**
- * 侧边栏停靠区：上下两个可调整高度的区域 + 卡片拖拽。
+ * 侧边栏停靠区。
  *
- * 卡片只能在侧边栏内部移动（当前需求）；拖出成独立窗口属于更重的 Dock 系统，
- * 不在这一轮范围内。区域高度由 `react-resizable-panels` 负责，顺序由
- * `useDockLayout` 的状态驱动并持久化。
+ * 区域是**动态**的：只有存在卡片的区域才渲染；只有上/下其中一个有内容时，
+ * 它占满整个侧边栏，不会留下一个空的半区。拖拽期间，空区域会在对应边缘
+ * 出现一条临时落点，用来把卡片放进新区域。
+ *
+ * 两个区域都有内容时用 `react-resizable-panels` 提供可拖高度；某个区域的
+ * 卡片全部折叠时，该区域收缩为标题条（不再占固定百分比），另一区自动补满。
  */
 export function DockLayout({
                                layout,
@@ -147,6 +165,13 @@ export function DockLayout({
         () => (activeId ? DOCK_CARDS.find((card) => card.id === activeId) ?? null : null),
         [activeId],
     );
+
+    const hasTop = layout.top.length > 0;
+    const hasBottom = layout.bottom.length > 0;
+    const topAuto = hasTop && layout.top.every((id) => layout.collapsed[id]);
+    const bottomAuto = hasBottom && layout.bottom.every((id) => layout.collapsed[id]);
+    const resizable = hasTop && hasBottom && !topAuto && !bottomAuto;
+    const dragging = activeId !== null;
 
     const handleDragStart = (event: DragStartEvent) => {
         setActiveId(String(event.active.id));
@@ -175,6 +200,51 @@ export function DockLayout({
         onMoveCard(String(active.id), String(over.id));
     };
 
+    const areaNode = (area: DockAreaId, auto: boolean) => (
+        <DockArea
+            area={area}
+            layout={layout}
+            highlight={overArea === area}
+            auto={auto}
+            onToggleCard={onToggleCard}
+            cardCount={cardCount}
+            renderCard={renderCard}
+            cardAction={cardAction}
+        />
+    );
+
+    let content: ReactNode;
+    if (resizable) {
+        content = (
+            <Group orientation="vertical" className={styles.dockGroup}>
+                <Panel id="top" defaultSize={55} minSize={12} className={styles.dockPanel}>
+                    {areaNode('top', false)}
+                </Panel>
+                <Separator
+                    className={styles.resizeHandle}
+                    aria-label={t('pet.studio.sidebar.resizeAreas')}
+                />
+                <Panel id="bottom" defaultSize={45} minSize={12} className={styles.dockPanel}>
+                    {areaNode('bottom', false)}
+                </Panel>
+            </Group>
+        );
+    } else if (hasTop && hasBottom) {
+        /* 至少一个区域收缩为标题条：用 flex 让展开的那一侧补满，不出现半屏空白 */
+        content = (
+            <div className={styles.flexStack}>
+                {areaNode('top', topAuto)}
+                {areaNode('bottom', bottomAuto)}
+            </div>
+        );
+    } else if (hasTop) {
+        content = <div className={styles.singleArea}>{areaNode('top', topAuto)}</div>;
+    } else if (hasBottom) {
+        content = <div className={styles.singleArea}>{areaNode('bottom', bottomAuto)}</div>;
+    } else {
+        content = <p className={styles.emptyDock}>{t('pet.studio.sidebar.dropHere')}</p>;
+    }
+
     return (
         <DndContext
             sensors={sensors}
@@ -187,34 +257,11 @@ export function DockLayout({
                 setOverArea(null);
             }}
         >
-            <Group orientation="vertical" className={styles.dockGroup}>
-                <Panel id="top" defaultSize={55} minSize={12} className={styles.dockPanel}>
-                    <DockArea
-                        area="top"
-                        layout={layout}
-                        highlight={overArea === 'top'}
-                        onToggleCard={onToggleCard}
-                        cardCount={cardCount}
-                        renderCard={renderCard}
-                        cardAction={cardAction}
-                    />
-                </Panel>
-                <Separator
-                    className={styles.resizeHandle}
-                    aria-label={t('pet.studio.sidebar.resizeAreas')}
-                />
-                <Panel id="bottom" defaultSize={45} minSize={12} className={styles.dockPanel}>
-                    <DockArea
-                        area="bottom"
-                        layout={layout}
-                        highlight={overArea === 'bottom'}
-                        onToggleCard={onToggleCard}
-                        cardCount={cardCount}
-                        renderCard={renderCard}
-                        cardAction={cardAction}
-                    />
-                </Panel>
-            </Group>
+            <div className={styles.dockStack}>
+                {dragging && !hasTop && <DropZone area="top"/>}
+                {content}
+                {dragging && !hasBottom && <DropZone area="bottom"/>}
+            </div>
             <DragOverlay>
                 {activeCard && (
                     <div className={styles.dragOverlay}>
