@@ -649,8 +649,7 @@ export function PetDevPanelApp() {
                                 dock={dock.layout}
                                 onActivateCard={dock.activateCard}
                                 onToggleCard={dock.toggleCard}
-                                onMoveCard={dock.moveCard}
-                                onMoveCardSide={dock.moveCardSide}
+                                onMoveItem={dock.moveItem}
                                 onAddAnimation={addAnimation}
                                 onPreview={() => void windowService.showPetWindow()}
                             />

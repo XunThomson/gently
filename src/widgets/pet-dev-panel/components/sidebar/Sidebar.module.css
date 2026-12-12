@@ -163,30 +163,6 @@
     border-top: 1px solid var(--ide-border-color);
 }
 
-/* 空区域的临时落点：只在拖拽时出现 */
-.dropStrip {
-    display: flex;
-    flex: 0 0 84px;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    margin: var(--space-1);
-    border: 1px dashed var(--ide-border-color);
-    border-radius: var(--radius-sm);
-    color: var(--ide-muted-color);
-    font-size: var(--font-size-xs);
-}
-
-.dropStrip[data-over='true'] {
-    border-color: var(--ide-accent-color);
-    background: color-mix(in srgb, var(--ide-accent-color) 10%, transparent);
-    color: var(--ide-text-color);
-}
-
-.dropStripHint {
-    pointer-events: none;
-}
-
 .emptyDock {
     margin: var(--space-2);
     color: var(--ide-muted-color);
@@ -406,23 +382,6 @@
     color: var(--ide-muted-color);
     font-size: var(--font-size-xs);
     line-height: 1.5;
-}
-
-/* 拖拽跟随的浮层 */
-.dragOverlay {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    box-sizing: border-box;
-    width: 240px;
-    height: var(--ide-section-header-height);
-    padding: 0 var(--space-2);
-    border: 1px solid var(--ide-accent-color);
-    border-radius: var(--radius-sm);
-    background: var(--ide-panel-bg);
-    box-shadow: var(--ide-panel-shadow);
-    color: var(--ide-text-color);
-    font-size: var(--ide-section-header-font-size);
 }
 
 /* ---------- 树 ---------- */

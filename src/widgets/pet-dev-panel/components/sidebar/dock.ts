@@ -1,12 +1,12 @@
 /**
- * 侧边栏停靠布局：数据驱动的「卡片 → 区域」映射。
+ * 工具窗口布局：图标与面板共用**同一份**顺序。
  *
- * 区域按 JetBrains 工具窗口的方式分成左右两侧 × 上下两个槽位：
- * - 左/右工具窗口条各对应一个侧边栏；
- * - 卡片可以在同一侧内上下拖动，也可以通过拖动活动栏图标换到另一侧。
+ * 每个区域（左/右 × 上/下）维护一条 `DockItemId[]`：
+ * - 视图项（scene / assets / filesystem）既有活动栏图标，也有侧边栏卡片；
+ * - `preview` 只有图标（动作），没有卡片。
  *
- * 拖拽不移动 DOM，只改这份状态；React 重新渲染后卡片出现在新位置。
- * 布局、折叠态、可见性与 MRU 都持久化到 localStorage。
+ * 因此拖动图标或拖动卡片都是同一个操作：把 item 移到目标区域的目标位置，
+ * 图标与面板会同时跟随，不会出现两套排列。
  */
 
 export type DockSide = 'left' | 'right';
@@ -20,8 +20,12 @@ export const DOCK_AREA_IDS: DockAreaId[] = [
     'right-bottom',
 ];
 
-/** 侧边栏里的卡片类型。新增卡片只需要在这里登记，并补上标题与内容渲染。 */
 export type DockCardId = 'scene' | 'assets' | 'filesystem';
+/** 工具窗口项：三张卡片 + 一个纯动作（显示宠物） */
+export type DockItemId = DockCardId | 'preview';
+
+export const DOCK_CARD_IDS: DockCardId[] = ['scene', 'assets', 'filesystem'];
+export const DOCK_ITEM_IDS: DockItemId[] = ['scene', 'assets', 'filesystem', 'preview'];
 
 export interface DockCardDef {
     id: DockCardId;
@@ -36,40 +40,125 @@ export const DOCK_CARDS: DockCardDef[] = [
 ];
 
 /**
- * 侧边栏同时展开的上限。
+ * 同时展开的卡片上限。
  *
- * 目前是固定值（为了可读性），后续接入设置项时替换成用户配置即可；
+ * 目前固定（为了可读性），后续接设置项时替换成用户配置即可；
  * 所有展开入口（活动栏 / 卡片标题 / View 菜单）都经过同一套限制逻辑。
  */
 export const DOCK_MAX_EXPANDED = 2;
 
+/* ---------- 拖拽 id：同一个 item 的图标与卡片必须是两个不同的 draggable ---------- */
+
+export const ICON_DRAG_PREFIX = 'icon:';
+export const CARD_DRAG_PREFIX = 'card:';
+
+export function iconDragId(item: DockItemId): string {
+    return `${ICON_DRAG_PREFIX}${item}`;
+}
+
+export function cardDragId(card: DockCardId): string {
+    return `${CARD_DRAG_PREFIX}${card}`;
+}
+
+export function itemFromDragId(id: string): DockItemId | null {
+    const raw = id.startsWith(ICON_DRAG_PREFIX)
+        ? id.slice(ICON_DRAG_PREFIX.length)
+        : id.startsWith(CARD_DRAG_PREFIX)
+            ? id.slice(CARD_DRAG_PREFIX.length)
+            : '';
+    return (DOCK_ITEM_IDS as string[]).includes(raw) ? (raw as DockItemId) : null;
+}
+
+export function isCardDragId(id: string): boolean {
+    const item = itemFromDragId(id);
+    return id.startsWith(CARD_DRAG_PREFIX) && item !== null && isDockCardId(item);
+}
+
+/* ---------- 落点 id：活动栏区域与侧边栏区域 ---------- */
+
+export const ICON_ZONE_PREFIX = 'icon-zone:';
+export const CARD_AREA_PREFIX = 'card-area:';
+
+export function iconZoneId(area: DockAreaId): string {
+    return `${ICON_ZONE_PREFIX}${area}`;
+}
+
+export function cardAreaId(area: DockAreaId): string {
+    return `${CARD_AREA_PREFIX}${area}`;
+}
+
+function areaFromPrefixedId(id: string, prefix: string): DockAreaId | null {
+    if (!id.startsWith(prefix)) return null;
+    const value = id.slice(prefix.length);
+    return (DOCK_AREA_IDS as string[]).includes(value) ? (value as DockAreaId) : null;
+}
+
+export function areaFromIconZoneId(id: string): DockAreaId | null {
+    return areaFromPrefixedId(id, ICON_ZONE_PREFIX);
+}
+
+export function areaFromCardAreaId(id: string): DockAreaId | null {
+    return areaFromPrefixedId(id, CARD_AREA_PREFIX);
+}
+
+/* ---------- 状态 ---------- */
+
 export interface DockLayoutState {
-    areas: Record<DockAreaId, DockCardId[]>;
-    /** 每张卡片的折叠态 */
+    zones: Record<DockAreaId, DockItemId[]>;
     collapsed: Record<DockCardId, boolean>;
-    /** 左/右侧边栏整体是否可见（活动栏点当前视图 / View > 侧边栏切换） */
     visible: Record<DockSide, boolean>;
-    /** 活动栏当前聚焦的视图；决定「再点一次收起侧边栏」和高亮 */
+    /** 当前聚焦的视图；决定「再点一次收起侧边栏」和高亮 */
     focused: DockCardId;
     /** 最近使用的视图（MRU）：展开第三张卡片时优先收起最久未用的一张 */
     recent: DockCardId[];
 }
 
-/** 区域 droppable id 前缀：与卡片 id 区分，拖到空白区域时直接追加到末尾 */
-export const DOCK_AREA_PREFIX = 'dock-area:';
-
-export function dockAreaId(area: DockAreaId): string {
-    return `${DOCK_AREA_PREFIX}${area}`;
+export interface DockDropTarget {
+    area: DockAreaId;
+    /** 插入到该项之前；null 表示追加到区域末尾 */
+    beforeItem: DockItemId | null;
 }
 
-export function areaFromDroppableId(id: string): DockAreaId | null {
-    if (!id.startsWith(DOCK_AREA_PREFIX)) return null;
-    const value = id.slice(DOCK_AREA_PREFIX.length);
-    return (DOCK_AREA_IDS as string[]).includes(value) ? (value as DockAreaId) : null;
+const DEFAULT_COLLAPSED: Record<DockCardId, boolean> = {
+    scene: false,
+    assets: true,
+    filesystem: false,
+};
+
+const DEFAULT_ZONES: Record<DockAreaId, DockItemId[]> = {
+    'left-top': ['scene', 'filesystem'],
+    'left-bottom': ['assets', 'preview'],
+    'right-top': [],
+    'right-bottom': [],
+};
+
+export const DEFAULT_DOCK_LAYOUT: DockLayoutState = {
+    zones: {
+        'left-top': [...DEFAULT_ZONES['left-top']],
+        'left-bottom': [...DEFAULT_ZONES['left-bottom']],
+        'right-top': [],
+        'right-bottom': [],
+    },
+    collapsed: {...DEFAULT_COLLAPSED},
+    visible: {left: true, right: true},
+    focused: 'scene',
+    recent: ['scene', 'filesystem', 'assets'],
+};
+
+/** 缺项 / 未知布局时的默认归属 */
+const DEFAULT_ZONE_OF_ITEM: Record<DockItemId, DockAreaId> = {
+    scene: 'left-top',
+    filesystem: 'left-top',
+    assets: 'left-bottom',
+    preview: 'left-bottom',
+};
+
+export function isDockItemId(value: string): value is DockItemId {
+    return (DOCK_ITEM_IDS as string[]).includes(value);
 }
 
 export function isDockCardId(value: string): value is DockCardId {
-    return DOCK_CARDS.some((card) => card.id === value);
+    return (DOCK_CARD_IDS as string[]).includes(value);
 }
 
 export function sideOfArea(area: DockAreaId): DockSide {
@@ -80,82 +169,92 @@ export function slotOfArea(area: DockAreaId): DockSlot {
     return area.endsWith('bottom') ? 'bottom' : 'top';
 }
 
-function emptyAreas(): Record<DockAreaId, DockCardId[]> {
-    return {'left-top': [], 'left-bottom': [], 'right-top': [], 'right-bottom': []};
-}
-
-const DEFAULT_COLLAPSED: Record<DockCardId, boolean> = {
-    scene: false,
-    assets: true,
-    filesystem: false,
-};
-
-export const DEFAULT_DOCK_LAYOUT: DockLayoutState = {
-    areas: {
-        'left-top': ['scene', 'assets'],
-        'left-bottom': ['filesystem'],
-        'right-top': [],
-        'right-bottom': [],
-    },
-    /* 默认只展开两张：场景 + 文件系统；素材折叠，避免首屏三个容器挤在一起 */
-    collapsed: {...DEFAULT_COLLAPSED},
-    visible: {left: true, right: true},
-    focused: 'scene',
-    recent: ['scene', 'filesystem', 'assets'],
-};
-
-const ALL_CARD_IDS: DockCardId[] = DOCK_CARDS.map((card) => card.id);
-
-export function findDockArea(layout: DockLayoutState, cardId: DockCardId): DockAreaId | null {
+export function areaOfItem(layout: DockLayoutState, item: DockItemId): DockAreaId | null {
     for (const area of DOCK_AREA_IDS) {
-        if (layout.areas[area].includes(cardId)) return area;
+        if (layout.zones[area].includes(item)) return area;
     }
     return null;
 }
 
-export function findDockSide(layout: DockLayoutState, cardId: DockCardId): DockSide | null {
-    const area = findDockArea(layout, cardId);
-    return area ? sideOfArea(area) : null;
+export function cardsInArea(layout: DockLayoutState, area: DockAreaId): DockCardId[] {
+    return layout.zones[area].filter(isDockCardId);
 }
 
 export function cardsOnSide(layout: DockLayoutState, side: DockSide): DockCardId[] {
-    return DOCK_AREA_IDS.filter((area) => sideOfArea(area) === side).flatMap(
-        (area) => layout.areas[area],
+    return DOCK_AREA_IDS.filter((area) => sideOfArea(area) === side).flatMap((area) =>
+        cardsInArea(layout, area),
     );
 }
 
-function touchRecent(recent: DockCardId[], id: DockCardId): DockCardId[] {
-    return [id, ...recent.filter((item) => item !== id)];
+/**
+ * 解析一次拖放的落点：
+ * - 落在活动栏区域 / 侧边栏区域 → 追加到该区域末尾；
+ * - 落在某个图标或卡片上 → 插到该 item 之前（同一份 zone 顺序）。
+ */
+export function resolveDropTarget(
+    layout: DockLayoutState,
+    overId: string,
+): DockDropTarget | null {
+    const iconArea = areaFromIconZoneId(overId);
+    if (iconArea) return {area: iconArea, beforeItem: null};
+
+    const cardArea = areaFromCardAreaId(overId);
+    if (cardArea) return {area: cardArea, beforeItem: null};
+
+    const item = itemFromDragId(overId);
+    if (!item) return null;
+    const area = areaOfItem(layout, item);
+    return area ? {area, beforeItem: item} : null;
 }
 
-function normalizeRecent(
-    value: unknown,
-    areas: Record<DockAreaId, DockCardId[]>,
-    focused: DockCardId,
-): DockCardId[] {
-    const seen = new Set<DockCardId>();
-    const next: DockCardId[] = [];
-    const push = (id: DockCardId) => {
-        if (seen.has(id)) return;
-        seen.add(id);
-        next.push(id);
+/** 把 item 移到目标区域；图标与卡片顺序同时生效 */
+export function moveDockItem(
+    layout: DockLayoutState,
+    item: DockItemId,
+    area: DockAreaId,
+    beforeItem: DockItemId | null,
+): DockLayoutState {
+    const from = areaOfItem(layout, item);
+    if (!from) return layout;
+
+    const target = layout.zones[area].filter((id) => id !== item);
+    let index = target.length;
+    if (beforeItem && beforeItem !== item) {
+        const beforeIndex = target.indexOf(beforeItem);
+        if (beforeIndex >= 0) index = beforeIndex;
+    }
+    target.splice(index, 0, item);
+
+    const sameOrder =
+        from === area &&
+        target.length === layout.zones[area].length &&
+        target.every((id, i) => layout.zones[area][i] === id);
+    if (sameOrder) return layout;
+
+    const zones = {...layout.zones};
+    if (from !== area) {
+        zones[from] = layout.zones[from].filter((id) => id !== item);
+    }
+    zones[area] = target;
+    const side = sideOfArea(area);
+    const focused = isDockCardId(item) ? item : layout.focused;
+    const recent = isDockCardId(item)
+        ? [item, ...layout.recent.filter((id) => id !== item)]
+        : layout.recent;
+
+    return {
+        ...layout,
+        zones,
+        visible: {...layout.visible, [side]: true},
+        focused,
+        recent,
     };
-    if (Array.isArray(value)) {
-        for (const item of value) {
-            if (typeof item === 'string' && isDockCardId(item)) push(item);
-        }
-    }
-    push(focused);
-    for (const area of DOCK_AREA_IDS) {
-        for (const id of areas[area]) push(id);
-    }
-    for (const id of ALL_CARD_IDS) push(id);
-    return next;
 }
 
-/** 超过展开上限时，保留聚焦项 + 最近使用项，其余折叠 */
+/* ---------- 展开上限 ---------- */
+
 export function enforceDockLimit(layout: DockLayoutState): DockLayoutState {
-    const expanded = ALL_CARD_IDS.filter((id) => !layout.collapsed[id]);
+    const expanded = DOCK_CARD_IDS.filter((id) => !layout.collapsed[id]);
     if (expanded.length <= DOCK_MAX_EXPANDED) return layout;
 
     const order = [layout.focused, ...layout.recent, ...expanded];
@@ -172,15 +271,14 @@ export function enforceDockLimit(layout: DockLayoutState): DockLayoutState {
     return {...layout, collapsed};
 }
 
-/** 展开一张卡片：更新 MRU；若超过上限，收起最久未用的另一张 */
 export function expandDockCard(layout: DockLayoutState, id: DockCardId): DockLayoutState {
-    const recent = touchRecent(layout.recent, id);
+    const recent = [id, ...layout.recent.filter((item) => item !== id)];
     if (!layout.collapsed[id]) {
         return {...layout, focused: id, recent};
     }
 
     const collapsed = {...layout.collapsed, [id]: false};
-    const expanded = ALL_CARD_IDS.filter((card) => !collapsed[card]);
+    const expanded = DOCK_CARD_IDS.filter((card) => !collapsed[card]);
     const keep: DockCardId[] = [id];
     for (const card of recent) {
         if (card === id || collapsed[card]) continue;
@@ -202,40 +300,39 @@ export function collapseDockCard(layout: DockLayoutState, id: DockCardId): DockL
     return {...layout, collapsed: {...layout.collapsed, [id]: true}};
 }
 
-/** 去掉重复 / 未知 id，并把缺失的卡片补到左下（以后新增卡片时旧布局仍然可用） */
-function normalizeAreas(source: {
-    areas?: unknown;
-    top?: unknown;
-    bottom?: unknown;
-}): Record<DockAreaId, DockCardId[]> {
-    const areas = emptyAreas();
-    const seen = new Set<DockCardId>();
-    const take = (list: unknown, area: DockAreaId) => {
-        if (!Array.isArray(list)) return;
-        for (const value of list) {
-            if (typeof value !== 'string' || !isDockCardId(value) || seen.has(value)) continue;
-            seen.add(value);
-            areas[area].push(value);
-        }
-    };
+/* ---------- 持久化 / 归一化 ---------- */
 
-    const record = source.areas && typeof source.areas === 'object'
-        ? (source.areas as Partial<Record<DockAreaId, unknown>>)
-        : null;
+const STORAGE_KEY = 'gently:pet-studio:layout:v3';
+
+function emptyZones(): Record<DockAreaId, DockItemId[]> {
+    return {'left-top': [], 'left-bottom': [], 'right-top': [], 'right-bottom': []};
+}
+
+function normalizeZones(value: unknown): Record<DockAreaId, DockItemId[]> {
+    const zones = emptyZones();
+    const seen = new Set<DockItemId>();
+    const record =
+        value && typeof value === 'object'
+            ? (value as Partial<Record<DockAreaId, unknown>>)
+            : null;
+
     if (record) {
-        for (const area of DOCK_AREA_IDS) take(record[area], area);
-    } else {
-        /* 旧布局（top / bottom）迁移到左侧，右侧留空 */
-        take(source.top, 'left-top');
-        take(source.bottom, 'left-bottom');
+        for (const area of DOCK_AREA_IDS) {
+            const list = record[area];
+            if (!Array.isArray(list)) continue;
+            for (const raw of list) {
+                if (typeof raw !== 'string' || !isDockItemId(raw) || seen.has(raw)) continue;
+                seen.add(raw);
+                zones[area].push(raw);
+            }
+        }
     }
-
-    for (const card of DOCK_CARDS) {
-        if (seen.has(card.id)) continue;
-        seen.add(card.id);
-        areas['left-bottom'].push(card.id);
+    for (const item of DOCK_ITEM_IDS) {
+        if (seen.has(item)) continue;
+        seen.add(item);
+        zones[DEFAULT_ZONE_OF_ITEM[item]].push(item);
     }
-    return areas;
+    return zones;
 }
 
 function normalizeVisible(value: unknown): Record<DockSide, boolean> {
@@ -247,30 +344,49 @@ function normalizeVisible(value: unknown): Record<DockSide, boolean> {
     return {left: true, right: true};
 }
 
-export function normalizeDockLayout(value: unknown): DockLayoutState | null {
-    if (!value || typeof value !== 'object') return null;
-    const record = value as Partial<DockLayoutState> & {top?: unknown; bottom?: unknown};
-    const collapsed: Record<DockCardId, boolean> = {...DEFAULT_COLLAPSED};
-    if (record.collapsed && typeof record.collapsed === 'object') {
-        for (const card of DOCK_CARDS) {
-            collapsed[card.id] = record.collapsed[card.id] === true;
+function normalizeRecent(value: unknown, focused: DockCardId, zones: Record<DockAreaId, DockItemId[]>): DockCardId[] {
+    const seen = new Set<DockCardId>();
+    const next: DockCardId[] = [];
+    const push = (id: DockCardId) => {
+        if (seen.has(id)) return;
+        seen.add(id);
+        next.push(id);
+    };
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            if (typeof item === 'string' && isDockCardId(item)) push(item);
         }
     }
-    const areas = normalizeAreas(record);
+    push(focused);
+    for (const area of DOCK_AREA_IDS) {
+        for (const item of zones[area]) if (isDockCardId(item)) push(item);
+    }
+    for (const id of DOCK_CARD_IDS) push(id);
+    return next;
+}
+
+export function normalizeDockLayout(value: unknown): DockLayoutState | null {
+    if (!value || typeof value !== 'object') return null;
+    const record = value as Partial<DockLayoutState>;
+    const zones = normalizeZones(record.zones);
+    const collapsed: Record<DockCardId, boolean> = {...DEFAULT_COLLAPSED};
+    if (record.collapsed && typeof record.collapsed === 'object') {
+        for (const id of DOCK_CARD_IDS) {
+            collapsed[id] = record.collapsed[id] === true;
+        }
+    }
     const focused =
         typeof record.focused === 'string' && isDockCardId(record.focused)
             ? record.focused
             : 'scene';
     return enforceDockLimit({
-        areas,
+        zones,
         collapsed,
         visible: normalizeVisible(record.visible),
         focused,
-        recent: normalizeRecent(record.recent, areas, focused),
+        recent: normalizeRecent(record.recent, focused, zones),
     });
 }
-
-const STORAGE_KEY = 'gently:pet-studio:dock-layout';
 
 export function loadDockLayout(): DockLayoutState {
     if (typeof window === 'undefined') return DEFAULT_DOCK_LAYOUT;
@@ -288,77 +404,6 @@ export function saveDockLayout(layout: DockLayoutState): void {
     try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
     } catch {
-        /* 存储不可用（隐私模式 / 配额满）：布局仍然生效，只是不持久化 */
+        /* 存储不可用时布局仍然生效，只是不持久化 */
     }
-}
-
-/**
- * 根据一次拖放更新卡片布局。
- *
- * - `overId` 是区域 id → 追加到该区域末尾；
- * - `overId` 是卡片 id → 放到该卡片所在位置（同区重排 / 跨区插入）。
- */
-export function moveDockCard(
-    layout: DockLayoutState,
-    activeId: string,
-    overId: string,
-): DockLayoutState {
-    if (!isDockCardId(activeId)) return layout;
-    const from = findDockArea(layout, activeId);
-    if (!from) return layout;
-
-    const overArea = areaFromDroppableId(overId);
-    let to: DockAreaId;
-    let toIndex: number;
-
-    if (overArea) {
-        to = overArea;
-        toIndex = layout.areas[to].length;
-    } else {
-        if (!isDockCardId(overId)) return layout;
-        const owner = findDockArea(layout, overId);
-        if (!owner) return layout;
-        to = owner;
-        toIndex = layout.areas[to].indexOf(overId);
-    }
-
-    if (from === to) {
-        const fromIndex = layout.areas[from].indexOf(activeId);
-        if (fromIndex === toIndex) return layout;
-        const next = [...layout.areas[from]];
-        next.splice(fromIndex, 1);
-        next.splice(Math.min(toIndex, next.length), 0, activeId);
-        return {...layout, areas: {...layout.areas, [from]: next}};
-    }
-
-    const nextFrom = layout.areas[from].filter((id) => id !== activeId);
-    const nextTo = [...layout.areas[to]];
-    nextTo.splice(Math.min(toIndex, nextTo.length), 0, activeId);
-    return {
-        ...layout,
-        areas: {...layout.areas, [from]: nextFrom, [to]: nextTo},
-    };
-}
-
-/**
- * 把卡片移到另一侧的同一槽位（活动栏图标换边时同步工具窗口面板）。
- * 目标侧自动可见，避免「图标在右边、面板不出现」。
- */
-export function moveDockCardToSide(
-    layout: DockLayoutState,
-    cardId: DockCardId,
-    side: DockSide,
-): DockLayoutState {
-    const from = findDockArea(layout, cardId);
-    if (!from) return layout;
-    if (sideOfArea(from) === side) return layout;
-
-    const to = `${side}-${slotOfArea(from)}` as DockAreaId;
-    const nextFrom = layout.areas[from].filter((id) => id !== cardId);
-    const nextTo = [...layout.areas[to], cardId];
-    return {
-        ...layout,
-        areas: {...layout.areas, [from]: nextFrom, [to]: nextTo},
-        visible: {...layout.visible, [side]: true},
-    };
 }

@@ -1,25 +1,26 @@
 import {useCallback, useEffect, useState} from 'react';
 import {
     DEFAULT_DOCK_LAYOUT,
+    areaOfItem,
     cardsOnSide,
     collapseDockCard,
     expandDockCard,
-    findDockSide,
     loadDockLayout,
-    moveDockCard,
-    moveDockCardToSide,
+    moveDockItem,
     saveDockLayout,
+    sideOfArea,
+    type DockAreaId,
     type DockCardId,
+    type DockItemId,
     type DockLayoutState,
     type DockSide,
 } from './dock';
 
 /**
- * 侧边栏停靠状态：区域顺序 + 折叠态 + 左右可见性，变更自动持久化。
+ * 工具窗口停靠状态：图标与卡片共用同一份 zone 顺序，变更自动持久化。
  *
- * 所有「展开」都走 `expandDockCard`：它会更新 MRU，并在超过
- * `DOCK_MAX_EXPANDED` 时收起最久未用的一张。后续把上限接进设置时，
- * 只需要改这一处入口。
+ * 所有「展开」都走 `expandDockCard`：它更新 MRU，并在超过
+ * `DOCK_MAX_EXPANDED` 时收起最久未用的一张。
  */
 export function useDockLayout() {
     const [layout, setLayout] = useState<DockLayoutState>(() => loadDockLayout());
@@ -31,7 +32,8 @@ export function useDockLayout() {
     const toggleCard = useCallback((id: DockCardId) => {
         setLayout((prev) => {
             if (!prev.collapsed[id]) return collapseDockCard(prev, id);
-            const side = findDockSide(prev, id) ?? 'left';
+            const area = areaOfItem(prev, id);
+            const side = area ? sideOfArea(area) : 'left';
             const next = expandDockCard(prev, id);
             return {...next, visible: {...next.visible, [side]: true}};
         });
@@ -45,7 +47,8 @@ export function useDockLayout() {
      */
     const activateCard = useCallback((id: DockCardId) => {
         setLayout((prev) => {
-            const side = findDockSide(prev, id) ?? 'left';
+            const area = areaOfItem(prev, id);
+            const side = area ? sideOfArea(area) : 'left';
             if (!prev.visible[side]) {
                 const next = expandDockCard(prev, id);
                 return {...next, visible: {...next.visible, [side]: true}};
@@ -70,21 +73,21 @@ export function useDockLayout() {
         });
     }, []);
 
-    const moveCard = useCallback((activeId: string, overId: string) => {
-        setLayout((prev) => {
-            const next = moveDockCard(prev, activeId, overId);
-            return next === prev ? prev : next;
-        });
-    }, []);
-
-    const moveCardSide = useCallback((id: DockCardId, side: DockSide) => {
-        setLayout((prev) => {
-            const next = moveDockCardToSide(prev, id, side);
-            return next === prev ? prev : next;
-        });
-    }, []);
+    /**
+     * 统一拖放：图标和卡片都调用这一个入口。
+     * `beforeItem` 来自目标 item；图标与卡片顺序都会按同一份 zone 更新。
+     */
+    const moveItem = useCallback(
+        (item: DockItemId, area: DockAreaId, beforeItem: DockItemId | null) => {
+            setLayout((prev) => {
+                const next = moveDockItem(prev, item, area, beforeItem);
+                return next === prev ? prev : next;
+            });
+        },
+        [],
+    );
 
     const resetLayout = useCallback(() => setLayout(DEFAULT_DOCK_LAYOUT), []);
 
-    return {layout, toggleCard, activateCard, toggleVisible, moveCard, moveCardSide, resetLayout};
+    return {layout, toggleCard, activateCard, toggleVisible, moveItem, resetLayout};
 }

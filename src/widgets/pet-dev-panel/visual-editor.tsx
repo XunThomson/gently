@@ -1,9 +1,11 @@
-import {Fragment, useEffect, useRef, useState} from 'react';
+import {Fragment, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
     DndContext,
     DragOverlay,
+    KeyboardSensor,
     PointerSensor,
+    closestCenter,
     pointerWithin,
     useSensor,
     useSensors,
@@ -12,6 +14,7 @@ import {
     type DragOverEvent,
     type DragStartEvent,
 } from '@dnd-kit/core';
+import {sortableKeyboardCoordinates} from '@dnd-kit/sortable';
 import {LMRLayout, TMBLayout} from '../../components/layout';
 import {
     IconFileJson,
@@ -24,16 +27,17 @@ import {useTheme} from '../../theme';
 import {toSpecText, type DraftPet} from './draft';
 import {ActivityBar, type ActivityItem} from './components/sidebar/ActivityBar';
 import {
-    ACTIVITY_ZONE_PREFIX,
-    activityZoneFromId,
-    findActivityZone,
-    type ActivityZoneId,
-} from './components/sidebar/activityDock';
-import {useActivityDock} from './components/sidebar/useActivityDock';
-import {
+    DOCK_CARDS,
+    areaOfItem,
     cardsOnSide,
-    findDockSide,
+    iconDragId,
+    isCardDragId,
+    itemFromDragId,
+    resolveDropTarget,
+    sideOfArea,
+    type DockAreaId,
     type DockCardId,
+    type DockItemId,
     type DockLayoutState,
     type DockSide,
 } from './components/sidebar/dock';
@@ -47,49 +51,44 @@ export interface VisualEditorProps {
     /** 引擎视图 / JSON 视图（View > Layout 与编辑器标签共用） */
     layoutMode: 'engine' | 'code';
     onLayoutModeChange: (mode: 'engine' | 'code') => void;
-    /** 侧边栏停靠布局（区域顺序 + 折叠态 + 可见性） */
+    /** 工具窗口布局：图标与卡片共用同一份 zone 顺序 */
     dock: DockLayoutState;
     /** 活动栏点视图：显示 / 聚焦 / 再点收起侧边栏 */
     onActivateCard: (id: DockCardId) => void;
     /** 卡片标题栏的折叠箭头 */
     onToggleCard: (id: DockCardId) => void;
-    onMoveCard: (activeId: string, overId: string) => void;
-    /** 活动栏图标换边时，把对应卡片同步到该侧工具窗口 */
-    onMoveCardSide: (id: DockCardId, side: DockSide) => void;
+    /**
+     * 统一拖放：拖图标或拖卡片都走这一个入口。
+     * `beforeItem` 来自落点 item；null 表示追加到区域末尾。
+     */
+    onMoveItem: (item: DockItemId, area: DockAreaId, beforeItem: DockItemId | null) => void;
     onAddAnimation: () => void;
     /** 活动栏「显示宠物」：拉起宠物窗口预览 */
     onPreview: () => void;
 }
 
-/** 活动栏拖拽只接受指针命中；拖到编辑器/侧边栏之外即取消 */
-const activityCollision: CollisionDetection = (args) => {
-    if (!args.pointerCoordinates) return [];
+/**
+ * 拖拽碰撞：优先命中的图标/卡片，忽略它背后的区域容器。
+ *
+ * 指针落在卡片/图标上时，`over` 是那个 item，用它决定插入位置；
+ * 落在空白区域时，`over` 是区域 id，追加到末尾。
+ * 指针拖到工作区之外时不能回退到 `closestCenter`，否则会吸到最近的落点；
+ * 键盘拖拽没有指针坐标，才用 `closestCenter` 兜底。
+ */
+const windowCollision: CollisionDetection = (args) => {
+    if (!args.pointerCoordinates) return closestCenter(args);
     const hits = pointerWithin(args);
     if (hits.length === 0) return [];
-    const itemHit = hits.find((hit) => !String(hit.id).startsWith(ACTIVITY_ZONE_PREFIX));
+    const itemHit = hits.find((hit) => itemFromDragId(String(hit.id)) !== null);
     return itemHit ? [itemHit] : hits;
 };
 
 /**
- * Studio 工作区外壳：左右工具窗口条 + 场景/文件侧边栏 + 编辑器区 + 控制台。
+ * Studio 工作区外壳：左右工具窗口条 + 左右侧边栏 + 编辑器区 + 控制台。
  *
- * 活动栏的 DndContext 放在这一层，左条与右条共享同一个上下文，
- * 图标才能从左侧拖到右侧。JetBrains 风格：工具窗口头部条 + 编辑器标签。
+ * 图标与卡片共用一个 DndContext，也共用一份 zone 顺序：
+ * 无论拖哪一边，都是把同一个工具窗口移到目标区域的目标位置。
  */
-/** 活动栏图标 id → 侧边栏卡片 id（preview 是动作，没有卡片） */
-const ACTIVITY_CARD: Record<string, DockCardId | undefined> = {
-    scene: 'scene',
-    files: 'filesystem',
-    assets: 'assets',
-};
-
-/** 把「图标在哪一侧」作为工具窗口面板的归属依据；用于启动时对齐旧布局 */
-const SIDE_PAIRS: Array<{activity: string; card: DockCardId}> = [
-    {activity: 'scene', card: 'scene'},
-    {activity: 'files', card: 'filesystem'},
-    {activity: 'assets', card: 'assets'},
-];
-
 export function VisualEditor({
                                  draft,
                                  selectedAnimationId,
@@ -99,8 +98,7 @@ export function VisualEditor({
                                  dock,
                                  onActivateCard,
                                  onToggleCard,
-                                 onMoveCard,
-                                 onMoveCardSide,
+                                 onMoveItem,
                                  onAddAnimation,
                                  onPreview,
                              }: VisualEditorProps) {
@@ -111,24 +109,21 @@ export function VisualEditor({
     const specLines = specText.split('\n');
 
     const isCardActive = (id: DockCardId) => {
-        const side = findDockSide(dock, id) ?? 'left';
+        const area = areaOfItem(dock, id);
+        const side = area ? sideOfArea(area) : 'left';
         return dock.visible[side] && dock.focused === id;
     };
 
     const activityItems: ActivityItem[] = [
         {
             id: 'scene',
-            side: 'left',
-            slot: 'top',
             label: t('pet.studio.activity.scene'),
             icon: <IconTree size={ide.activityIconSize}/>,
             active: isCardActive('scene'),
             onClick: () => onActivateCard('scene'),
         },
         {
-            id: 'files',
-            side: 'left',
-            slot: 'top',
+            id: 'filesystem',
             label: t('pet.studio.activity.files'),
             icon: <IconFolder size={ide.activityIconSize}/>,
             active: isCardActive('filesystem'),
@@ -136,8 +131,6 @@ export function VisualEditor({
         },
         {
             id: 'assets',
-            side: 'left',
-            slot: 'top',
             label: t('pet.studio.activity.assets'),
             icon: <IconImage size={ide.activityIconSize}/>,
             active: isCardActive('assets'),
@@ -145,8 +138,6 @@ export function VisualEditor({
         },
         {
             id: 'preview',
-            side: 'left',
-            slot: 'bottom',
             label: t('pet.studio.activity.preview'),
             icon: <IconPlay size={ide.activityIconSize}/>,
             onClick: onPreview,
@@ -156,75 +147,53 @@ export function VisualEditor({
     const leftVisible = dock.visible.left && cardsOnSide(dock, 'left').length > 0;
     const rightVisible = dock.visible.right && cardsOnSide(dock, 'right').length > 0;
 
-    const {groups, move} = useActivityDock(
-        activityItems.map((item) => ({id: item.id, side: item.side, slot: item.slot})),
-    );
     const [activeId, setActiveId] = useState<string | null>(null);
-    const [overZone, setOverZone] = useState<ActivityZoneId | null>(null);
+    const [overArea, setOverArea] = useState<DockAreaId | null>(null);
     const suppressClick = useRef(false);
     const sensors = useSensors(
         useSensor(PointerSensor, {activationConstraint: {distance: 5}}),
+        useSensor(KeyboardSensor, {coordinateGetter: sortableKeyboardCoordinates}),
     );
 
     const activeItem = activeId
-        ? activityItems.find((item) => item.id === activeId) ?? null
+        ? activityItems.find((item) => iconDragId(item.id) === activeId) ?? null
+        : null;
+    const activeCardItem = activeId && isCardDragId(activeId) ? itemFromDragId(activeId) : null;
+    const activeCard = activeCardItem
+        ? DOCK_CARDS.find((card) => card.id === activeCardItem) ?? null
         : null;
 
-    /*
-     * 旧版本只存了活动栏分组，没有把卡片同步到同侧。这里以图标所在侧为准
-     * 做一次对齐（也兜住未来任何不一致），让「图标在右边」时右侧栏一定出现。
-     */
-    useEffect(() => {
-        for (const pair of SIDE_PAIRS) {
-            const zone = findActivityZone(groups, pair.activity);
-            if (!zone) continue;
-            const targetSide: DockSide = zone.startsWith('right') ? 'right' : 'left';
-            const currentSide = findDockSide(dock, pair.card);
-            if (currentSide && currentSide !== targetSide) {
-                onMoveCardSide(pair.card, targetSide);
-            }
-        }
-    }, [groups, dock, onMoveCardSide]);
-
-    const finishActivityDrag = () => {
+    const finishDrag = () => {
         setActiveId(null);
-        setOverZone(null);
+        setOverArea(null);
         /* 拖拽结束后浏览器还会补一次 click，延后一拍再恢复点击 */
         window.setTimeout(() => {
             suppressClick.current = false;
         }, 0);
     };
 
-    const handleActivityDragStart = (event: DragStartEvent) => {
+    const handleDragStart = (event: DragStartEvent) => {
         setActiveId(String(event.active.id));
-        setOverZone(null);
+        setOverArea(null);
         suppressClick.current = true;
     };
 
-    const handleActivityDragOver = (event: DragOverEvent) => {
+    const handleDragOver = (event: DragOverEvent) => {
         const over = event.over;
-        if (!over) {
-            setOverZone(null);
-            return;
-        }
-        const id = String(over.id);
-        setOverZone(activityZoneFromId(id) ?? findActivityZone(groups, id));
+        setOverArea(over ? resolveDropTarget(dock, String(over.id))?.area ?? null : null);
     };
 
-    const handleActivityDragEnd = (event: DragEndEvent) => {
+    const handleDragEnd = (event: DragEndEvent) => {
         const {active, over} = event;
         if (over) {
-            const activeItemId = String(active.id);
-            const overId = String(over.id);
-            const targetZone = activityZoneFromId(overId) ?? findActivityZone(groups, overId);
-            move(activeItemId, overId);
-            const cardId = ACTIVITY_CARD[activeItemId];
-            if (cardId && targetZone) {
-                const targetSide: DockSide = targetZone.startsWith('right') ? 'right' : 'left';
-                onMoveCardSide(cardId, targetSide);
+            const item = itemFromDragId(String(active.id));
+            const target = resolveDropTarget(dock, String(over.id));
+            /* 落在自己的卡片/图标上（同一 item 的另一种表示）不算移动 */
+            if (item && target && target.beforeItem !== item) {
+                onMoveItem(item, target.area, target.beforeItem);
             }
         }
-        finishActivityDrag();
+        finishDrag();
     };
 
     const handleActivityClick = (item: ActivityItem) => {
@@ -232,12 +201,12 @@ export function VisualEditor({
         item.onClick();
     };
 
-    const renderActivityBar = (side: 'left' | 'right') => (
+    const renderActivityBar = (side: DockSide) => (
         <ActivityBar
             side={side}
             items={activityItems}
-            groups={groups}
-            overZone={overZone}
+            zones={dock.zones}
+            overArea={overArea}
             dragging={activeId !== null}
             onItemClick={handleActivityClick}
         />
@@ -247,11 +216,11 @@ export function VisualEditor({
         <div className={styles.editorShell}>
             <DndContext
                 sensors={sensors}
-                collisionDetection={activityCollision}
-                onDragStart={handleActivityDragStart}
-                onDragOver={handleActivityDragOver}
-                onDragEnd={handleActivityDragEnd}
-                onDragCancel={finishActivityDrag}
+                collisionDetection={windowCollision}
+                onDragStart={handleDragStart}
+                onDragOver={handleDragOver}
+                onDragEnd={handleDragEnd}
+                onDragCancel={finishDrag}
             >
                 <LMRLayout
                     config={{
@@ -294,7 +263,7 @@ export function VisualEditor({
                                         onAddAnimation={onAddAnimation}
                                         layout={dock}
                                         onToggleCard={onToggleCard}
-                                        onMoveCard={onMoveCard}
+                                        overArea={overArea}
                                     />
                                 ) : null
                             }
@@ -400,7 +369,7 @@ export function VisualEditor({
                                         onAddAnimation={onAddAnimation}
                                         layout={dock}
                                         onToggleCard={onToggleCard}
-                                        onMoveCard={onMoveCard}
+                                        overArea={overArea}
                                     />
                                 ) : null
                             }
@@ -409,9 +378,11 @@ export function VisualEditor({
                     right={renderActivityBar('right')}
                 />
                 <DragOverlay>
-                    {activeItem && (
+                    {activeCard ? (
+                        <div className={styles.dragOverlay}>{t(activeCard.titleKey)}</div>
+                    ) : activeItem ? (
                         <div className={styles.activityOverlay}>{activeItem.icon}</div>
-                    )}
+                    ) : null}
                 </DragOverlay>
             </DndContext>
         </div>

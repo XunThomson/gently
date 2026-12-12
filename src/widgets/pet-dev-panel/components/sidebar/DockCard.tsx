@@ -3,10 +3,11 @@ import {useSortable} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
 import {useTranslation} from 'react-i18next';
 import {IconChevronDown, IconChevronRight, IconGripVertical} from '../../../../components/ui/icon';
+import {cardDragId, type DockCardId} from './dock';
 import styles from './Sidebar.module.css';
 
 export interface DockCardProps {
-    id: string;
+    id: DockCardId;
     /** 已翻译标题 */
     title: string;
     count: number;
@@ -42,7 +43,7 @@ export function DockCard({
         transform,
         transition,
         isDragging,
-    } = useSortable({id});
+    } = useSortable({id: cardDragId(id)});
 
     const style: CSSProperties = {
         transform: CSS.Transform.toString(transform),

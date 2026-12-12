@@ -4,40 +4,40 @@ import {SortableContext, useSortable, verticalListSortingStrategy} from '@dnd-ki
 import {CSS} from '@dnd-kit/utilities';
 import {useTranslation} from 'react-i18next';
 import {
-    activityZoneFor,
-    activityZoneId,
-    type ActivityGroups,
-    type ActivitySide,
-    type ActivitySlot,
-    type ActivityZoneId,
-} from './activityDock';
+    iconDragId,
+    iconZoneId,
+    type DockAreaId,
+    type DockItemId,
+    type DockLayoutState,
+    type DockSide,
+} from './dock';
 import styles from './Sidebar.module.css';
 
 export interface ActivityItem {
-    id: string;
+    id: DockItemId;
     /** 已翻译的悬浮提示 / 无障碍标签 */
     label: string;
     icon: ReactNode;
     /** 对应视图当前是否聚焦（侧边栏显示且是当前视图） */
     active?: boolean;
     onClick: () => void;
-    /** 首次使用 / 布局缺项时默认放在哪一侧、哪一组 */
-    side?: ActivitySide;
-    slot?: ActivitySlot;
 }
 
 export interface ActivityBarProps {
-    side: ActivitySide;
+    side: DockSide;
     items: ActivityItem[];
-    groups: ActivityGroups;
-    /** 拖拽中高亮的目标区 */
-    overZone: ActivityZoneId | null;
+    /** 与侧边栏卡片共用的 zone 顺序 */
+    zones: DockLayoutState['zones'];
+    /** 拖拽中高亮的目标区（图标区与卡片区共用） */
+    overArea: DockAreaId | null;
     dragging: boolean;
     onItemClick: (item: ActivityItem) => void;
 }
 
 function SortableActivity({item, onClick}: {item: ActivityItem; onClick: () => void}) {
-    const {listeners, setNodeRef, transform, transition, isDragging} = useSortable({id: item.id});
+    const {listeners, setNodeRef, transform, transition, isDragging} = useSortable({
+        id: iconDragId(item.id),
+    });
     /*
      * 拖拽监听挂在包裹层，不挂按钮本身：
      * - 按钮保留原生点击 / 键盘激活（工具窗口按钮首先是可点击按钮）；
@@ -73,23 +73,23 @@ function SortableActivity({item, onClick}: {item: ActivityItem; onClick: () => v
 function ActivityZone({
                           side,
                           slot,
-                          groups,
+                          zones,
                           items,
-                          overZone,
+                          overArea,
                           dragging,
                           onItemClick,
                       }: {
-    side: ActivitySide;
-    slot: ActivitySlot;
-    groups: ActivityGroups;
-    items: Map<string, ActivityItem>;
-    overZone: ActivityZoneId | null;
+    side: DockSide;
+    slot: 'top' | 'bottom';
+    zones: DockLayoutState['zones'];
+    items: Map<DockItemId, ActivityItem>;
+    overArea: DockAreaId | null;
     dragging: boolean;
     onItemClick: (item: ActivityItem) => void;
 }) {
-    const zone = activityZoneFor(side, slot);
-    const {setNodeRef, isOver} = useDroppable({id: activityZoneId(zone)});
-    const ids = groups[zone];
+    const area = `${side}-${slot}` as DockAreaId;
+    const {setNodeRef, isOver} = useDroppable({id: iconZoneId(area)});
+    const ids = zones[area];
 
     return (
         <div
@@ -97,11 +97,11 @@ function ActivityZone({
             className={styles.activityGroup}
             data-side={side}
             data-slot={slot}
-            data-over={isOver || overZone === zone || undefined}
+            data-over={isOver || overArea === area || undefined}
         >
             <SortableContext
-                id={activityZoneId(zone)}
-                items={ids}
+                id={iconZoneId(area)}
+                items={ids.map(iconDragId)}
                 strategy={verticalListSortingStrategy}
             >
                 {ids.map((id) => {
@@ -126,14 +126,14 @@ function ActivityZone({
 /**
  * 单侧工具窗口条（左 / 右共用）。
  *
- * 只负责渲染某一侧的上下两个区；拖拽的 DndContext 由 `VisualEditor` 持有，
- * 这样左侧图标才能拖到右侧。
+ * 图标和卡片读同一份 zones；拖动图标或拖动卡片都由 `VisualEditor` 的统一
+ * DndContext 处理，落到同一个 (区域, 位置)。
  */
 export function ActivityBar({
                                 side,
                                 items,
-                                groups,
-                                overZone,
+                                zones,
+                                overArea,
                                 dragging,
                                 onItemClick,
                             }: ActivityBarProps) {
@@ -149,18 +149,18 @@ export function ActivityBar({
             <ActivityZone
                 side={side}
                 slot="top"
-                groups={groups}
+                zones={zones}
                 items={itemMap}
-                overZone={overZone}
+                overArea={overArea}
                 dragging={dragging}
                 onItemClick={onItemClick}
             />
             <ActivityZone
                 side={side}
                 slot="bottom"
-                groups={groups}
+                zones={zones}
                 items={itemMap}
-                overZone={overZone}
+                overArea={overArea}
                 dragging={dragging}
                 onItemClick={onItemClick}
             />

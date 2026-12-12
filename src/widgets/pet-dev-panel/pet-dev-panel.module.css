@@ -182,6 +182,25 @@
     background: var(--ide-accent-color);
 }
 
+/* 拖拽卡片标题时跟随指针的浮层 */
+.dragOverlay {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 150px;
+    max-width: 240px;
+    padding: var(--space-1) var(--space-3);
+    overflow: hidden;
+    border: 1px solid var(--ide-accent-color);
+    border-radius: var(--radius-sm);
+    background: var(--ide-panel-bg);
+    box-shadow: var(--ide-panel-shadow);
+    color: var(--ide-text-color);
+    font-size: var(--font-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* 拖拽活动栏图标时跟随指针的浮层 */
 .activityOverlay {
     display: flex;
