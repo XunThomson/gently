@@ -13,7 +13,7 @@ import {
     IconTree,
 } from '../../../../components/ui/icon';
 import type {ActionKind, ConditionKind, DraftPet} from '../../draft';
-import type {DockCardId, DockLayoutState} from './dock';
+import type {DockCardId, DockLayoutState, DockSide} from './dock';
 import {DockLayout} from './DockLayout';
 import {TreeView, type TreeNodeData} from './TreeView';
 import styles from './Sidebar.module.css';
@@ -40,6 +40,8 @@ const ACTION_KEYS: Record<ActionKind, string> = {
 };
 
 export interface SidebarProps {
+    /** 这一侧的工具窗口（left / right） */
+    side: DockSide;
     draft: DraftPet;
     selectedAnimationId: string | null;
     onSelectAnimation: (id: string | null) => void;
@@ -180,6 +182,7 @@ function buildAssetTree(draft: DraftPet): TreeNodeData[] {
  * - 三棵树都从草稿派生（没有第二份数据），动画行点击即切换当前动画。
  */
 export function Sidebar({
+                            side,
                             draft,
                             selectedAnimationId,
                             onSelectAnimation,
@@ -264,8 +267,9 @@ export function Sidebar({
         ) : undefined;
 
     return (
-        <aside className={styles.sidebar} aria-label={t('pet.studio.sidebar.label')}>
+        <aside className={styles.sidebar} data-side={side} aria-label={t('pet.studio.sidebar.label')}>
             <DockLayout
+                side={side}
                 layout={layout}
                 onToggleCard={onToggleCard}
                 onMoveCard={onMoveCard}

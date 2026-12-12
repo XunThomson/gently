@@ -30,7 +30,8 @@ export interface PetStudioMenuState {
     layoutMode: 'engine' | 'code';
     sceneOpen: boolean;
     filesOpen: boolean;
-    sidebarVisible: boolean;
+    sidebarLeftVisible: boolean;
+    sidebarRightVisible: boolean;
     animationCount: number;
     /** 当前选中动画在列表中的下标；-1 表示没有选中 */
     selectedIndex: number;
@@ -169,9 +170,14 @@ export function buildPetStudioMenus(t: TFunction, state: PetStudioMenuState): To
             label: t('pet.studio.menu.view'),
             items: [
                 {
-                    id: 'view.sidebar',
-                    label: t('pet.studio.menu.viewSidebar'),
-                    checked: state.sidebarVisible,
+                    id: 'view.sidebarLeft',
+                    label: t('pet.studio.menu.viewLeftSidebar'),
+                    checked: state.sidebarLeftVisible,
+                },
+                {
+                    id: 'view.sidebarRight',
+                    label: t('pet.studio.menu.viewRightSidebar'),
+                    checked: state.sidebarRightVisible,
                 },
                 divider('view.sep.layout'),
                 {

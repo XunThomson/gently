@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react';
+import {Fragment, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
     DndContext,
@@ -30,7 +30,13 @@ import {
     type ActivityZoneId,
 } from './components/sidebar/activityDock';
 import {useActivityDock} from './components/sidebar/useActivityDock';
-import type {DockCardId, DockLayoutState} from './components/sidebar/dock';
+import {
+    cardsOnSide,
+    findDockSide,
+    type DockCardId,
+    type DockLayoutState,
+    type DockSide,
+} from './components/sidebar/dock';
 import {Sidebar} from './components/sidebar/Sidebar';
 import styles from './pet-dev-panel.module.css';
 
@@ -48,6 +54,8 @@ export interface VisualEditorProps {
     /** 卡片标题栏的折叠箭头 */
     onToggleCard: (id: DockCardId) => void;
     onMoveCard: (activeId: string, overId: string) => void;
+    /** 活动栏图标换边时，把对应卡片同步到该侧工具窗口 */
+    onMoveCardSide: (id: DockCardId, side: DockSide) => void;
     onAddAnimation: () => void;
     /** 活动栏「显示宠物」：拉起宠物窗口预览 */
     onPreview: () => void;
@@ -68,6 +76,20 @@ const activityCollision: CollisionDetection = (args) => {
  * 活动栏的 DndContext 放在这一层，左条与右条共享同一个上下文，
  * 图标才能从左侧拖到右侧。JetBrains 风格：工具窗口头部条 + 编辑器标签。
  */
+/** 活动栏图标 id → 侧边栏卡片 id（preview 是动作，没有卡片） */
+const ACTIVITY_CARD: Record<string, DockCardId | undefined> = {
+    scene: 'scene',
+    files: 'filesystem',
+    assets: 'assets',
+};
+
+/** 把「图标在哪一侧」作为工具窗口面板的归属依据；用于启动时对齐旧布局 */
+const SIDE_PAIRS: Array<{activity: string; card: DockCardId}> = [
+    {activity: 'scene', card: 'scene'},
+    {activity: 'files', card: 'filesystem'},
+    {activity: 'assets', card: 'assets'},
+];
+
 export function VisualEditor({
                                  draft,
                                  selectedAnimationId,
@@ -78,6 +100,7 @@ export function VisualEditor({
                                  onActivateCard,
                                  onToggleCard,
                                  onMoveCard,
+                                 onMoveCardSide,
                                  onAddAnimation,
                                  onPreview,
                              }: VisualEditorProps) {
@@ -85,6 +108,12 @@ export function VisualEditor({
     const {config} = useTheme();
     const ide = config.components.ide;
     const specText = toSpecText(draft);
+    const specLines = specText.split('\n');
+
+    const isCardActive = (id: DockCardId) => {
+        const side = findDockSide(dock, id) ?? 'left';
+        return dock.visible[side] && dock.focused === id;
+    };
 
     const activityItems: ActivityItem[] = [
         {
@@ -93,7 +122,7 @@ export function VisualEditor({
             slot: 'top',
             label: t('pet.studio.activity.scene'),
             icon: <IconTree size={ide.activityIconSize}/>,
-            active: dock.visible && dock.focused === 'scene',
+            active: isCardActive('scene'),
             onClick: () => onActivateCard('scene'),
         },
         {
@@ -102,7 +131,7 @@ export function VisualEditor({
             slot: 'top',
             label: t('pet.studio.activity.files'),
             icon: <IconFolder size={ide.activityIconSize}/>,
-            active: dock.visible && dock.focused === 'filesystem',
+            active: isCardActive('filesystem'),
             onClick: () => onActivateCard('filesystem'),
         },
         {
@@ -111,7 +140,7 @@ export function VisualEditor({
             slot: 'top',
             label: t('pet.studio.activity.assets'),
             icon: <IconImage size={ide.activityIconSize}/>,
-            active: dock.visible && dock.focused === 'assets',
+            active: isCardActive('assets'),
             onClick: () => onActivateCard('assets'),
         },
         {
@@ -123,6 +152,9 @@ export function VisualEditor({
             onClick: onPreview,
         },
     ];
+
+    const leftVisible = dock.visible.left && cardsOnSide(dock, 'left').length > 0;
+    const rightVisible = dock.visible.right && cardsOnSide(dock, 'right').length > 0;
 
     const {groups, move} = useActivityDock(
         activityItems.map((item) => ({id: item.id, side: item.side, slot: item.slot})),
@@ -137,6 +169,22 @@ export function VisualEditor({
     const activeItem = activeId
         ? activityItems.find((item) => item.id === activeId) ?? null
         : null;
+
+    /*
+     * 旧版本只存了活动栏分组，没有把卡片同步到同侧。这里以图标所在侧为准
+     * 做一次对齐（也兜住未来任何不一致），让「图标在右边」时右侧栏一定出现。
+     */
+    useEffect(() => {
+        for (const pair of SIDE_PAIRS) {
+            const zone = findActivityZone(groups, pair.activity);
+            if (!zone) continue;
+            const targetSide: DockSide = zone.startsWith('right') ? 'right' : 'left';
+            const currentSide = findDockSide(dock, pair.card);
+            if (currentSide && currentSide !== targetSide) {
+                onMoveCardSide(pair.card, targetSide);
+            }
+        }
+    }, [groups, dock, onMoveCardSide]);
 
     const finishActivityDrag = () => {
         setActiveId(null);
@@ -165,7 +213,17 @@ export function VisualEditor({
 
     const handleActivityDragEnd = (event: DragEndEvent) => {
         const {active, over} = event;
-        if (over) move(String(active.id), String(over.id));
+        if (over) {
+            const activeItemId = String(active.id);
+            const overId = String(over.id);
+            const targetZone = activityZoneFromId(overId) ?? findActivityZone(groups, overId);
+            move(activeItemId, overId);
+            const cardId = ACTIVITY_CARD[activeItemId];
+            if (cardId && targetZone) {
+                const targetSide: DockSide = targetZone.startsWith('right') ? 'right' : 'left';
+                onMoveCardSide(cardId, targetSide);
+            }
+        }
         finishActivityDrag();
     };
 
@@ -205,20 +263,31 @@ export function VisualEditor({
                     left={renderActivityBar('left')}
                     main={
                         <LMRLayout
+                            className={styles.sideLayout}
                             config={{
-                                gap: 0,
-                                left: dock.visible
+                                gap: 4,
+                                left: leftVisible
                                     ? {
                                         size: 'fixed',
                                         value: ide.sidebarWidth,
                                         min: ide.sidebarMinWidth,
+                                        resizable: true,
                                     }
                                     : {size: 'hidden'},
                                 main: {size: 'ratio', value: 1},
+                                right: rightVisible
+                                    ? {
+                                        size: 'fixed',
+                                        value: ide.sidebarWidth,
+                                        min: ide.sidebarMinWidth,
+                                        resizable: true,
+                                    }
+                                    : {size: 'hidden'},
                             }}
                             left={
-                                dock.visible ? (
+                                leftVisible ? (
                                     <Sidebar
+                                        side="left"
                                         draft={draft}
                                         selectedAnimationId={selectedAnimationId}
                                         onSelectAnimation={onSelectAnimation}
@@ -274,12 +343,24 @@ export function VisualEditor({
                                     }
                                     main={
                                         layoutMode === 'code' ? (
-                                            <pre
-                                                className={styles.codePreview}
+                                            <div
+                                                className={styles.codeView}
+                                                role="region"
                                                 aria-label={t('pet.studio.layoutCode')}
                                             >
-                                                {specText}
-                                            </pre>
+                                                <div className={styles.codeGrid}>
+                                                    {specLines.map((line, index) => (
+                                                        <Fragment key={index}>
+                                                            <span className={styles.codeLineNo}>
+                                                                {index + 1}
+                                                            </span>
+                                                            <span className={styles.codeLine}>
+                                                                {line || ' '}
+                                                            </span>
+                                                        </Fragment>
+                                                    ))}
+                                                </div>
+                                            </div>
                                         ) : (
                                             <main className={styles.stage}>
                                                 <div className={styles.stageEmpty}>
@@ -308,6 +389,20 @@ export function VisualEditor({
                                         </section>
                                     }
                                 />
+                            }
+                            right={
+                                rightVisible ? (
+                                    <Sidebar
+                                        side="right"
+                                        draft={draft}
+                                        selectedAnimationId={selectedAnimationId}
+                                        onSelectAnimation={onSelectAnimation}
+                                        onAddAnimation={onAddAnimation}
+                                        layout={dock}
+                                        onToggleCard={onToggleCard}
+                                        onMoveCard={onMoveCard}
+                                    />
+                                ) : null
                             }
                         />
                     }

@@ -112,7 +112,6 @@
     height: 100%;
     min-height: 0;
     background: var(--ide-sidebar-bg);
-    border-right: 1px solid var(--ide-border-color);
     color: var(--ide-text-color);
     font-size: var(--ide-tree-font-size);
 }

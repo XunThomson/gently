@@ -33,10 +33,12 @@ import {
     type DockAreaId,
     type DockCardId,
     type DockLayoutState,
+    type DockSide,
 } from './dock';
 import styles from './Sidebar.module.css';
 
 export interface DockLayoutProps {
+    side: DockSide;
     layout: DockLayoutState;
     onToggleCard: (id: DockCardId) => void;
     onMoveCard: (activeId: string, overId: string) => void;
@@ -85,7 +87,7 @@ function DockArea({
 }) {
     const {t} = useTranslation();
     const {setNodeRef, isOver} = useDroppable({id: dockAreaId(area)});
-    const cards = layout[area];
+    const cards = layout.areas[area];
 
     return (
         <div
@@ -144,6 +146,7 @@ function DropZone({area}: { area: DockAreaId }) {
  * 卡片全部折叠时，该区域收缩为标题条（不再占固定百分比），另一区自动补满。
  */
 export function DockLayout({
+                               side,
                                layout,
                                onToggleCard,
                                onMoveCard,
@@ -154,6 +157,11 @@ export function DockLayout({
     const {t} = useTranslation();
     const [activeId, setActiveId] = useState<string | null>(null);
     const [overArea, setOverArea] = useState<DockAreaId | null>(null);
+
+    const topArea = `${side}-top` as DockAreaId;
+    const bottomArea = `${side}-bottom` as DockAreaId;
+    const topCards = layout.areas[topArea];
+    const bottomCards = layout.areas[bottomArea];
 
     const sensors = useSensors(
         /* 5px 才启动拖拽：滚动树、点按钮不会误触发 */
@@ -166,10 +174,10 @@ export function DockLayout({
         [activeId],
     );
 
-    const hasTop = layout.top.length > 0;
-    const hasBottom = layout.bottom.length > 0;
-    const topAuto = hasTop && layout.top.every((id) => layout.collapsed[id]);
-    const bottomAuto = hasBottom && layout.bottom.every((id) => layout.collapsed[id]);
+    const hasTop = topCards.length > 0;
+    const hasBottom = bottomCards.length > 0;
+    const topAuto = hasTop && topCards.every((id) => layout.collapsed[id]);
+    const bottomAuto = hasBottom && bottomCards.every((id) => layout.collapsed[id]);
     const resizable = hasTop && hasBottom && !topAuto && !bottomAuto;
     const dragging = activeId !== null;
 
@@ -217,15 +225,15 @@ export function DockLayout({
     if (resizable) {
         content = (
             <Group orientation="vertical" className={styles.dockGroup}>
-                <Panel id="top" defaultSize={55} minSize={12} className={styles.dockPanel}>
-                    {areaNode('top', false)}
+                <Panel id={`${side}-top`} defaultSize={55} minSize={12} className={styles.dockPanel}>
+                    {areaNode(topArea, false)}
                 </Panel>
                 <Separator
                     className={styles.resizeHandle}
                     aria-label={t('pet.studio.sidebar.resizeAreas')}
                 />
-                <Panel id="bottom" defaultSize={45} minSize={12} className={styles.dockPanel}>
-                    {areaNode('bottom', false)}
+                <Panel id={`${side}-bottom`} defaultSize={45} minSize={12} className={styles.dockPanel}>
+                    {areaNode(bottomArea, false)}
                 </Panel>
             </Group>
         );
@@ -233,14 +241,14 @@ export function DockLayout({
         /* 至少一个区域收缩为标题条：用 flex 让展开的那一侧补满，不出现半屏空白 */
         content = (
             <div className={styles.flexStack}>
-                {areaNode('top', topAuto)}
-                {areaNode('bottom', bottomAuto)}
+                {areaNode(topArea, topAuto)}
+                {areaNode(bottomArea, bottomAuto)}
             </div>
         );
     } else if (hasTop) {
-        content = <div className={styles.singleArea}>{areaNode('top', topAuto)}</div>;
+        content = <div className={styles.singleArea}>{areaNode(topArea, topAuto)}</div>;
     } else if (hasBottom) {
-        content = <div className={styles.singleArea}>{areaNode('bottom', bottomAuto)}</div>;
+        content = <div className={styles.singleArea}>{areaNode(bottomArea, bottomAuto)}</div>;
     } else {
         content = <p className={styles.emptyDock}>{t('pet.studio.sidebar.dropHere')}</p>;
     }
@@ -258,9 +266,9 @@ export function DockLayout({
             }}
         >
             <div className={styles.dockStack}>
-                {dragging && !hasTop && <DropZone area="top"/>}
+                {dragging && !hasTop && <DropZone area={topArea}/>}
                 {content}
-                {dragging && !hasBottom && <DropZone area="bottom"/>}
+                {dragging && !hasBottom && <DropZone area={bottomArea}/>}
             </div>
             <DragOverlay>
                 {activeCard && (

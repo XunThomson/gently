@@ -125,12 +125,18 @@
     box-sizing: border-box;
     height: 100%;
     padding: 0 var(--space-2);
+    overflow: hidden;
     border-top: 1px solid var(--ide-border-color);
     background: var(--ide-chrome-bg);
     color: var(--ide-muted-color);
     font-family: var(--font-mono);
     font-size: var(--font-size-xs);
     white-space: nowrap;
+}
+
+.statusMeta {
+    flex: none;
+    color: var(--ide-muted-color);
 }
 
 .statusPath {
@@ -151,6 +157,29 @@
     width: 100%;
     height: 100%;
     min-height: 0;
+}
+
+/* 侧边栏与编辑器之间的分隔条：4px 命中区，画 1px 主题线（JetBrains 风格） */
+.sideLayout :global(.lmr-layout__divider) {
+    position: relative;
+    background: transparent !important;
+}
+
+.sideLayout :global(.lmr-layout__divider)::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: var(--ide-border-color);
+    content: '';
+    transform: translateX(-50%);
+    transition: background-color var(--motion-fast);
+}
+
+.sideLayout :global(.lmr-layout__divider:hover)::after,
+.sideLayout :global(.lmr-layout__divider:active)::after {
+    background: var(--ide-accent-color);
 }
 
 /* 拖拽活动栏图标时跟随指针的浮层 */
@@ -261,19 +290,37 @@
     line-height: 1.6;
 }
 
-.codePreview {
+.codeView {
     box-sizing: border-box;
     width: 100%;
     height: 100%;
-    margin: 0;
-    padding: var(--space-4);
+    min-height: 0;
     overflow: auto;
     background: var(--ide-editor-bg);
-    color: var(--ide-text-color);
     font-family: var(--font-mono);
     font-size: var(--font-size-xs);
     line-height: 1.6;
     tab-size: 2;
+}
+
+.codeGrid {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    min-width: max-content;
+    padding: var(--space-2) 0;
+}
+
+.codeLineNo {
+    padding: 0 var(--space-2);
+    border-right: 1px solid var(--ide-border-color);
+    color: var(--ide-muted-color);
+    text-align: right;
+    user-select: none;
+}
+
+.codeLine {
+    padding: 0 var(--space-3);
+    color: var(--ide-text-color);
     white-space: pre;
 }
 

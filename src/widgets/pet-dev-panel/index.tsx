@@ -533,7 +533,8 @@ export function PetDevPanelApp() {
         layoutMode,
         sceneOpen: !dock.layout.collapsed.scene,
         filesOpen: !dock.layout.collapsed.filesystem,
-        sidebarVisible: dock.layout.visible,
+        sidebarLeftVisible: dock.layout.visible.left,
+        sidebarRightVisible: dock.layout.visible.right,
         animationCount: draft.animations.length,
         selectedIndex,
         maximized,
@@ -557,7 +558,8 @@ export function PetDevPanelApp() {
         'view.code': () => setLayoutMode('code'),
         'view.scene': () => dock.toggleCard('scene'),
         'view.files': () => dock.toggleCard('filesystem'),
-        'view.sidebar': dock.toggleVisible,
+        'view.sidebarLeft': () => dock.toggleVisible('left'),
+        'view.sidebarRight': () => dock.toggleVisible('right'),
         'view.reset': dock.resetLayout,
         'navigate.next': () => selectAnimationOffset(1),
         'navigate.prev': () => selectAnimationOffset(-1),
@@ -648,6 +650,7 @@ export function PetDevPanelApp() {
                                 onActivateCard={dock.activateCard}
                                 onToggleCard={dock.toggleCard}
                                 onMoveCard={dock.moveCard}
+                                onMoveCardSide={dock.moveCardSide}
                                 onAddAnimation={addAnimation}
                                 onPreview={() => void windowService.showPetWindow()}
                             />
@@ -661,6 +664,9 @@ export function PetDevPanelApp() {
                         <span>{t('pet.studio.assetsCount', {count: draft.assets.length})}</span>
                         <span>{layoutMode === 'engine' ? t('pet.studio.layoutEngine') : t('pet.studio.layoutCode')}</span>
                         <span className={styles.statusSpacer}/>
+                        <span className={styles.statusMeta}>UTF-8</span>
+                        <span className={styles.statusMeta}>LF</span>
+                        <span className={styles.statusMeta}>2 spaces</span>
                         <span className={styles.statusExport} title={exportDir || undefined}>
                             {exportDir
                                 ? `${t('pet.studio.exportDir')}: ${exportDir}`

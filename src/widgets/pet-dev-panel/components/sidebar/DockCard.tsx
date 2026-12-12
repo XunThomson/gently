@@ -77,8 +77,8 @@ export function DockCard({
                     aria-expanded={!collapsed}
                     onClick={onToggle}
                 >
-                    {collapsed ? <IconChevronRight size={12}/> : <IconChevronDown size={12}/>}
                     <span className={styles.cardTitle}>{title}</span>
+                    {collapsed ? <IconChevronRight size={12}/> : <IconChevronDown size={12}/>}
                     <span className={styles.cardCount}>{count}</span>
                 </button>
                 {!collapsed && action && <div className={styles.cardAction}>{action}</div>}
