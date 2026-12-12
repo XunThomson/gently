@@ -1,32 +1,16 @@
-import {useRef, useState, type ReactNode} from 'react';
-import {
-    DndContext,
-    DragOverlay,
-    PointerSensor,
-    pointerWithin,
-    useDroppable,
-    useSensor,
-    useSensors,
-    type CollisionDetection,
-    type DragEndEvent,
-    type DragOverEvent,
-    type DragStartEvent,
-} from '@dnd-kit/core';
-import {
-    SortableContext,
-    useSortable,
-    verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
+import type {ReactNode} from 'react';
+import {useDroppable} from '@dnd-kit/core';
+import {SortableContext, useSortable, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
 import {useTranslation} from 'react-i18next';
 import {
-    ACTIVITY_GROUP_PREFIX,
-    activityGroupFromId,
-    activityGroupId,
-    findActivityGroup,
-    type ActivityGroupId,
+    activityZoneFor,
+    activityZoneId,
+    type ActivityGroups,
+    type ActivitySide,
+    type ActivitySlot,
+    type ActivityZoneId,
 } from './activityDock';
-import {useActivityDock} from './useActivityDock';
 import styles from './Sidebar.module.css';
 
 export interface ActivityItem {
@@ -37,28 +21,26 @@ export interface ActivityItem {
     /** 对应视图当前是否聚焦（侧边栏显示且是当前视图） */
     active?: boolean;
     onClick: () => void;
-    /** 首次使用 / 布局缺项时放到上组还是下组 */
-    group?: ActivityGroupId;
+    /** 首次使用 / 布局缺项时默认放在哪一侧、哪一组 */
+    side?: ActivitySide;
+    slot?: ActivitySlot;
 }
 
 export interface ActivityBarProps {
+    side: ActivitySide;
     items: ActivityItem[];
+    groups: ActivityGroups;
+    /** 拖拽中高亮的目标区 */
+    overZone: ActivityZoneId | null;
+    dragging: boolean;
+    onItemClick: (item: ActivityItem) => void;
 }
-
-/** 拖到侧边栏 / 活动栏之外松手即取消：只有指针命中图标或分组时才接受 */
-const activityCollision: CollisionDetection = (args) => {
-    if (!args.pointerCoordinates) return [];
-    const hits = pointerWithin(args);
-    if (hits.length === 0) return [];
-    const itemHit = hits.find((hit) => !String(hit.id).startsWith(ACTIVITY_GROUP_PREFIX));
-    return itemHit ? [itemHit] : hits;
-};
 
 function SortableActivity({item, onClick}: {item: ActivityItem; onClick: () => void}) {
     const {listeners, setNodeRef, transform, transition, isDragging} = useSortable({id: item.id});
     /*
      * 拖拽监听挂在包裹层，不挂按钮本身：
-     * - 按钮保留原生点击 / 键盘激活（活动栏图标首先是可点击按钮）；
+     * - 按钮保留原生点击 / 键盘激活（工具窗口按钮首先是可点击按钮）；
      * - 5px 才启动拖拽，普通点击不会变成拖动。
      */
     return (
@@ -88,30 +70,37 @@ function SortableActivity({item, onClick}: {item: ActivityItem; onClick: () => v
     );
 }
 
-function ActivityGroup({
-                           group,
-                           ids,
-                           items,
-                           overGroup,
-                           onItemClick,
-                       }: {
-    group: ActivityGroupId;
-    ids: string[];
+function ActivityZone({
+                          side,
+                          slot,
+                          groups,
+                          items,
+                          overZone,
+                          dragging,
+                          onItemClick,
+                      }: {
+    side: ActivitySide;
+    slot: ActivitySlot;
+    groups: ActivityGroups;
     items: Map<string, ActivityItem>;
-    overGroup: ActivityGroupId | null;
+    overZone: ActivityZoneId | null;
+    dragging: boolean;
     onItemClick: (item: ActivityItem) => void;
 }) {
-    const {setNodeRef, isOver} = useDroppable({id: activityGroupId(group)});
+    const zone = activityZoneFor(side, slot);
+    const {setNodeRef, isOver} = useDroppable({id: activityZoneId(zone)});
+    const ids = groups[zone];
 
     return (
         <div
             ref={setNodeRef}
             className={styles.activityGroup}
-            data-group={group}
-            data-over={isOver || overGroup === group || undefined}
+            data-side={side}
+            data-slot={slot}
+            data-over={isOver || overZone === zone || undefined}
         >
             <SortableContext
-                id={activityGroupId(group)}
+                id={activityZoneId(zone)}
                 items={ids}
                 strategy={verticalListSortingStrategy}
             >
@@ -127,95 +116,54 @@ function ActivityGroup({
                     );
                 })}
             </SortableContext>
-            {ids.length === 0 && <span className={styles.activityEmpty} aria-hidden="true"/>}
+            {ids.length === 0 && dragging && (
+                <span className={styles.activityEmpty} aria-hidden="true"/>
+            )}
         </div>
     );
 }
 
 /**
- * 最左侧图标导航栏（VS Code 式活动栏）。
+ * 单侧工具窗口条（左 / 右共用）。
  *
- * 图标可在上组 / 下组之间拖动换位（布局持久化），按钮本身仍负责切换视图。
- * 点击当前视图的图标会收起整个侧边栏（由 `activateCard` 决定）。
+ * 只负责渲染某一侧的上下两个区；拖拽的 DndContext 由 `VisualEditor` 持有，
+ * 这样左侧图标才能拖到右侧。
  */
-export function ActivityBar({items}: ActivityBarProps) {
+export function ActivityBar({
+                                side,
+                                items,
+                                groups,
+                                overZone,
+                                dragging,
+                                onItemClick,
+                            }: ActivityBarProps) {
     const {t} = useTranslation();
-    const {groups, move} = useActivityDock(
-        items.map((item) => ({id: item.id, group: item.group})),
-    );
-    const [activeId, setActiveId] = useState<string | null>(null);
-    const [overGroup, setOverGroup] = useState<ActivityGroupId | null>(null);
-    const suppressClick = useRef(false);
-
-    const sensors = useSensors(
-        useSensor(PointerSensor, {activationConstraint: {distance: 5}}),
-    );
-
     const itemMap = new Map(items.map((item) => [item.id, item]));
-    const activeItem = activeId ? itemMap.get(activeId) ?? null : null;
-
-    const finishDrag = () => {
-        setActiveId(null);
-        setOverGroup(null);
-        /* 拖拽结束后浏览器还会补一次 click，延后一拍再恢复点击 */
-        window.setTimeout(() => {
-            suppressClick.current = false;
-        }, 0);
-    };
-
-    const handleDragStart = (event: DragStartEvent) => {
-        setActiveId(String(event.active.id));
-        setOverGroup(null);
-        suppressClick.current = true;
-    };
-
-    const handleDragOver = (event: DragOverEvent) => {
-        const over = event.over;
-        if (!over) {
-            setOverGroup(null);
-            return;
-        }
-        const id = String(over.id);
-        setOverGroup(activityGroupFromId(id) ?? findActivityGroup(groups, id));
-    };
-
-    const handleDragEnd = (event: DragEndEvent) => {
-        const {active, over} = event;
-        if (over) move(String(active.id), String(over.id));
-        finishDrag();
-    };
-
-    const handleItemClick = (item: ActivityItem) => {
-        if (suppressClick.current) return;
-        item.onClick();
-    };
-
-    const renderGroup = (group: ActivityGroupId) => (
-        <ActivityGroup
-            group={group}
-            ids={groups[group]}
-            items={itemMap}
-            overGroup={overGroup}
-            onItemClick={handleItemClick}
-        />
-    );
 
     return (
-        <DndContext
-            sensors={sensors}
-            collisionDetection={activityCollision}
-            onDragStart={handleDragStart}
-            onDragOver={handleDragOver}
-            onDragEnd={handleDragEnd}
-            onDragCancel={finishDrag}
+        <nav
+            className={styles.activityBar}
+            data-side={side}
+            aria-label={t(side === 'left' ? 'pet.studio.activity.leftBar' : 'pet.studio.activity.rightBar')}
         >
-            <nav className={styles.activityBar} aria-label={t('pet.studio.activity.label')}>
-                {renderGroup('top')}
-                {renderGroup('bottom')}
-            </nav>
-            <DragOverlay>
-                {activeItem && <div className={styles.activityOverlay}>{activeItem.icon}</div>}
-            </DragOverlay>
-        </DndContext>
+            <ActivityZone
+                side={side}
+                slot="top"
+                groups={groups}
+                items={itemMap}
+                overZone={overZone}
+                dragging={dragging}
+                onItemClick={onItemClick}
+            />
+            <ActivityZone
+                side={side}
+                slot="bottom"
+                groups={groups}
+                items={itemMap}
+                overZone={overZone}
+                dragging={dragging}
+                onItemClick={onItemClick}
+            />
+        </nav>
     );
 }

@@ -148,7 +148,8 @@
         "resizeAreas": "调整上下区域高度"
       },
       "activity": {
-        "label": "活动栏",
+        "leftBar": "左侧图标栏",
+        "rightBar": "右侧图标栏",
         "scene": "场景树",
         "files": "文件树",
         "assets": "素材",
@@ -156,6 +157,8 @@
       },
       "stageTitle": "运行时预览",
       "stageHint": "选择动画后，运行时视口会在这里渲染；本轮先完成顶部菜单与侧边栏。",
+      "editorTabs": "编辑器标签",
+      "editorPreviewTab": "预览",
       "console": "控制台",
       "consoleEmpty": "暂无输出",
       "cond": {

@@ -153,7 +153,76 @@
     min-height: 0;
 }
 
-/* ---------- 舞台 / 控制台 / 右栏（后续运行时视口与属性检查器的落点） ---------- */
+/* 拖拽活动栏图标时跟随指针的浮层 */
+.activityOverlay {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--ide-activity-button-size);
+    height: var(--ide-activity-button-size);
+    border: 1px solid var(--ide-accent-color);
+    border-radius: var(--radius-sm);
+    background: var(--ide-panel-bg);
+    box-shadow: var(--ide-panel-shadow);
+    color: var(--ide-text-color);
+}
+
+/* ---------- 编辑器标签（JetBrains 风格） ---------- */
+
+.editorTabs {
+    display: flex;
+    align-items: stretch;
+    box-sizing: border-box;
+    height: 100%;
+    overflow-x: auto;
+    background: var(--ide-chrome-bg);
+    border-bottom: 1px solid var(--ide-border-color);
+    user-select: none;
+}
+
+.editorTab {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-1);
+    height: 100%;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-top: 2px solid transparent;
+    background: transparent;
+    color: var(--ide-muted-color);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.editorTab svg {
+    flex: none;
+    color: var(--ide-muted-color);
+}
+
+.editorTab:hover {
+    background: var(--ide-hover-bg);
+    color: var(--ide-text-color);
+}
+
+.editorTab[data-active='true'] {
+    border-top-color: var(--ide-accent-color);
+    background: var(--ide-editor-bg);
+    color: var(--ide-text-color);
+}
+
+.editorTab[data-active='true'] svg {
+    color: var(--ide-text-color);
+}
+
+.editorTab:focus-visible {
+    outline: 1px solid var(--ide-accent-color);
+    outline-offset: -1px;
+}
+
+/* ---------- 舞台 / 控制台（后续运行时视口与属性检查器的落点） ---------- */
 
 .stage {
     display: flex;
@@ -225,11 +294,10 @@
     height: var(--ide-section-header-height);
     padding: 0 var(--space-2);
     border-bottom: 1px solid var(--ide-border-color);
-    color: var(--ide-muted-color);
+    background: var(--ide-chrome-bg);
+    color: var(--ide-text-color);
     font-size: var(--ide-section-header-font-size);
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-weight: var(--font-weight-medium);
 }
 
 .consoleEmpty {
@@ -237,13 +305,6 @@
     padding: var(--space-2);
     color: var(--ide-muted-color);
     font-size: var(--font-size-xs);
-}
-
-.rightRail {
-    box-sizing: border-box;
-    height: 100%;
-    background: var(--ide-chrome-bg);
-    border-left: 1px solid var(--ide-border-color);
 }
 
 

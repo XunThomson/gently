@@ -22,6 +22,14 @@ export const DOCK_CARDS: DockCardDef[] = [
     {id: 'filesystem', titleKey: 'pet.studio.sidebar.files'},
 ];
 
+/**
+ * 侧边栏同时展开的上限。
+ *
+ * 目前是固定值（为了可读性），后续接入设置项时替换成用户配置即可；
+ * 所有展开入口（活动栏 / 卡片标题 / View 菜单）都经过同一套限制逻辑。
+ */
+export const DOCK_MAX_EXPANDED = 2;
+
 export interface DockLayoutState {
     top: DockCardId[];
     bottom: DockCardId[];
@@ -31,6 +39,8 @@ export interface DockLayoutState {
     visible: boolean;
     /** 活动栏当前聚焦的视图；决定「再点一次收起侧边栏」和高亮 */
     focused: DockCardId;
+    /** 最近使用的视图（MRU）：展开第三张卡片时优先收起最久未用的一张 */
+    recent: DockCardId[];
 }
 
 /** 区域 droppable id 前缀：与卡片 id 区分，拖到空白区域时直接追加到末尾 */
@@ -53,10 +63,89 @@ export function isDockCardId(value: string): value is DockCardId {
 export const DEFAULT_DOCK_LAYOUT: DockLayoutState = {
     top: ['scene', 'assets'],
     bottom: ['filesystem'],
-    collapsed: {scene: false, assets: false, filesystem: false},
+    /* 默认只展开两张：场景 + 文件系统；素材折叠，避免首屏三个容器挤在一起 */
+    collapsed: {scene: false, assets: true, filesystem: false},
     visible: true,
     focused: 'scene',
+    recent: ['scene', 'filesystem', 'assets'],
 };
+
+const ALL_CARD_IDS: DockCardId[] = DOCK_CARDS.map((card) => card.id);
+
+function touchRecent(recent: DockCardId[], id: DockCardId): DockCardId[] {
+    return [id, ...recent.filter((item) => item !== id)];
+}
+
+function normalizeRecent(
+    value: unknown,
+    areas: { top: DockCardId[]; bottom: DockCardId[] },
+    focused: DockCardId,
+): DockCardId[] {
+    const seen = new Set<DockCardId>();
+    const next: DockCardId[] = [];
+    const push = (id: DockCardId) => {
+        if (seen.has(id)) return;
+        seen.add(id);
+        next.push(id);
+    };
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            if (typeof item === 'string' && isDockCardId(item)) push(item);
+        }
+    }
+    push(focused);
+    for (const id of [...areas.top, ...areas.bottom, ...ALL_CARD_IDS]) push(id);
+    return next;
+}
+
+/** 超过展开上限时，保留聚焦项 + 最近使用项，其余折叠 */
+export function enforceDockLimit(layout: DockLayoutState): DockLayoutState {
+    const expanded = ALL_CARD_IDS.filter((id) => !layout.collapsed[id]);
+    if (expanded.length <= DOCK_MAX_EXPANDED) return layout;
+
+    const order = [layout.focused, ...layout.recent, ...expanded];
+    const keep: DockCardId[] = [];
+    for (const id of order) {
+        if (!expanded.includes(id) || keep.includes(id)) continue;
+        keep.push(id);
+        if (keep.length >= DOCK_MAX_EXPANDED) break;
+    }
+    const collapsed = {...layout.collapsed};
+    for (const id of expanded) {
+        if (!keep.includes(id)) collapsed[id] = true;
+    }
+    return {...layout, collapsed};
+}
+
+/** 展开一张卡片：更新 MRU；若超过上限，收起最久未用的另一张 */
+export function expandDockCard(layout: DockLayoutState, id: DockCardId): DockLayoutState {
+    const recent = touchRecent(layout.recent, id);
+    if (!layout.collapsed[id]) {
+        return {...layout, focused: id, recent};
+    }
+
+    const collapsed = {...layout.collapsed, [id]: false};
+    const expanded = ALL_CARD_IDS.filter((card) => !collapsed[card]);
+    const keep: DockCardId[] = [id];
+    for (const card of recent) {
+        if (card === id || collapsed[card]) continue;
+        keep.push(card);
+        if (keep.length >= DOCK_MAX_EXPANDED) break;
+    }
+    for (const card of expanded) {
+        if (keep.length >= DOCK_MAX_EXPANDED) break;
+        if (!keep.includes(card)) keep.push(card);
+    }
+    for (const card of expanded) {
+        if (!keep.includes(card)) collapsed[card] = true;
+    }
+    return {...layout, collapsed, focused: id, recent};
+}
+
+export function collapseDockCard(layout: DockLayoutState, id: DockCardId): DockLayoutState {
+    if (layout.collapsed[id]) return layout;
+    return {...layout, collapsed: {...layout.collapsed, [id]: true}};
+}
 
 export function findDockArea(layout: DockLayoutState, cardId: DockCardId): DockAreaId | null {
     if (layout.top.includes(cardId)) return 'top';
@@ -94,7 +183,7 @@ function normalizeAreas(layout: Partial<DockLayoutState>): {
 export function normalizeDockLayout(value: unknown): DockLayoutState | null {
     if (!value || typeof value !== 'object') return null;
     const record = value as Partial<DockLayoutState>;
-    const collapsed: Record<DockCardId, boolean> = {scene: false, assets: false, filesystem: false};
+    const collapsed: Record<DockCardId, boolean> = {...DEFAULT_DOCK_LAYOUT.collapsed};
     if (record.collapsed && typeof record.collapsed === 'object') {
         for (const card of DOCK_CARDS) {
             collapsed[card.id] = record.collapsed[card.id] === true;
@@ -105,12 +194,13 @@ export function normalizeDockLayout(value: unknown): DockLayoutState | null {
         typeof record.focused === 'string' && isDockCardId(record.focused)
             ? record.focused
             : 'scene';
-    return {
+    return enforceDockLimit({
         ...areas,
         collapsed,
         visible: record.visible !== false,
         focused,
-    };
+        recent: normalizeRecent(record.recent, areas, focused),
+    });
 }
 
 const STORAGE_KEY = 'gently:pet-studio:dock-layout';

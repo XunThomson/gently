@@ -1,43 +1,63 @@
 /**
- * 活动栏图标的分组布局：上组 / 下组，可拖拽互换。
+ * 活动栏图标的分组布局：左 / 右两侧 × 上 / 下两组，可跨区拖拽。
  *
- * 只保存图标 id 与分组；图标、文案、点击行为仍由调用方提供，
+ * 只保存图标 id 与所在区；图标、文案、点击行为仍由调用方提供，
  * 因此新增 / 删除图标只需要改 `items`，旧布局会自动归一化。
  */
 
-export type ActivityGroupId = 'top' | 'bottom';
+export type ActivitySide = 'left' | 'right';
+export type ActivitySlot = 'top' | 'bottom';
+export type ActivityZoneId = `${ActivitySide}-${ActivitySlot}`;
+
+export const ACTIVITY_ZONES: ActivityZoneId[] = [
+    'left-top',
+    'left-bottom',
+    'right-top',
+    'right-bottom',
+];
 
 export interface ActivityGroups {
-    top: string[];
-    bottom: string[];
+    'left-top': string[];
+    'left-bottom': string[];
+    'right-top': string[];
+    'right-bottom': string[];
 }
 
 export interface ActivityDockEntry {
     id: string;
-    /** 默认分组；首次使用或旧布局缺项时按它补齐 */
-    group?: ActivityGroupId;
+    /** 默认所在侧；首次使用或旧布局缺项时按它补齐 */
+    side?: ActivitySide;
+    /** 默认所在组 */
+    slot?: ActivitySlot;
 }
 
-export const ACTIVITY_GROUP_PREFIX = 'activity-group:';
+export const ACTIVITY_ZONE_PREFIX = 'activity-zone:';
 
-export function activityGroupId(group: ActivityGroupId): string {
-    return `${ACTIVITY_GROUP_PREFIX}${group}`;
+export function activityZoneId(zone: ActivityZoneId): string {
+    return `${ACTIVITY_ZONE_PREFIX}${zone}`;
 }
 
-export function activityGroupFromId(id: string): ActivityGroupId | null {
-    if (id === activityGroupId('top')) return 'top';
-    if (id === activityGroupId('bottom')) return 'bottom';
-    return null;
+export function activityZoneFromId(id: string): ActivityZoneId | null {
+    const value = id.startsWith(ACTIVITY_ZONE_PREFIX) ? id.slice(ACTIVITY_ZONE_PREFIX.length) : '';
+    return (ACTIVITY_ZONES as string[]).includes(value) ? (value as ActivityZoneId) : null;
+}
+
+export function activityZoneFor(side: ActivitySide, slot: ActivitySlot): ActivityZoneId {
+    return `${side}-${slot}`;
+}
+
+function emptyGroups(): ActivityGroups {
+    return {'left-top': [], 'left-bottom': [], 'right-top': [], 'right-bottom': []};
+}
+
+function defaultZone(entry: ActivityDockEntry): ActivityZoneId {
+    return activityZoneFor(entry.side ?? 'left', entry.slot ?? 'top');
 }
 
 export function defaultActivityGroups(entries: ActivityDockEntry[]): ActivityGroups {
-    const top: string[] = [];
-    const bottom: string[] = [];
-    for (const entry of entries) {
-        if (entry.group === 'bottom') bottom.push(entry.id);
-        else top.push(entry.id);
-    }
-    return {top, bottom};
+    const groups = emptyGroups();
+    for (const entry of entries) groups[defaultZone(entry)].push(entry.id);
+    return groups;
 }
 
 /** 去重 / 去未知 id / 补齐缺项（以后增删图标时旧布局仍可用） */
@@ -47,29 +67,28 @@ export function normalizeActivityGroups(
 ): ActivityGroups {
     const known = new Set(entries.map((entry) => entry.id));
     const seen = new Set<string>();
-    const take = (list: unknown): string[] => {
-        if (!Array.isArray(list)) return [];
-        const next: string[] = [];
+    const groups = emptyGroups();
+    const record = value && typeof value === 'object' ? (value as Partial<ActivityGroups>) : {};
+
+    for (const zone of ACTIVITY_ZONES) {
+        const list = record[zone];
+        if (!Array.isArray(list)) continue;
         for (const item of list) {
             if (typeof item !== 'string' || !known.has(item) || seen.has(item)) continue;
             seen.add(item);
-            next.push(item);
+            groups[zone].push(item);
         }
-        return next;
-    };
+    }
 
-    const record = value && typeof value === 'object' ? (value as Partial<ActivityGroups>) : {};
-    const top = take(record.top);
-    const bottom = take(record.bottom);
     for (const entry of entries) {
         if (seen.has(entry.id)) continue;
         seen.add(entry.id);
-        (entry.group === 'bottom' ? bottom : top).push(entry.id);
+        groups[defaultZone(entry)].push(entry.id);
     }
-    return {top, bottom};
+    return groups;
 }
 
-const STORAGE_KEY = 'gently:pet-studio:activity-groups';
+const STORAGE_KEY = 'gently:pet-studio:activity-zones';
 
 export function loadActivityGroups(entries: ActivityDockEntry[]): ActivityGroups {
     if (typeof window === 'undefined') return defaultActivityGroups(entries);
@@ -91,9 +110,10 @@ export function saveActivityGroups(groups: ActivityGroups): void {
     }
 }
 
-export function findActivityGroup(groups: ActivityGroups, id: string): ActivityGroupId | null {
-    if (groups.top.includes(id)) return 'top';
-    if (groups.bottom.includes(id)) return 'bottom';
+export function findActivityZone(groups: ActivityGroups, id: string): ActivityZoneId | null {
+    for (const zone of ACTIVITY_ZONES) {
+        if (groups[zone].includes(id)) return zone;
+    }
     return null;
 }
 
@@ -103,18 +123,18 @@ export function moveActivityItem(
     activeId: string,
     overId: string,
 ): ActivityGroups {
-    const from = findActivityGroup(groups, activeId);
+    const from = findActivityZone(groups, activeId);
     if (!from) return groups;
 
-    const overGroup = activityGroupFromId(overId);
-    let to: ActivityGroupId;
+    const overZone = activityZoneFromId(overId);
+    let to: ActivityZoneId;
     let toIndex: number;
 
-    if (overGroup) {
-        to = overGroup;
+    if (overZone) {
+        to = overZone;
         toIndex = groups[to].length;
     } else {
-        const owner = findActivityGroup(groups, overId);
+        const owner = findActivityZone(groups, overId);
         if (!owner) return groups;
         to = owner;
         toIndex = groups[to].indexOf(overId);
@@ -136,10 +156,9 @@ export function moveActivityItem(
 }
 
 export function sameActivityGroups(a: ActivityGroups, b: ActivityGroups): boolean {
-    return (
-        a.top.length === b.top.length &&
-        a.bottom.length === b.bottom.length &&
-        a.top.every((id, index) => b.top[index] === id) &&
-        a.bottom.every((id, index) => b.bottom[index] === id)
+    return ACTIVITY_ZONES.every(
+        (zone) =>
+            a[zone].length === b[zone].length &&
+            a[zone].every((id, index) => b[zone][index] === id),
     );
 }

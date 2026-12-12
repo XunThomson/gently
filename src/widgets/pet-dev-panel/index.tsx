@@ -643,6 +643,7 @@ export function PetDevPanelApp() {
                                 selectedAnimationId={selectedAnimationId}
                                 onSelectAnimation={setSelectedAnimationId}
                                 layoutMode={layoutMode}
+                                onLayoutModeChange={setLayoutMode}
                                 dock={dock.layout}
                                 onActivateCard={dock.activateCard}
                                 onToggleCard={dock.toggleCard}

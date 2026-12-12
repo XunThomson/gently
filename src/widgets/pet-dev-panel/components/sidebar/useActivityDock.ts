@@ -16,7 +16,9 @@ import {
  * 避免每帧都 setState。
  */
 export function useActivityDock(entries: ActivityDockEntry[]) {
-    const signature = entries.map((entry) => `${entry.id}:${entry.group ?? 'top'}`).join('|');
+    const signature = entries
+        .map((entry) => `${entry.id}:${entry.side ?? 'left'}:${entry.slot ?? 'top'}`)
+        .join('|');
     const entriesRef = useRef(entries);
     entriesRef.current = entries;
 

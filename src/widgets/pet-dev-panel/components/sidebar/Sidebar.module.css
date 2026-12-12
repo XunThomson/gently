@@ -17,6 +17,12 @@
     background: var(--ide-chrome-bg);
 }
 
+/* 右侧工具窗口条：边框换到左边 */
+.activityBar[data-side='right'] {
+    border-right: 0;
+    border-left: 1px solid var(--ide-border-color);
+}
+
 .activityGroup {
     display: flex;
     flex: 1 1 0;
@@ -30,7 +36,7 @@
     touch-action: none;
 }
 
-.activityGroup[data-group='bottom'] {
+.activityGroup[data-slot='bottom'] {
     justify-content: flex-end;
 }
 
@@ -81,24 +87,21 @@
     color: var(--ide-active-text-color);
 }
 
+/* JetBrains 工具窗口按钮：激活时在内侧画一条蓝色强调线 */
+.activityBar[data-side='left'] .activityButton[data-active='true'] {
+    box-shadow: inset 2px 0 0 var(--ide-accent-color);
+}
+
+.activityBar[data-side='right'] .activityButton[data-active='true'] {
+    box-shadow: inset -2px 0 0 var(--ide-accent-color);
+}
+
 .activityButton:focus-visible {
     outline: 1px solid var(--ide-accent-color);
     outline-offset: -1px;
 }
 
-/* 拖拽活动栏图标时跟随指针的浮层 */
-.activityOverlay {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--ide-activity-button-size);
-    height: var(--ide-activity-button-size);
-    border: 1px solid var(--ide-accent-color);
-    border-radius: var(--radius-sm);
-    background: var(--ide-panel-bg);
-    box-shadow: var(--ide-panel-shadow);
-    color: var(--ide-text-color);
-}
+/* 拖拽活动栏图标时跟随指针的浮层由编辑器外壳统一渲染（见 pet-dev-panel.module.css） */
 
 /* ---------- 侧边栏容器 / 停靠区 ---------- */
 
@@ -281,7 +284,9 @@
     align-items: center;
     gap: 2px;
     height: var(--ide-section-header-height);
-    padding: 0 var(--space-1);
+    padding: 0 var(--space-2);
+    background: var(--ide-chrome-bg);
+    border-bottom: 1px solid var(--ide-border-color);
     user-select: none;
 }
 
@@ -333,14 +338,14 @@
     padding: 0 2px;
     border: 0;
     background: transparent;
-    color: var(--ide-muted-color);
+    color: var(--ide-text-color);
     font: inherit;
     text-align: left;
     cursor: pointer;
 }
 
 .cardToggle:hover {
-    color: var(--ide-text-color);
+    color: var(--ide-active-text-color);
 }
 
 .cardToggle:focus-visible {
@@ -350,20 +355,19 @@
 
 .cardTitle {
     overflow: hidden;
+    color: var(--ide-text-color);
     font-size: var(--ide-section-header-font-size);
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: 0.08em;
+    font-weight: var(--font-weight-medium);
     text-overflow: ellipsis;
-    text-transform: uppercase;
     white-space: nowrap;
 }
 
 .cardCount {
     flex: none;
     margin-left: 2px;
-    font-size: var(--ide-section-header-font-size);
+    color: var(--ide-muted-color);
+    font-size: var(--font-size-xs);
     font-variant-numeric: tabular-nums;
-    opacity: 0.8;
 }
 
 .cardAction {
@@ -461,6 +465,8 @@
 }
 
 .treeRow[data-selected='true'] {
+    margin: 0 var(--space-1);
+    border-radius: var(--radius-sm);
     background: var(--ide-active-bg);
     color: var(--ide-active-text-color);
 }

@@ -148,7 +148,8 @@
         "resizeAreas": "Resize the top and bottom areas"
       },
       "activity": {
-        "label": "Activity bar",
+        "leftBar": "Left icon bar",
+        "rightBar": "Right icon bar",
         "scene": "Scene tree",
         "files": "File tree",
         "assets": "Assets",
@@ -156,6 +157,8 @@
       },
       "stageTitle": "Runtime preview",
       "stageHint": "Once an animation is selected, the runtime viewport will render here — the top menu and sidebar come first.",
+      "editorTabs": "Editor tabs",
+      "editorPreviewTab": "Preview",
       "console": "Console",
       "consoleEmpty": "No output yet",
       "cond": {

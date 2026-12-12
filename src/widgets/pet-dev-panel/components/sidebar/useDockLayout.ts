@@ -1,6 +1,8 @@
 import {useCallback, useEffect, useState} from 'react';
 import {
     DEFAULT_DOCK_LAYOUT,
+    collapseDockCard,
+    expandDockCard,
     loadDockLayout,
     moveDockCard,
     saveDockLayout,
@@ -9,10 +11,11 @@ import {
 } from './dock';
 
 /**
- * 侧边栏停靠状态：区域顺序 + 折叠态，变更自动持久化。
+ * 侧边栏停靠状态：区域顺序 + 折叠态 + 可见性，变更自动持久化。
  *
- * 放在页面层（`PetDevPanelApp`）持有，View 菜单与活动栏、拖拽共用同一份状态，
- * 不存在「菜单改了、侧边栏没同步」的副本。
+ * 所有「展开」都走 `expandDockCard`：它会更新 MRU，并在超过
+ * `DOCK_MAX_EXPANDED` 时收起最久未用的一张。后续把上限接进设置时，
+ * 只需要改这一处入口。
  */
 export function useDockLayout() {
     const [layout, setLayout] = useState<DockLayoutState>(() => loadDockLayout());
@@ -22,16 +25,11 @@ export function useDockLayout() {
     }, [layout]);
 
     const toggleCard = useCallback((id: DockCardId) => {
-        setLayout((prev) => {
-            const collapsed = !prev.collapsed[id];
-            return {
-                ...prev,
-                collapsed: {...prev.collapsed, [id]: collapsed},
-                /* 展开时顺带显示侧边栏并聚焦到这张卡；收起时不动可见性 */
-                visible: collapsed ? prev.visible : true,
-                focused: collapsed ? prev.focused : id,
-            };
-        });
+        setLayout((prev) =>
+            prev.collapsed[id]
+                ? {...expandDockCard(prev, id), visible: true}
+                : collapseDockCard(prev, id),
+        );
     }, []);
 
     /**
@@ -42,37 +40,20 @@ export function useDockLayout() {
      */
     const activateCard = useCallback((id: DockCardId) => {
         setLayout((prev) => {
-            if (!prev.visible) {
-                return {
-                    ...prev,
-                    visible: true,
-                    focused: id,
-                    collapsed: {...prev.collapsed, [id]: false},
-                };
-            }
+            if (!prev.visible) return {...expandDockCard(prev, id), visible: true};
             if (prev.focused === id && !prev.collapsed[id]) {
                 return {...prev, visible: false};
             }
-            return {
-                ...prev,
-                focused: id,
-                collapsed: {...prev.collapsed, [id]: false},
-            };
+            return expandDockCard(prev, id);
         });
     }, []);
 
     const toggleVisible = useCallback(() => {
-        setLayout((prev) => {
-            const visible = !prev.visible;
-            return {
-                ...prev,
-                visible,
-                /* 重新显示时保证聚焦的视图是展开的，否则会出现「显示了但什么都没有」 */
-                collapsed: visible
-                    ? {...prev.collapsed, [prev.focused]: false}
-                    : prev.collapsed,
-            };
-        });
+        setLayout((prev) =>
+            prev.visible
+                ? {...prev, visible: false}
+                : {...expandDockCard(prev, prev.focused), visible: true},
+        );
     }, []);
 
     const moveCard = useCallback((activeId: string, overId: string) => {
