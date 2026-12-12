@@ -158,3 +158,18 @@
         display: none;
     }
 }
+
+/* 通用模式下，无 centerSlot 时占满剩余空间，把 window 控制推到最右 */
+.toolbarSpacer {
+    flex: 1;
+    min-width: 0;
+}
+
+/* 通用模式下，有 centerSlot 时占据剩余空间，内容居中 */
+.toolbarCenter {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+}
