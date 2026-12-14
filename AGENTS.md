@@ -1,6 +1,6 @@
 # AGENTS.md — gently
 
-> Agent 唯一入口：目标、阅读顺序、完成标准、红线。细则在 `docs/CONVENTIONS.md`（19 条硬约束、完成标准、完整命令）；文档地图在 `docs/README.md`。
+> Agent 唯一入口：目标、阅读顺序、完成标准、红线。细则在 `docs/CONVENTIONS.md`（20 条硬约束、完成标准、完整命令）；文档地图在 `docs/README.md`。
 
 ## 0. 文档检索协议（先读索引，不先读全文）
 
@@ -40,7 +40,7 @@
 | 1 | `src/config/theme/theme.config.json` | 全部 UI 样式元数据（颜色/尺寸/字体/圆角/动效/度量） |
 | 2 | `src/theme/` → `src/store/` | 主题解析为 CSS 变量；集中式状态（切片 + actions + selector hooks） |
 | 3 | `src/services/` | 数据门面（曲库 / 本地库 / 窗口能力）——接入时只改这里 |
-| 4 | `src/plugins/` → `src/components/` → `src/views/` | 音源契约；布局/ui/shell 组件；页面 |
+| 4 | `src/plugins/` → `src/components/` → `src/design/` → `src/views/` | 音源契约；布局/ui/shell 组件；设计系统公共入口 + Slot 注册表；页面 |
 | 5 | `docs/contracts/local-core-api.md` → `src/api/index.ts` | 核心契约（命令/事件/错误码/插件/皮肤）与其前端类型 |
 | 6 | `docs/ARCHITECTURE.md`、`docs/CONVENTIONS.md`、`docs/gotchas/README.md` | 架构与数据流；编码细则；坑（按 §0 分层加载） |
 
@@ -53,6 +53,7 @@
 3. **同一算法只允许一份实现**；前端只做 UI 与渲染，数据处理与算法归本机核心。
 4. **开发内容不进生产**：开发期功能先登记 `src/config/devFeatures.ts`，生产构建不注册路由/入口/窗口/chunk。
 5. **不引入服务器依赖**；**危险操作走 `useConfirm()`**；**第三方资源保持中立**（ADR 0005，不预置、不推荐）。
+6. **界面扩展只走 Slot 注册表**：新 UI 在 `src/design` 注册到已声明槽位，基础控件从 `src/design` 公共入口取，不许手写裸交互 HTML/重造控件；`pnpm check:ui` 守卫（细则 [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md)）。
 
 ## 4. 完成标准（全文见 [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) §2）
 
@@ -64,7 +65,7 @@
 
 ```bash
 pnpm verify          # 一次跑完：docs:check + typecheck(含 Electron) + smoke + 契约 + 可达性 + cargo test + check:pet
-pnpm typecheck       # 或 pnpm smoke / check:contract / check:reachability / check:pet / docs:check
+pnpm typecheck       # 或 pnpm smoke / check:contract / check:reachability / check:ui / check:pet / docs:check
 pnpm dev / tauri dev / electron:dev          # 浏览器预览 / 桌面端 / Electron 宿主
 pnpm build / package:portable / build:android # 构建 / 便携版 zip / 安卓 APK
 pnpm ui:capture -- -Launch -AssertRendered    # 打包版截图（仅 Windows）

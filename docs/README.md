@@ -31,7 +31,8 @@ tldr: 先读 AGENTS.md §0 → 本页 → 只打开 1–2 份相关文档；逐�
 | 文档 | 作用 | 什么时候读 |
 |---|---|---|
 | [`AGENTS.md`](../AGENTS.md) | 协作入口、硬约束、检索协议 | 每次会话 |
-| [`CONVENTIONS.md`](CONVENTIONS.md) | 19 条硬约束全文、每类操作的完成标准、完整命令表 | 改代码前 / 不确定做法时 |
+| [`CONVENTIONS.md`](CONVENTIONS.md) | 20 条硬约束全文、每类操作的完成标准、完整命令表 | 改代码前 / 不确定做法时 |
+| [`DESIGN-SYSTEM.md`](DESIGN-SYSTEM.md) | 设计系统公共入口与 Slot 注册表（UI 扩展唯一合法路径、贡献流程、`check:ui` 守卫） | 改 UI / 加界面扩展 / 让模型写前端前 |
 | [`contracts/local-core-api.md`](contracts/local-core-api.md) | 81 条命令 / 9 类事件 / 错误码的总索引与分册导航 | 改命令、事件、存储、插件、皮肤（先看这一册） |
 | 契约分册 | [信封与事件](contracts/envelope-errors-events.md) · [system/plugin](contracts/commands-system-plugin.md) · [catalog/library](contracts/commands-catalog-library.md) · [播放/推荐](contracts/commands-playback-recommend.md) · [宿主层/导入](contracts/commands-host-and-import.md) · [插件 ABI](contracts/plugin-abi.md) · [权限/订阅](contracts/plugin-permissions-subscriptions.md) · [媒体/皮肤/存储](contracts/media-skin-storage.md) | 查某条命令 / 事件 / 错误码的细节 |
 | [`contracts/pet-core-api.md`](contracts/pet-core-api.md) | `pet.*` 命名空间、错误码、宠物包边界 | 改宠物核心 |

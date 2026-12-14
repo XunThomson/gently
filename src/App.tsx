@@ -4,7 +4,7 @@ import {LMRLayout, TMBLayout} from "./components/layout";
 import {BackgroundVideo} from "./components/shell/background";
 import {MiniPlayer} from "./components/shell/mini-player";
 import {MobileShell} from "./components/shell/mobile";
-import {ConfirmHost} from "./components/ui/dialog";
+import {Slot} from "./design";
 import {RouteError} from "./components/ui/route-error";
 import {TitleBar} from "./components/shell/title-bar";
 import {Sidebar} from "./components/shell/sidebar";
@@ -204,7 +204,7 @@ export default function App() {
                 <div className="app__content">
                     <MobileShell/>
                 </div>
-                <ConfirmHost/>
+                <Slot name="shell.overlays"/>
                 <div className="app__screen-dim" style={{opacity: screenDim / 100}} aria-hidden="true"/>
             </div>
         );
@@ -224,7 +224,7 @@ export default function App() {
                         <Outlet/>
                     </RouteError>
                 </div>
-                <ConfirmHost/>
+                <Slot name="shell.overlays"/>
                 <div className="app__screen-dim" style={{opacity: screenDim / 100}} aria-hidden="true"/>
             </div>
         );
@@ -237,7 +237,7 @@ export default function App() {
                 <div className="app__content">
                     <MiniPlayer onExpand={restoreFull}/>
                 </div>
-                <ConfirmHost/>
+                <Slot name="shell.overlays"/>
                 <div className="app__screen-dim" style={{opacity: screenDim / 100}} aria-hidden="true"/>
             </div>
         );
@@ -255,7 +255,12 @@ export default function App() {
                         main: {size: "ratio", value: 1, resizable: false},
                         bottom: {size: "fixed", value: playerBar.height, resizable: false, scroll: false},
                     }}
-                    top={<TitleBar compact={compact}/>}
+                    top={
+                        <TitleBar
+                            compact={compact}
+                            extraActions={<Slot name="shell.titlebar.actions"/>}
+                        />
+                    }
                     main={
                         <LMRLayout
                             config={{
@@ -282,8 +287,8 @@ export default function App() {
                 />
             </div>
 
-            {/* 全局二次确认（危险操作）：由 useConfirm() 触发 */}
-            <ConfirmHost/>
+            {/* 全局二次确认（危险操作）：由 useConfirm() 触发；具体宿主由 shell.overlays 槽位贡献 */}
+            <Slot name="shell.overlays"/>
 
             {/* 宠物宿主：只在开发名单开启时存在（生产不产出宠物 chunk） */}
             {PetHost && (

@@ -46,6 +46,7 @@ const steps = [
     {name: '文档结构与预算（verify:docs）', command: 'pnpm', args: ['run', 'verify:docs']},
     {name: '前端类型检查', command: 'pnpm', args: ['run', 'typecheck']},
     {name: 'Electron 主进程类型检查', command: 'pnpm', args: ['run', 'typecheck:electron']},
+    {name: '界面槽位与设计系统守卫', command: 'pnpm', args: ['run', 'check:ui']},
     {name: '冒烟测试', command: 'pnpm', args: ['run', 'smoke']},
     {name: '契约守卫', command: 'pnpm', args: ['run', 'check:contract']},
     {name: '界面可达性守卫', command: 'pnpm', args: ['run', 'check:reachability']},
@@ -78,5 +79,5 @@ if (failed.length > 0) {
     process.stderr.write(`\n验证失败：${failed.join('、')}\n`);
     process.exit(1);
 }
-process.stdout.write('\n全部验证通过 ✓（文档 / 类型 / Electron 类型 / 冒烟 / 契约 / 可达性 / 核心单测 / 宠物独立性 / 宠物核心单测 / 宿主单测 / sidecar 编译）\n');
+process.stdout.write('\n全部验证通过 ✓（文档 / 类型 / Electron 类型 / 界面槽位 / 冒烟 / 契约 / 可达性 / 核心单测 / 宠物独立性 / 宠物核心单测 / 宿主单测 / sidecar 编译）\n');
 

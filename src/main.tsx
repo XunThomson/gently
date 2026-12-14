@@ -11,6 +11,7 @@ import {installErrorOverlay} from "./utils/errorOverlay";
 import {installBlankScreenWatchdog} from "./utils/blankScreenWatchdog";
 import {installBackgroundKeepAlive} from "./utils/backgroundKeepAlive";
 import {debugLog, installDebugHooks, traceRenderFrames} from "./utils/debugLog";
+import {installBuiltinSlots} from "./design/install";
 import {RootError} from "./components/ui/route-error";
 
 /* 挂载前先注入主题变量，避免首屏闪烁 */
@@ -23,6 +24,8 @@ installErrorOverlay();
 if (typeof window !== 'undefined' && !new URLSearchParams(window.location.search).get('window')) {
     installDebugHooks();
 }
+/* 设计系统槽位树：root 与内置贡献必须在首帧之前注册（router 的根元素是 <SlotRoot/>）。 */
+installBuiltinSlots();
 /**
  * 同一个前端产物服务三个窗口（`tauri.conf.json` 里各一个）：
  * - 主窗口：完整应用（路由 + 外壳 + 播放条）；

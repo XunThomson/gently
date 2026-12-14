@@ -11,7 +11,7 @@ tldr: AGENTS.md 只放路由与红线；这里是细则。新增约束写这里�
 
 > 入口与红线见 `AGENTS.md`；本文是"改代码前必读"的全量约束。与代码冲突时以契约为准，并先改文档。
 
-## 1. 硬约束（19 条）
+## 1. 硬约束（20 条）
 
 1. **样式元数据唯一来源**是 `src/config/theme/theme.config.json`（主题市场预设见 `presets.json`）。新增可见样式先加 token，再在 CSS Module 里 `var(--token)`。
 2. **禁止在组件里硬编码**颜色、尺寸、圆角、时长；文案一律走 `src/i18n/locales/*.json`。
@@ -23,7 +23,7 @@ tldr: AGENTS.md 只放路由与红线；这里是细则。新增约束写这里�
 8. **两个主题入口职责不可合并**：灯泡 = 明暗背景，调色板 = 主题市场；设置只在右上角提供，不进侧边栏。
 9. **歌曲信息在播放条展示**：歌词页（`/now-playing`）以歌词为唯一主角。桌面是右上角竖排 icon 功能栏 + 右侧面板；手机是底部操作图标 + 进度 + 上一首/播放/下一首，更多设置从底部面板弹出。手机播放条只保留上一首/播放暂停/下一首（点主体进歌词页），不硬塞新功能。触屏按压反馈用组件自己的 `:active`，不依赖 WebView 默认 tap highlight。
 10. **进度条是播放条顶边的 SeekBar**：默认不显示焦点，悬浮/拖拽才显示；焦点皮肤由 `playerBar.progressThumbSkin` 配置。
-11. **危险操作必须走 `useConfirm()`**（删除/清空/卸载类）；弹窗由 App 里的 `ConfirmHost` 统一渲染。
+11. **危险操作必须走 `useConfirm()`**（删除/清空/卸载类）；弹窗由 `shell.overlays` 槽位的 `ConfirmHost` 统一渲染。
 12. **不引入服务器依赖**：不加 HTTP 服务、账号体系、遥测上报、Docker/数据库服务；所有「后端」都必须是本机核心的 Tauri 命令或事件。
 13. **契约只有一处**：规范在 `docs/contracts/local-core-api.md`，类型在 `src/api/index.ts`。新增命令先登记契约，再由 `src/services/**` 封装；UI/store 不得直接 `invoke`。事件名一律冒号分段（`catalog:search:done`），运行时常量在 `src/services/core.events.ts`；Tauri 只接受字母数字与 `- / : _`，带点号的名字 `emit` 会报错且**事件整条丢失**（G02）。
 14. **把社区资源当外部输入处理**：插件安装必须 `plugin.preview` → 用户确认；不执行安装脚本；插件 JS 只在 QuickJS 沙箱内运行，网络限于清单 `hosts`；第三方凭据只进 OS 凭据库（不可用时降级为进程内存储，并由 `system.status.credentialsBackend` 如实上报），日志与 SQLite 中不得出现明文。
@@ -32,12 +32,14 @@ tldr: AGENTS.md 只放路由与红线；这里是细则。新增约束写这里�
 17. **桌面与移动是两套布局**：外壳与歌词页按平台分文件（`desktop.tsx` / `mobile.tsx` + 独立 CSS），共用只限与布局无关的组件与 store 动作；不要用一个组件的 `isMobile` 条件把两端挤在一起。手机导航统一在左侧抽屉（8 个入口），不另加底部 tab。
 18. **空间不足必须有兜底，优先展示高优先级信息**：列表/表格用 `ColumnDef.priority` + `minWidth` 交给 `DataTable` 裁决，放不下的列值与动作收进行尾竖向 ⋯（`OverflowMenu`）；操作列不得 `flex-wrap`（G92）。工具条/设置行/播放条同原则：先省略或收纳，不横向溢出、不裁掉高优先级内容。
 19. **开发内容不进生产**：开发期功能登记在 `src/config/devFeatures.ts`（当前 `hot` / `immersion` / `petDev`）。生产构建不注册路由、不出菜单/设置入口、不创建窗口、不产出对应 chunk；新开发内容必须先加进名单，不要为截图把默认改开。转正前不算交付功能，验收按 `docs/DEV-PLAN.md`。**例外**：普通宠物设置是产品能力（`petProductEnabled`），随包发布但用户开关默认关闭；它不进 `DEV_FEATURES`。
+20. **界面扩展只走 Slot 注册表**：新设置分区 / 标题栏动作 / 浮层等不得直接改外壳或手写裸交互 HTML；用 `src/design` 的 `register()` 注册到 `src/design/slots/contract.ts` 已声明的槽位，子槽位必须在该 entry 的 `children` 中声明；槽位贡献只从 `src/design` 公共入口取基础控件；`pnpm check:ui` 是机械守卫（细则 [`DESIGN-SYSTEM.md`](DESIGN-SYSTEM.md)）。
 
 ## 2. 每类操作的完成标准
 
 | 操作 | 完成标准 |
 |---|---|
 | 改 UI / 加视图 | `tsc --noEmit` 通过；文案有 zh+en；无硬编码样式；用 `pnpm ui:capture` 截打包版实图（浅色 + 深色；能点就点一遍真实路径） |
+| 加界面扩展 / 槽位贡献 | 先读 `docs/DESIGN-SYSTEM.md`；只从 `src/design` 取控件并在 `contributions` 注册；`pnpm check:ui` + `typecheck` + `smoke` 通过 |
 | 改样式 / 加 token | 同步更新 `theme.config.json` 与消费方 CSS；浅色 + 深色都可读 |
 | 改状态 | 只改 `src/store/**`；视图通过 selector hooks 订阅，不新增组件内 state 副本 |
 | 加音乐源 | 在 `src/plugins/` 新增实现并注册；不得改动 `services/catalog.service.ts` 的调用方 |
@@ -60,9 +62,10 @@ tldr: AGENTS.md 只放路由与红线；这里是细则。新增约束写这里�
 ## 4. 命令（完整）
 
 ```bash
-pnpm verify                  # 一次跑完：docs:check + typecheck(含 Electron) + smoke + 契约 + 可达性 + cargo test + check:pet
+pnpm verify                  # 一次跑完：docs:check + typecheck(含 Electron) + check:ui + smoke + 契约 + 可达性 + cargo test + check:pet
 pnpm typecheck               # tsc --noEmit
 pnpm typecheck:electron      # Electron 主进程 / 预加载类型（独立 tsconfig）
+pnpm check:ui                # 设计系统 Slot 注册表 / 贡献规范守卫
 pnpm smoke                   # 冒烟：状态层 + 全部组件可渲染 + i18n/CSS token 守卫 + 假宿主桌面分支
 pnpm check:contract          # 契约守卫：文档 ↔ Rust 命令/事件 ↔ 前端服务层与事件常量（双向）
 pnpm check:reachability      # 界面可达性：每条契约能力是否真能从界面走到

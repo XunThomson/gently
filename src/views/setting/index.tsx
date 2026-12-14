@@ -3,6 +3,7 @@ import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import {Page} from '../../components/ui/page';
 import {Button} from '../../components/ui/button';
+import {Slot} from '../../design';
 import {BadgeCell, TextCell} from '../../components/ui/data-table';
 import {PathField} from '../../components/ui/path-field';
 import {appConfig} from '../../config/app.config';
@@ -438,6 +439,10 @@ export default function SettingView() {
                             </Button>
                         </div>
                     </Section>
+
+                    {/* 设置分区扩展点：新增功能设置通过 `settings.sections` 槽位注册，
+                        不再直接改这个文件；内置分区尚未迁入，当前追加在内置分区之后。 */}
+                    <Slot name="settings.sections" props={{mobile}}/>
                 </div>
             </div>
         </Page>

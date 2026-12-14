@@ -70,69 +70,8 @@
     flex: none;
 }
 
-.toolbarButton {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--toolbar-button-size);
-    height: var(--toolbar-button-size);
-    padding: 0;
-    border: 0;
-    border-radius: var(--toolbar-radius);
-    background: transparent;
-    color: var(--toolbar-icon-color);
-    cursor: pointer;
-    transition: background-color var(--motion-fast), color var(--motion-fast);
-}
-
-.toolbarButton:hover:not(:disabled) {
-    background: var(--toolbar-hover-bg);
-    color: var(--toolbar-hover-color);
-}
-
-.toolbarButton:disabled {
-    color: var(--text-tertiary);
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-
-.toolbarButton[aria-pressed='true'] {
-    background: var(--brand-soft);
-    color: var(--brand);
-}
-
-/* 灯泡：亮色背景下点亮（暖色），深色背景下熄灭 */
-.toolbarButton.bulbOn,
-.toolbarButton.bulbOn:hover {
-    color: var(--warning);
-}
-
-.toolbarButton.bulbOff {
-    color: var(--text-tertiary);
-}
-
-.toolbarDivider {
-    width: 1px;
-    height: 16px;
-    margin: 0 var(--space-2);
-    background: var(--toolbar-divider-color);
-    flex: none;
-}
-
-/* ---------- 响应式：按优先级收纳，不靠子项互相压盖 ----------
-   优先级：窗口控制 > 搜索 > 灯泡 > 设置 > 主题市场 > PIP > 桌面歌词。
-   被隐藏的入口仍在设置 / 主题市场 / 系统窗口操作里可达；绝不隐藏窗口控制。 */
-@media (max-width: 980px) {
-    .toolbarButton[data-slot='theme'] {
-        display: none;
-    }
-}
-
-@media (max-width: 860px) {
-    .toolbarButton[data-slot='lyrics'] {
-        display: none;
-    }
-}
+/* 按钮与分隔符样式在 `components/ui/toolbar-action`（工具栏与槽位贡献共用一份）。
+   本文件只负责标题栏自己的布局。 */
 
 @media (max-width: 720px) {
     .logoText {
@@ -146,16 +85,6 @@
 
     .toolbar {
         gap: 0;
-    }
-
-    .toolbarDivider {
-        margin: 0 var(--space-1);
-    }
-}
-
-@media (max-width: 620px) {
-    .toolbarButton[data-slot='pip'] {
-        display: none;
     }
 }
 

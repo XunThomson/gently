@@ -1,6 +1,7 @@
-import {Fragment, type ReactNode} from 'react';
+import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {IconClose, IconMaximize, IconMinimize, IconRestore} from '../../ui/icon';
+import {ToolbarAction, ToolbarDivider} from '../../ui/toolbar-action';
 import styles from './title-bar.module.css';
 
 /**
@@ -25,8 +26,10 @@ export interface ToolbarItem {
     pressed?: boolean;
     /** 是否禁用；不传时按 `onClick === undefined` 推导 */
     disabled?: boolean;
-    /** 额外类名，用于自定义配色（如灯泡高亮 `bulbOn` / `bulbOff`） */
+    /** 额外类名，用于自定义配色 */
     className?: string;
+    /** 双态动作的色调（灯泡亮/灭） */
+    tone?: 'on' | 'off';
     /** 响应式收纳标记，窄窗口优先隐藏 */
     slot?: string;
     /** 在该项之前画一条分隔符，用于把按钮分组 */
@@ -50,6 +53,12 @@ export interface ToolbarProps {
      * 用于需要嵌套、分组、下拉菜单等 `items` 无法直接表达的复杂结构。
      */
     startSlot?: ReactNode;
+
+    /**
+     * 追加在起始区之后的额外内容（由槽位贡献提供）。
+     * 与 `items` / `startSlot` 的接管语义互不影响：它们决定起始区，这里只是追加。
+     */
+    extra?: ReactNode;
 
     /**
      * 中间自由区，位于起始区与 window 控制区之间。
@@ -94,50 +103,6 @@ export interface ToolbarProps {
     onCloseClick?: () => void;
 }
 
-/** 合并类名，过滤假值，避免出现多余空格 */
-function cx(...values: Array<string | undefined | false>): string {
-    return values.filter(Boolean).join(' ');
-}
-
-/**
- * 内部统一的工具栏按钮。
- * 起始区、window 控制组、以及调用方的自定义项共用同一套渲染逻辑，避免样式漂移。
- */
-function ToolbarButton({
-                           label,
-                           icon,
-                           onClick,
-                           pressed,
-                           disabled,
-                           className,
-                           slot,
-                       }: {
-    label: string;
-    icon: ReactNode;
-    onClick?: () => void;
-    pressed?: boolean;
-    disabled?: boolean;
-    className?: string;
-    slot?: string;
-}) {
-    return (
-        <button
-            type="button"
-            className={cx(styles.toolbarButton, className)}
-            data-slot={slot}
-            aria-label={label}
-            title={label}
-            aria-pressed={pressed}
-            // 默认：未提供 onClick 视为不可用，避免"点了没反应"。
-            // 显式传 disabled: false 可覆盖此推导。
-            disabled={disabled ?? onClick === undefined}
-            onClick={onClick}
-        >
-            {icon}
-        </button>
-    );
-}
-
 /**
  * 顶部工具栏（通用）。
  *
@@ -158,17 +123,18 @@ function ToolbarButton({
  * />
  */
 export function Toolbar({
-                            items,
-                            startSlot,
-                            centerSlot,
-                            showDivider,
-                            windowControls = true,
-                            windowControlsEnabled = false,
-                            maximized = false,
-                            onMinimizeClick,
-                            onMaximizeClick,
-                            onCloseClick,
-                        }: ToolbarProps) {
+    items,
+    startSlot,
+    extra,
+    centerSlot,
+    showDivider,
+    windowControls = true,
+    windowControlsEnabled = false,
+    maximized = false,
+    onMinimizeClick,
+    onMaximizeClick,
+    onCloseClick,
+}: ToolbarProps) {
     const {t} = useTranslation();
 
     /**
@@ -180,7 +146,7 @@ export function Toolbar({
     let windowGroup: ReactNode = null;
     if (Array.isArray(windowControls)) {
         windowGroup = windowControls.map((item) => (
-            <ToolbarButton
+            <ToolbarAction
                 key={item.key}
                 label={item.label}
                 icon={item.icon}
@@ -188,26 +154,28 @@ export function Toolbar({
                 pressed={item.pressed}
                 disabled={item.disabled}
                 className={item.className}
-                slot={item.slot}
+                tone={item.tone}
+                dataSlot={item.slot}
+                dividerBefore={item.dividerBefore}
             />
         ));
     } else if (windowControls) {
         windowGroup = (
             <>
-                <ToolbarButton
+                <ToolbarAction
                     label={t('toolbar.minimize')}
                     icon={<IconMinimize size={18}/>}
                     onClick={onMinimizeClick}
                     disabled={!windowControlsEnabled}
                 />
                 {/* 最大化 / 向下还原：图标 + 文案都要区分，否则用户看不出当前状态 */}
-                <ToolbarButton
+                <ToolbarAction
                     label={maximized ? t('toolbar.restore') : t('toolbar.maximize')}
                     icon={maximized ? <IconRestore size={18}/> : <IconMaximize size={18}/>}
                     onClick={onMaximizeClick}
                     disabled={!windowControlsEnabled}
                 />
-                <ToolbarButton
+                <ToolbarAction
                     label={t('toolbar.close')}
                     icon={<IconClose size={18}/>}
                     onClick={onCloseClick}
@@ -222,26 +190,25 @@ export function Toolbar({
         startSlot !== undefined
             ? startSlot
             : items?.map((item) => (
-                <Fragment key={item.key}>
-                    {item.dividerBefore && (
-                        <div className={styles.toolbarDivider} aria-hidden="true"/>
-                    )}
-                    <ToolbarButton
-                        label={item.label}
-                        icon={item.icon}
-                        onClick={item.onClick}
-                        pressed={item.pressed}
-                        disabled={item.disabled}
-                        className={item.className}
-                        slot={item.slot}
-                    />
-                </Fragment>
-            )) ?? null;
+                  <ToolbarAction
+                      key={item.key}
+                      label={item.label}
+                      icon={item.icon}
+                      onClick={item.onClick}
+                      pressed={item.pressed}
+                      disabled={item.disabled}
+                      className={item.className}
+                      tone={item.tone}
+                      dataSlot={item.slot}
+                      dividerBefore={item.dividerBefore}
+                  />
+              )) ?? null;
 
     return (
         <div className={styles.toolbar}>
             {startContent}
-            {showDivider === true && <div className={styles.toolbarDivider} aria-hidden="true"/>}
+            {extra}
+            {showDivider === true && <ToolbarDivider/>}
             {centerSlot ? (
                 <div className={styles.toolbarCenter}>{centerSlot}</div>
             ) : (

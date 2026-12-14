@@ -1,5 +1,5 @@
 import {createBrowserRouter, Navigate, type RouteObject} from 'react-router'
-import App from '../App'
+import {SlotRoot} from '../design'
 import {normalizeMobileHomePath} from '../config/mobileNav'
 import {RouterErrorPage} from '../components/ui/route-error'
 import {readPersistedUi} from '../store/persist'
@@ -35,7 +35,8 @@ function bootPath(): string {
 export const router = createBrowserRouter([
     {
         path: '/',
-        element: <App/>,
+        /* 宿主只渲染 root 槽位；App 作为 root occupant 由 installBuiltinSlots() 注册。 */
+        element: <SlotRoot/>,
         /* lazy 分包加载失败会落到 Router 默认错误页（无主题，看起来像白屏）；
            这里换成应用自己的错误页（R139）。 */
         errorElement: <RouterErrorPage/>,

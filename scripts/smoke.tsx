@@ -239,6 +239,9 @@ import NowPlayingView from '../src/views/now-playing';
 import ImmersionView from '../src/views/immersion';
 import {VinylStage} from '../src/components/vinyl/VinylStage';
 import {appRoutes} from '../src/router/meta';
+import {SLOT_KINDS, Slot, SlotRegistry, SlotRoot} from '../src/design';
+import type {SlotName} from '../src/design';
+import {SlotScope} from '../src/design/slots/react';
 import {MobileNowPlaying} from '../src/views/now-playing/mobile';
 import {Lyrics} from '../src/components/ui/lyrics';
 import {LyricsTools, initialSearchState} from '../src/views/now-playing/components/LyricsTools';
@@ -438,11 +441,19 @@ async function waitForSubscription(host: FakeCoreHost, event: string, timeoutMs 
     return false;
 }
 
+/**
+ * 组件单独渲染时没有 root 槽位宿主；测试用宽容作用域批准全部槽位。
+ * 授权规则本身由后面的 `SlotRegistry` 单测覆盖，这里只保证组件能挂载。
+ */
+const ALL_SLOT_NAMES = Object.keys(SLOT_KINDS) as SlotName[];
+
 function render(name: string, node: ReactNode, initialPath?: string): void {
     try {
         const html = renderToString(
             <MemoryRouter initialEntries={initialPath ? [initialPath] : undefined}>
-                <ThemeProvider>{node}</ThemeProvider>
+                <ThemeProvider>
+                    <SlotScope allowed={ALL_SLOT_NAMES}>{node}</SlotScope>
+                </ThemeProvider>
             </MemoryRouter>,
         );
         check(`render ${name}`, html.length > 0, 'empty html');
@@ -3799,6 +3810,119 @@ async function main(): Promise<void> {
     render('PluginView', <PluginView/>);
     render('RecentView', <RecentView/>);
     render('SettingView', <SettingView/>);
+
+    /* ---------------- 设计系统槽位注册表 ---------------- */
+    {
+        const registry = new SlotRegistry();
+        registry.register(
+            {
+                name: 'root',
+                children: ['shell.titlebar.actions', 'settings.sections', 'shell.overlays'],
+            },
+            function SlotProbeRoot() {
+                return (
+                    <div data-slot-probe="root">
+                        <Slot name="shell.titlebar.actions"/>
+                    </div>
+                );
+            },
+        );
+        const FirstProbe = () => <span data-probe="first">FIRST</span>;
+        const SecondProbe = () => <span data-probe="second">SECOND</span>;
+        registry.register({name: 'shell.titlebar.actions', id: 'second', order: 20}, SecondProbe);
+        registry.register({name: 'shell.titlebar.actions', id: 'first', order: 10}, FirstProbe);
+        const probeHtml = renderToString(<SlotRoot registry={registry}/>);
+        check(
+            'slots: root 由宿主渲染，list 按 order 排序',
+            probeHtml.includes('data-slot-probe="root"') &&
+                probeHtml.includes('data-probe="first"') &&
+                probeHtml.includes('data-probe="second"') &&
+                probeHtml.indexOf('FIRST') < probeHtml.indexOf('SECOND'),
+        );
+
+        const SettingsProbe = ({mobile}: {mobile: boolean}) => (
+            <span data-mobile={String(mobile)}>SETTINGS</span>
+        );
+        registry.register({name: 'settings.sections', id: 'probe'}, SettingsProbe);
+        const settingsHtml = renderToString(
+            <SlotScope registry={registry} allowed={['settings.sections']}>
+                <Slot name="settings.sections" props={{mobile: true}}/>
+            </SlotScope>,
+        );
+        check(
+            'slots: owner props 透传给 occupant',
+            settingsHtml.includes('data-mobile="true"'),
+        );
+
+        let duplicateIdError = '';
+        try {
+            registry.register({name: 'shell.titlebar.actions', id: 'first'}, FirstProbe);
+        } catch (error) {
+            duplicateIdError = (error as Error).message;
+        }
+        check('slots: 同一槽位重复 id 注册被拒绝', duplicateIdError.includes('first'));
+
+        let duplicateDeclarationError = '';
+        try {
+            registry.register(
+                {name: 'shell.overlays', id: 'dup-child', children: ['shell.overlays']},
+                () => null,
+            );
+        } catch (error) {
+            duplicateDeclarationError = (error as Error).message;
+        }
+        check(
+            'slots: 子槽位重复声明被拒绝',
+            duplicateDeclarationError.includes('shell.overlays'),
+        );
+
+        let undeclaredError = '';
+        try {
+            new SlotRegistry().register({name: 'shell.overlays', id: 'nope'}, () => null);
+        } catch (error) {
+            undeclaredError = (error as Error).message;
+        }
+        check('slots: 向未声明槽位注册被拒绝', undeclaredError.includes('尚未'));
+
+        let unauthorizedError = '';
+        try {
+            renderToString(
+                <SlotScope registry={registry} allowed={['shell.overlays']}>
+                    <Slot name="shell.titlebar.actions"/>
+                </SlotScope>,
+            );
+        } catch (error) {
+            unauthorizedError = (error as Error).message;
+        }
+        check(
+            'slots: 渲染未授权槽位被拒绝',
+            unauthorizedError.includes('shell.titlebar.actions'),
+        );
+
+        let noScopeError = '';
+        try {
+            renderToString(<Slot name="settings.sections" props={{mobile: false}}/>);
+        } catch (error) {
+            noScopeError = (error as Error).message;
+        }
+        check('slots: 作用域外渲染被拒绝', noScopeError.includes('不在槽位作用域内'));
+
+        let rootDuplicateError = '';
+        try {
+            registry.register({name: 'root', children: []}, () => null);
+        } catch (error) {
+            rootDuplicateError = (error as Error).message;
+        }
+        check('slots: root 只能注册一个', rootDuplicateError.includes('root'));
+
+        let missingRootError = '';
+        try {
+            renderToString(<SlotRoot registry={new SlotRegistry()}/>);
+        } catch (error) {
+            missingRootError = (error as Error).message;
+        }
+        check('slots: 未注册 root 时宿主渲染失败', missingRootError.includes('root'));
+    }
     render('ThemeView', <ThemeView/>);
     render('FavoritesView', <FavoritesView/>);
     /* 源收藏：浏览器里没有核心 → 不出现任何源，只给一句说明（不拿演示数据冒充收藏夹） */

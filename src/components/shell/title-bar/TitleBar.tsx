@@ -40,6 +40,13 @@ export interface TitleBarProps {
     startSlot?: ReactNode;
 
     /**
+     * 由槽位提供的额外操作（主窗口是 `shell.titlebar.actions`）。
+     * 追加在起始区之后，不影响 `items` / `startSlot` 的接管语义；
+     * 贡献组件用公开的 `ToolbarAction` 渲染按钮，避免手写工具栏样式。
+     */
+    extraActions?: ReactNode;
+
+    /**
      * 右侧 window 控制组：
      * - 不传 / `true`：内置「最小化 / 最大化(还原) / 关闭」；
      * - `false`：整组不渲染；
@@ -80,6 +87,7 @@ export function TitleBar({
                             compact = false,
                             items,
                             startSlot,
+                            extraActions,
                             windowControls = true,
                             windowControlsEnabled,
                             onMinimizeClick,
@@ -227,7 +235,7 @@ export function TitleBar({
                 icon: <IconBulb size={18}/>,
                 onClick: toggleScheme,
                 pressed: lightOn,
-                className: lightOn ? styles.bulbOn : styles.bulbOff,
+                tone: lightOn ? 'on' : 'off',
                 slot: 'scheme',
             },
             {
@@ -317,6 +325,7 @@ export function TitleBar({
              */}
             <Toolbar
                 {...(usesDefaultItems ? {items: defaultItemList} : {items, startSlot})}
+                extra={extraActions}
                 windowControls={windowControls}
                 windowControlsEnabled={windowEnabled}
                 maximized={maximized}

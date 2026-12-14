@@ -1,7 +1,7 @@
 ---
 status: active
 kind: state
-last_verified: 2026-12-10
+last_verified: 2026-12-14
 owner: gently
 scope: 当前迭代状态仪表盘（当前状态 + 最近三轮摘要 + 下一步；逐轮正文在 archive/rounds/）
 tldr: 桌面端与安卓均已落地；当前在 Electron 宿主分支收口，开发期页面已隔离出生产。未完成：后台唤醒重载（外部根因）、MusicFree 垫片缺 AES/SHA1/Hmac、安卓 §8 余项。
@@ -17,11 +17,12 @@ tldr: 桌面端与安卓均已落地；当前在 Electron 宿主分支收口，�
 - **安卓 P0–P4 已落地并真机验证**（9 路由走查无溢出/无报错）；构建 `pnpm build:android`（debug APK → `release/`，带 SHA256）。
 - **Electron 宿主**：`src-electron` + `daemon` sidecar 与 Tauri 共用同一份核心与渲染层（`services/host/**` 抽象）；`pnpm verify` 已纳入 Electron 类型检查与 sidecar 编译。原先的 `feat/electron-host` 分支已并入 `master`。
 - **开发内容隔离**：`src/config/devFeatures.ts` 是唯一名单（`hot` / `immersion` / `pet`），构建期常量裁掉路由/菜单/设置分组/窗口/chunk；生产实测无 Pet/VinylStage chunk。
-- **宠物**：独立 crate / 独立库 / 独立窗口。普通设置 `pet-panel` 是**产品能力**（用户开关默认关闭），R151 起用 `Page` 只做配置；Studio（`pet-dev`）是 `petDev` 开发名单，可视化编辑素材/动画/行为，仅 Tauri debug 构建；`pnpm pet:dev` 可单独启动。R150 媒体层：`pet-core 1.1.0` + schema v2，支持 GIF/APNG/动态 WebP、`pet.assets/validate/export`，sprite 零迁移。
+- **宠物**：独立 crate/库/窗口。普通设置 `pet-panel` 是产品能力（默认关），Studio（`pet-dev`）是开发名单（仅 Tauri debug 构建）；`pet-core 1.1.0` + schema v2 支持 GIF/APNG/WebP 与素材校验。
 - **路径与安装根**：桌面默认走系统目录对话框（Tauri `IFileOpenDialog` / Electron `dialog`），自制 IDEA 选择器保留为 `VITE_CUSTOM_PICKER=1` 分支；`gently-root.json` 让「安装目录 = root」。
 - **登录与设置页**：登录收成一张卡（OAuth2 优先 / 内置浏览器 Cookie / 二维码）；设置页左侧分组导航 + 右侧单列卡片，窄窗口换横向 chips。
+- **UI 组合**：`src/design` Slot 注册表（`root` + 3 个槽位）；`pnpm check:ui` 已入 verify；旧视图/分区待迁。
 - **调试与观测**：`utils/debugLog.ts` 记录 boot/DOM/Profiler/focus/命令与宿主事件（脱敏 + 耗时 + traceId），设置页「关于与诊断」可复制/下载；核心侧 `GENTLY_DEBUG=1` 打开 tracing。
-- **验证口径**：R151 `pnpm verify` 全绿（文档 / 类型 / Electron 类型 / 冒烟 644 / 契约 / 可达性 / 核心单测 / 宠物独立性 / 宿主单测 / sidecar）；生产构建无 Studio chunk。
+- **验证口径**：`pnpm verify` 全绿（含 `check:ui`；冒烟 658）；生产构建无 Studio chunk。
 - **文档治理门禁**：`pnpm verify:docs`（基线已清空，新增即失败）已并入 `pnpm verify`；债务与移除条件见 [`HANDOFF.md`](HANDOFF.md) §3。
 - **未完成**：①后台唤醒重载仍未定位（Tauri #8304，用 Web Lock + 路由/播放快照 + 隐藏启动屏降低影响，见 G81）；②MusicFree 垫片缺 AES/SHA1/Hmac 与 `webdav`，cheerio 只做子集；③LX 标准源没有 search，「外部平台曲目 id」入口未做。
 

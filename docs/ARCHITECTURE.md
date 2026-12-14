@@ -34,9 +34,12 @@ mock/                        ← **只在浏览器预览（无 Tauri 宿主）�
 config/theme + theme/        ← 横切：样式元数据 → CSS 变量
 i18n/                        ← 横切：全部文案
 types/ utils/                ← 横切：领域模型与纯函数
+design/                      ← 横切：设计系统公共入口 + Slot 注册表（UI 扩展唯一合法路径）
 ```
 
 依赖方向单向向下；`views` 不直接 import `plugins` / `mock`。
+
+**UI 组合**：主窗口的根路由元素是 `<SlotRoot/>`，`root` 槽位由 `src/design/install.ts` 注册为 `App`；当前槽位 `shell.overlays`、`shell.titlebar.actions`、`settings.sections`。槽位贡献只从 `src/design` 公共入口取基础控件，`children` 声明即授权；规则与当前迁移边界见 [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)。
 
 
 ## 9. 接口契约
