@@ -23,7 +23,6 @@ import {ToggleField} from './components/toggle-field';
 import {Section} from './components/section';
 import {Field} from './components/field';
 import {CacheSettings} from './components/cache-settings';
-import {LyricsSettings} from './components/lyrics-settings';
 import {DiagnosticsCard} from './components/diagnostics-card';
 import {BackgroundCard} from './components/background-card';
 import {BackupCard} from './components/backup-card';
@@ -187,17 +186,6 @@ export default function SettingView() {
                     {/* 设置分区槽位：已迁移的内置分区在这里渲染。
                         迁移下一个内置分区时，把槽位移到新的「已迁 / 未迁」边界。 */}
                     <Slot name="settings.sections" props={{mobile}}/>
-
-                    {/* ---------- 播放与歌词（桌面歌词窗口，手机没有这个窗口 → 整组隐藏）---------- */}
-                    {!mobile && (
-                        <Section
-                            id="playback"
-                            title={t('page.setting.playbackGroup')}
-                            description={t('page.setting.playbackGroupHint')}
-                        >
-                            <LyricsSettings/>
-                        </Section>
-                    )}
 
                     {/* ---------- 音源与音质 ---------- */}
                     <Section
