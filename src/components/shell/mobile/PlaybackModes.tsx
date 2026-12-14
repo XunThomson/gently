@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useTranslation} from 'react-i18next';
 import {useActions, usePlayerState} from '../../../store';
 import {
@@ -49,7 +50,7 @@ export function PlaybackModes({showTransport = false}: {showTransport?: boolean}
         <div className={styles.root}>
             {showTransport && (
                 <div className={styles.transport}>
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.transportButton}
                         aria-label={t('common.prev')}
@@ -57,8 +58,8 @@ export function PlaybackModes({showTransport = false}: {showTransport?: boolean}
                         onClick={prev}
                     >
                         <IconPrev size={18}/>
-                    </button>
-                    <button
+                    </Pressable>
+                    <Pressable
                         type="button"
                         className={styles.transportMain}
                         aria-label={mainLabel}
@@ -66,8 +67,8 @@ export function PlaybackModes({showTransport = false}: {showTransport?: boolean}
                         onClick={playbackError ? retryPlayback : toggle}
                     >
                         {playing ? <IconPause size={18}/> : <IconPlay size={18}/>}
-                    </button>
-                    <button
+                    </Pressable>
+                    <Pressable
                         type="button"
                         className={styles.transportButton}
                         aria-label={t('common.next')}
@@ -75,12 +76,12 @@ export function PlaybackModes({showTransport = false}: {showTransport?: boolean}
                         onClick={next}
                     >
                         <IconNext size={18}/>
-                    </button>
+                    </Pressable>
                 </div>
             )}
 
             <div className={styles.modes}>
-                <button
+                <Pressable
                     type="button"
                     className={styles.mode}
                     data-active={mode !== 'sequential' || undefined}
@@ -99,7 +100,7 @@ export function PlaybackModes({showTransport = false}: {showTransport?: boolean}
                         <IconChevronRight size={16}/>
                     )}
                     <span>{modeLabel}</span>
-                </button>
+                </Pressable>
 
                 <SleepTimerButton withLabel/>
             </div>

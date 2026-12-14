@@ -1,3 +1,4 @@
+import {Pressable} from '../../design';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {ChangeEvent} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -13,6 +14,7 @@ import {coreSystem, isHost, skinService} from '../../services';
 import {useTheme} from '../../theme';
 import type {ThemeSkin} from '../../theme';
 import {copyText} from '../../utils/clipboard';
+import {downloadTextFile} from '../../utils/downloadFile';
 import {matchesQuery} from '../../utils/helpers';
 import {backgroundKindOfFile, pickSkinPackageFiles} from '../../utils/skinPackage';
 import {isMobilePlatform} from '../../utils/platform';
@@ -228,15 +230,7 @@ export default function ThemeView() {
 
         /* 浏览器预览没有核心：锚点下载在浏览器里是可行的，保留这条路 */
         if (!isHost()) {
-            const url = URL.createObjectURL(new Blob([json], {type: 'application/json'}));
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `${skin.id}.json`;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            /* 立即 revoke 会把下载掐断，推到下一拍 */
-            window.setTimeout(() => URL.revokeObjectURL(url), 0);
+            downloadTextFile(`${skin.id}.json`, json, 'application/json');
             setStatus(t('skin.exportedDownload', {name: skin.name}));
             return;
         }
@@ -361,7 +355,7 @@ export default function ThemeView() {
 
             {tags.length > 0 && (
                 <div className={styles.tagRow} role="group" aria-label={t('skin.tagAll')}>
-                    <button
+                    <Pressable
                         type="button"
                         className={[styles.chip, activeTag === null ? styles.chipActive : '']
                             .filter(Boolean)
@@ -370,9 +364,9 @@ export default function ThemeView() {
                         onClick={() => setActiveTag(null)}
                     >
                         {t('skin.tagAll')}
-                    </button>
+                    </Pressable>
                     {tags.map((tag) => (
-                        <button
+                        <Pressable
                             key={tag}
                             type="button"
                             className={[styles.chip, activeTag === tag ? styles.chipActive : '']
@@ -382,7 +376,7 @@ export default function ThemeView() {
                             onClick={() => setActiveTag(activeTag === tag ? null : tag)}
                         >
                             {tag}
-                        </button>
+                        </Pressable>
                     ))}
                 </div>
             )}

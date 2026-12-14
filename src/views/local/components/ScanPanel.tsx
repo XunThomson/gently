@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Button} from '../../../components/ui/button';
@@ -164,7 +165,7 @@ export function ScanPanel() {
 
     return (
         <section className={styles.scan} data-open={open}>
-            <button
+            <Pressable
                 type="button"
                 className={styles.scanTrigger}
                 aria-expanded={open}
@@ -179,7 +180,7 @@ export function ScanPanel() {
                     size={14}
                     className={`${styles.scanChevron}${open ? ` ${styles.scanChevronOpen}` : ''}`}
                 />
-            </button>
+            </Pressable>
 
             {/* 抽屉本体：`grid-template-rows` 0fr → 1fr，收起时不占高度也不留白 */}
             <div className={styles.scanBody}>

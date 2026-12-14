@@ -1,3 +1,4 @@
+import {Pressable} from '../../design';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
@@ -365,10 +366,10 @@ export default function ImmersionView() {
                 role="group"
                 aria-label={t('page.immersion.transportLabel')}
             >
-                <button type="button" className={styles.fallbackButton} aria-label={t('common.prev')} onClick={prev}>
+                <Pressable type="button" className={styles.fallbackButton} aria-label={t('common.prev')} onClick={prev}>
                     <IconPrev size={16}/>
-                </button>
-                <button
+                </Pressable>
+                <Pressable
                     type="button"
                     className={styles.fallbackButton}
                     aria-label={playing ? t('common.pause') : t('common.play')}
@@ -376,13 +377,13 @@ export default function ImmersionView() {
                     disabled={!current}
                 >
                     {playing ? <IconPause size={16}/> : <IconPlay size={16}/>}
-                </button>
-                <button type="button" className={styles.fallbackButton} aria-label={t('common.next')} onClick={next}>
+                </Pressable>
+                <Pressable type="button" className={styles.fallbackButton} aria-label={t('common.next')} onClick={next}>
                     <IconNext size={16}/>
-                </button>
-                <button type="button" className={styles.fallbackButton} aria-label={t('page.immersion.exit')} onClick={exit}>
+                </Pressable>
+                <Pressable type="button" className={styles.fallbackButton} aria-label={t('page.immersion.exit')} onClick={exit}>
                     <IconClose size={16}/>
-                </button>
+                </Pressable>
             </div>
         </div>
     );

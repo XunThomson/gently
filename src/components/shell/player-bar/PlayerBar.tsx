@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate, useLocation} from 'react-router';
@@ -139,7 +140,7 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
             <div className={styles.row}>
                 {/* ---------- 左：歌曲信息 ---------- */}
                 <div className={styles.left}>
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.coverButton}
                         title={current ? t('player.openDetail') : undefined}
@@ -158,17 +159,17 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                         ) : (
                             <span className={styles.cover}>♪</span>
                         )}
-                    </button>
+                    </Pressable>
 
                     <div className={styles.info}>
-                        <button
+                        <Pressable
                             type="button"
                             className={styles.title}
                             disabled={!current}
                             onClick={openDetail}
                         >
                             {current ? current.title : t('player.notPlaying')}
-                        </button>
+                        </Pressable>
 
                         <div className={styles.meta}>
                             <span className={styles.artist}>
@@ -183,27 +184,27 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                             {playbackError && (
                                 <span className={styles.failure} title={failureHint}>
                                     <span className={styles.failureText}>{t('player.playbackFailed')}</span>
-                                    <button
+                                    <Pressable
                                         type="button"
                                         className={styles.failureAction}
                                         onClick={retryPlayback}
                                     >
                                         {t('player.retry')}
-                                    </button>
-                                    <button
+                                    </Pressable>
+                                    <Pressable
                                         type="button"
                                         className={styles.failureAction}
                                         onClick={() => void findAlternatives()}
                                         disabled={resolving}
                                     >
                                         {resolving ? t('player.findingSource') : t('player.findSource')}
-                                    </button>
+                                    </Pressable>
                                 </span>
                             )}
                         </div>
                     </div>
 
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.favorite}
                         aria-label={isFavorite ? t('common.unfavorite') : t('common.favorite')}
@@ -213,12 +214,12 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                         onClick={() => current && toggleFavorite(current)}
                     >
                         <IconHeart size={16} fill={isFavorite ? 'currentColor' : 'none'}/>
-                    </button>
+                    </Pressable>
                 </div>
 
                 {/* ---------- 中：传输控制 ---------- */}
                 <div className={styles.center}>
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.ctrl}
                         title={t('common.prev')}
@@ -227,9 +228,9 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                         onClick={prev}
                     >
                         <IconPrev size={17}/>
-                    </button>
+                    </Pressable>
 
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.ctrlMain}
                         title={playbackError ? t('player.retry') : playing ? t('common.pause') : t('common.play')}
@@ -238,9 +239,9 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                         onClick={onMainControl}
                     >
                         {playing ? <IconPause size={14}/> : <IconPlay size={14}/>}
-                    </button>
+                    </Pressable>
 
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.ctrl}
                         title={t('common.next')}
@@ -249,7 +250,7 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                         onClick={next}
                     >
                         <IconNext size={17}/>
-                    </button>
+                    </Pressable>
 
                     <span className={styles.time}>
                         <PlayerTime/>
@@ -265,7 +266,7 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
 
                     <PlayModeButton/>
 
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.iconBtn}
                         title={t('player.queue')}
@@ -274,9 +275,9 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                         onClick={() => togglePanel('queue')}
                     >
                         <IconList size={16}/>
-                    </button>
+                    </Pressable>
 
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.iconBtn}
                         title={t('player.actions')}
@@ -285,7 +286,7 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                         onClick={() => togglePanel('actions')}
                     >
                         <IconMore size={16}/>
-                    </button>
+                    </Pressable>
 
                     <div className={styles.volume}>
                         <IconVolume size={15}/>

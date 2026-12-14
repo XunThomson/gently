@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useState, type ReactNode} from 'react';
 import {NavLink, useNavigate} from 'react-router';
 import {useTranslation} from 'react-i18next';
@@ -58,7 +59,7 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
         const collapsed = isCollapsed(key);
         return (
             <div className={styles.groupHead}>
-                <button
+                <Pressable
                     type="button"
                     className={styles.groupTitle}
                     aria-expanded={!collapsed}
@@ -66,7 +67,7 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
                 >
                     {collapsed ? <IconChevronRight size={14}/> : <IconChevronDown size={14}/>}
                     <span>{t(titleKey)}</span>
-                </button>
+                </Pressable>
                 {!collapsed && action}
             </div>
         );
@@ -128,7 +129,7 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
                 {groupHeader(
                     'playlists',
                     'sidebar.playlists',
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.groupAction}
                         title={t('sidebar.newPlaylist')}
@@ -136,7 +137,7 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
                         onClick={() => setCreating((prev) => !prev)}
                     >
                         <IconPlus size={14}/>
-                    </button>,
+                    </Pressable>,
                 )}
 
                 {!isCollapsed('playlists') && (
@@ -162,9 +163,9 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
                                         }
                                     }}
                                 />
-                                <button type="submit" className={styles.createSubmit}>
+                                <Pressable type="submit" className={styles.createSubmit}>
                                     {t('common.create')}
-                                </button>
+                                </Pressable>
                             </form>
                         )}
 
@@ -199,7 +200,7 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
                                                 {playlist.tracks.length}
                                             </span>
                                         </NavLink>
-                                        <button
+                                        <Pressable
                                             type="button"
                                             className={styles.rowAction}
                                             title={t('page.playlist.delete')}
@@ -215,7 +216,7 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
                                             }
                                         >
                                             <IconTrash size={14}/>
-                                        </button>
+                                        </Pressable>
                                     </li>
                                 ))}
                             </ul>

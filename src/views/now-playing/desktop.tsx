@@ -1,3 +1,4 @@
+import {Pressable} from '../../design';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
@@ -66,10 +67,10 @@ export function DesktopNowPlaying() {
     return (
         <div className={styles.page} data-panel={panelOpen}>
             <header className={styles.topbar}>
-                <button type="button" className={styles.back} onClick={goBack}>
+                <Pressable type="button" className={styles.back} onClick={goBack}>
                     <IconChevronLeft size={16}/>
                     <span>{t('common.back')}</span>
-                </button>
+                </Pressable>
 
                 <div className={styles.nowPlaying}>
                     <Cover
@@ -94,7 +95,7 @@ export function DesktopNowPlaying() {
             {/* 右上角竖排功能栏：歌词工具 / 更多 / 定时关闭 + 沉浸页入口 */}
             <nav className={styles.rail} aria-label={t('page.nowPlaying.toolTabs')}>
                 {devPagesEnabled && (
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.railButton}
                         title={t('page.immersion.enter')}
@@ -102,10 +103,10 @@ export function DesktopNowPlaying() {
                         onClick={() => navigate('/immersion')}
                     >
                         <IconVinyl size={18}/>
-                    </button>
+                    </Pressable>
                 )}
 
-                <button
+                <Pressable
                     type="button"
                     className={styles.railButton}
                     data-active={lyricsOpen}
@@ -115,9 +116,9 @@ export function DesktopNowPlaying() {
                     onClick={() => setLyricsOpen((prev) => !prev)}
                 >
                     <IconLyrics size={18}/>
-                </button>
+                </Pressable>
 
-                <button
+                <Pressable
                     type="button"
                     className={styles.railButton}
                     data-active={moreOpen}
@@ -130,9 +131,9 @@ export function DesktopNowPlaying() {
                     }}
                 >
                     <IconMore size={18}/>
-                </button>
+                </Pressable>
 
-                <button
+                <Pressable
                     type="button"
                     className={styles.railButton}
                     data-active={sleepTimerMode !== null}
@@ -143,7 +144,7 @@ export function DesktopNowPlaying() {
                         closePanel();
                     }}                >
                     <IconMoon size={18}/>
-                </button>
+                </Pressable>
             </nav>
 
             {panelOpen && (
@@ -155,7 +156,7 @@ export function DesktopNowPlaying() {
                         <h2 className={styles.panelTitle}>
                             {moreOpen ? t('player.actions') : t('page.nowPlaying.toolsToggle')}
                         </h2>
-                        <button
+                        <Pressable
                             type="button"
                             className={styles.panelClose}
                             aria-label={t('toolbar.close')}
@@ -163,7 +164,7 @@ export function DesktopNowPlaying() {
                             onClick={closePanel}
                         >
                             <IconClose size={14}/>
-                        </button>
+                        </Pressable>
                     </div>
 
                     <div className={styles.panelBody}>
@@ -198,7 +199,7 @@ export function DesktopNowPlaying() {
                 >
                     <div className={styles.timerHead}>
                         <span className={styles.timerTitle}>{t('sleepTimer.title')}</span>
-                        <button
+                        <Pressable
                             type="button"
                             className={styles.timerClose}
                             aria-label={t('toolbar.close')}
@@ -206,11 +207,11 @@ export function DesktopNowPlaying() {
                             onClick={() => setTimerOpen(false)}
                         >
                             <IconClose size={13}/>
-                        </button>
+                        </Pressable>
                     </div>
                     <div className={styles.timerGrid}>
                         {TIMER_PRESETS.map((minutes) => (
-                            <button
+                            <Pressable
                                 key={minutes}
                                 type="button"
                                 className={styles.timerOption}
@@ -220,10 +221,10 @@ export function DesktopNowPlaying() {
                                 }}
                             >
                                 {t('sleepTimer.minutes', {count: minutes})}
-                            </button>
+                            </Pressable>
                         ))}
                     </div>
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.timerAction}
                         onClick={() => {
@@ -232,9 +233,9 @@ export function DesktopNowPlaying() {
                         }}
                     >
                         {t('sleepTimer.endOfTrack')}
-                    </button>
+                    </Pressable>
                     {sleepTimerMode !== null && (
-                        <button
+                        <Pressable
                             type="button"
                             className={styles.timerCancel}
                             onClick={() => {
@@ -243,7 +244,7 @@ export function DesktopNowPlaying() {
                             }}
                         >
                             {t('sleepTimer.cancel')}
-                        </button>
+                        </Pressable>
                     )}
                 </div>
             )}

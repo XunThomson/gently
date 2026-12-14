@@ -1,3 +1,4 @@
+import {Pressable} from '../../design';
 import {useRef, useState, type PointerEvent as ReactPointerEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
@@ -184,7 +185,7 @@ export function MobileNowPlaying() {
                 onPointerUp={onDragEnd}
                 onPointerCancel={onDragEnd}
             >
-                <button
+                <Pressable
                     type="button"
                     className={styles.iconButton}
                     aria-label={t('page.nowPlaying.collapse')}
@@ -192,7 +193,7 @@ export function MobileNowPlaying() {
                     onClick={goBack}
                 >
                     <IconChevronDown size={20}/>
-                </button>
+                </Pressable>
 
                 <div className={styles.heading}>
                     <h1 className={styles.title}>{current.title}</h1>
@@ -215,7 +216,7 @@ export function MobileNowPlaying() {
                     onPointerUp={onFooterUp}
                     onPointerCancel={onFooterUp}
                 >
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.action}
                         data-active={isFavorite}
@@ -225,9 +226,9 @@ export function MobileNowPlaying() {
                         onClick={() => toggleFavorite(current)}
                     >
                         <IconHeart size={20} fill={isFavorite ? 'currentColor' : 'none'}/>
-                    </button>
+                    </Pressable>
 
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.action}
                         data-active={mode !== 'off'}
@@ -242,9 +243,9 @@ export function MobileNowPlaying() {
                         ) : (
                             <IconRepeat size={20}/>
                         )}
-                    </button>
+                    </Pressable>
 
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.action}
                         aria-label={`${t('quality.label')}：${qualityText}`}
@@ -252,9 +253,9 @@ export function MobileNowPlaying() {
                         onClick={() => setSheet('quality')}
                     >
                         <IconVolume size={20}/>
-                    </button>
+                    </Pressable>
 
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.action}
                         aria-label={t('player.actions')}
@@ -262,7 +263,7 @@ export function MobileNowPlaying() {
                         onClick={() => setSheet('playback')}
                     >
                         <IconMore size={20}/>
-                    </button>
+                    </Pressable>
                 </div>
 
                 <div className={styles.seekRow}>
@@ -279,7 +280,7 @@ export function MobileNowPlaying() {
                 </div>
 
                 <div className={styles.transport}>
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.transportButton}
                         aria-label={t('common.prev')}
@@ -287,9 +288,9 @@ export function MobileNowPlaying() {
                         onClick={prev}
                     >
                         <IconPrev size={22}/>
-                    </button>
+                    </Pressable>
 
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.transportMain}
                         aria-label={mainLabel}
@@ -297,9 +298,9 @@ export function MobileNowPlaying() {
                         onClick={playbackError ? retryPlayback : toggle}
                     >
                         {playing ? <IconPause size={24}/> : <IconPlay size={24}/>}
-                    </button>
+                    </Pressable>
 
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.transportButton}
                         aria-label={t('common.next')}
@@ -307,7 +308,7 @@ export function MobileNowPlaying() {
                         onClick={next}
                     >
                         <IconNext size={22}/>
-                    </button>
+                    </Pressable>
                 </div>
             </footer>
 

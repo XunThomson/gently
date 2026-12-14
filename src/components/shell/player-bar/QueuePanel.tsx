@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {forwardRef, useEffect, useMemo, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {IconChevronDown, IconClose, IconTrash} from '../../ui/icon';
@@ -43,7 +44,7 @@ const QueueRow = forwardRef<HTMLLIElement, QueueRowProps>(function QueueRow(
             ref={scrollTarget ? ref : undefined}
             className={`${styles.listItem}${active ? ` ${styles.listItemActive}` : ''}`}
         >
-            <button
+            <Pressable
                 type="button"
                 className={`${styles.item}${active ? ` ${styles.itemActive}` : ''}${
                     kind === 'played' ? ` ${styles.itemPlayed}` : ''
@@ -57,11 +58,11 @@ const QueueRow = forwardRef<HTMLLIElement, QueueRowProps>(function QueueRow(
                     <span className={styles.itemArtist}>{track.artist}</span>
                 </span>
                 <span className={styles.duration}>{track.duration}</span>
-            </button>
+            </Pressable>
 
             {!active && (
                 <span className={styles.rowActions}>
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.actionButton}
                         disabled={!canMoveUp}
@@ -73,8 +74,8 @@ const QueueRow = forwardRef<HTMLLIElement, QueueRowProps>(function QueueRow(
                         }}
                     >
                         <IconChevronDown size={14} className={styles.iconUp}/>
-                    </button>
-                    <button
+                    </Pressable>
+                    <Pressable
                         type="button"
                         className={styles.actionButton}
                         disabled={!canMoveDown}
@@ -86,8 +87,8 @@ const QueueRow = forwardRef<HTMLLIElement, QueueRowProps>(function QueueRow(
                         }}
                     >
                         <IconChevronDown size={14}/>
-                    </button>
-                    <button
+                    </Pressable>
+                    <Pressable
                         type="button"
                         className={styles.actionButton}
                         aria-label={t('player.queueRemove')}
@@ -98,7 +99,7 @@ const QueueRow = forwardRef<HTMLLIElement, QueueRowProps>(function QueueRow(
                         }}
                     >
                         <IconTrash size={14}/>
-                    </button>
+                    </Pressable>
                 </span>
             )}
         </li>
@@ -166,15 +167,15 @@ export function QueuePanel({onClose, inline = false}: { onClose: () => void; inl
                 <span className={styles.count}>{total}</span>
 
                 <div className={styles.headTools}>
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.headAction}
                         disabled={upNext.length === 0}
                         onClick={() => clearQueue()}
                     >
                         {t('player.queueClear')}
-                    </button>
-                    <button
+                    </Pressable>
+                    <Pressable
                         type="button"
                         className={styles.headIcon}
                         aria-label={t('toolbar.close')}
@@ -182,7 +183,7 @@ export function QueuePanel({onClose, inline = false}: { onClose: () => void; inl
                         onClick={() => onClose()}
                     >
                         <IconClose size={14}/>
-                    </button>
+                    </Pressable>
                 </div>
             </div>
 

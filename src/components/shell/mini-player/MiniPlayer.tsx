@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useTranslation} from 'react-i18next';
 import {useActions, usePlayerState} from '../../../store';
 import {isHost, windowService} from '../../../services';
@@ -70,7 +71,7 @@ export function MiniPlayer({onExpand}: MiniPlayerProps) {
             <header className={styles.header} data-tauri-drag-region="deep">
                 <span className={styles.brand}>{t('app.title')}</span>
                 <div className={styles.actions}>
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.action}
                         title={t('miniPlayer.expand')}
@@ -78,10 +79,10 @@ export function MiniPlayer({onExpand}: MiniPlayerProps) {
                         onClick={onExpand}
                     >
                         <IconMaximize size={14}/>
-                    </button>
+                    </Pressable>
                     {isHost() && (
                         <>
-                            <button
+                            <Pressable
                                 type="button"
                                 className={styles.action}
                                 title={t('toolbar.minimize')}
@@ -89,8 +90,8 @@ export function MiniPlayer({onExpand}: MiniPlayerProps) {
                                 onClick={() => void windowService.minimize()}
                             >
                                 <IconMinimize size={14}/>
-                            </button>
-                            <button
+                            </Pressable>
+                            <Pressable
                                 type="button"
                                 className={styles.action}
                                 title={t('toolbar.close')}
@@ -98,7 +99,7 @@ export function MiniPlayer({onExpand}: MiniPlayerProps) {
                                 onClick={() => void windowService.close()}
                             >
                                 <IconClose size={14}/>
-                            </button>
+                            </Pressable>
                         </>
                     )}
                 </div>
@@ -121,14 +122,14 @@ export function MiniPlayer({onExpand}: MiniPlayerProps) {
                             </span>
                             {/* 播放失败时不能只是「看起来停着」：给一句话和重试入口（R71 的坑） */}
                             {playbackError ? (
-                                <button
+                                <Pressable
                                     type="button"
                                     className={styles.failure}
                                     title={failureText}
                                     onClick={retryPlayback}
                                 >
                                     {failureText}
-                                </button>
+                                </Pressable>
                             ) : (
                                 <span className={styles.artist} title={current.artist}>
                                     {current.album
@@ -139,7 +140,7 @@ export function MiniPlayer({onExpand}: MiniPlayerProps) {
                         </div>
 
                         <div className={styles.transport}>
-                            <button
+                            <Pressable
                                 type="button"
                                 className={styles.ctrl}
                                 title={t('common.prev')}
@@ -147,8 +148,8 @@ export function MiniPlayer({onExpand}: MiniPlayerProps) {
                                 onClick={prev}
                             >
                                 <IconPrev size={16}/>
-                            </button>
-                            <button
+                            </Pressable>
+                            <Pressable
                                 type="button"
                                 className={styles.ctrlMain}
                                 title={mainLabel}
@@ -156,8 +157,8 @@ export function MiniPlayer({onExpand}: MiniPlayerProps) {
                                 onClick={playbackError ? retryPlayback : toggle}
                             >
                                 {playing ? <IconPause size={14}/> : <IconPlay size={14}/>}
-                            </button>
-                            <button
+                            </Pressable>
+                            <Pressable
                                 type="button"
                                 className={styles.ctrl}
                                 title={t('common.next')}
@@ -165,7 +166,7 @@ export function MiniPlayer({onExpand}: MiniPlayerProps) {
                                 onClick={next}
                             >
                                 <IconNext size={16}/>
-                            </button>
+                            </Pressable>
                         </div>
                     </section>
 
@@ -197,9 +198,9 @@ export function MiniPlayer({onExpand}: MiniPlayerProps) {
                     <IconMusic size={28}/>
                     <p className={styles.emptyTitle}>{t('miniPlayer.noTrack')}</p>
                     <p className={styles.emptyHint}>{t('miniPlayer.pickSong')}</p>
-                    <button type="button" className={styles.emptyAction} onClick={onExpand}>
+                    <Pressable type="button" className={styles.emptyAction} onClick={onExpand}>
                         {t('miniPlayer.expand')}
-                    </button>
+                    </Pressable>
                 </div>
             )}
         </div>

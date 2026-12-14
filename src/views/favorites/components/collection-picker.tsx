@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {IconChevronDown, IconSearch} from '../../../components/ui/icon';
@@ -52,7 +53,7 @@ export function CollectionPicker({options, value, onChange}: Props) {
 
     return (
         <div className={styles.picker} ref={rootRef}>
-            <button
+            <Pressable
                 type="button"
                 className={styles.pickerTrigger}
                 aria-expanded={open}
@@ -63,7 +64,7 @@ export function CollectionPicker({options, value, onChange}: Props) {
                     {t('page.favorites.collectionTotal', {count: options.length})}
                 </span>
                 <IconChevronDown size={13}/>
-            </button>
+            </Pressable>
 
             {open && (
                 <div className={styles.pickerPanel} role="dialog" aria-label={t('page.favorites.collectionPicker')}>
@@ -87,7 +88,7 @@ export function CollectionPicker({options, value, onChange}: Props) {
                     <ul className={styles.pickerList}>
                         {shown.map((option) => (
                             <li key={option.id}>
-                                <button
+                                <Pressable
                                     type="button"
                                     className={styles.pickerItem}
                                     data-active={option.id === current?.id}
@@ -97,7 +98,7 @@ export function CollectionPicker({options, value, onChange}: Props) {
                                     }}
                                 >
                                     {labelOf(option)}
-                                </button>
+                                </Pressable>
                             </li>
                         ))}
                         {shown.length === 0 && (
