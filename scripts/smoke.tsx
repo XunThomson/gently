@@ -239,9 +239,11 @@ import NowPlayingView from '../src/views/now-playing';
 import ImmersionView from '../src/views/immersion';
 import {VinylStage} from '../src/components/vinyl/VinylStage';
 import {appRoutes} from '../src/router/meta';
-import {SLOT_KINDS, Slot, SlotRegistry, SlotRoot} from '../src/design';
+import {SLOT_KINDS, Slot, SlotRegistry, SlotRoot, register} from '../src/design';
 import type {SlotName} from '../src/design';
 import {SlotScope} from '../src/design/slots/react';
+import {registerShellContributions} from '../src/design/contributions/shell';
+import {registerTitlebarContributions} from '../src/design/contributions/titlebar';
 import {MobileNowPlaying} from '../src/views/now-playing/mobile';
 import {Lyrics} from '../src/components/ui/lyrics';
 import {LyricsTools, initialSearchState} from '../src/views/now-playing/components/LyricsTools';
@@ -603,6 +605,15 @@ function checkCssTokens(): void {
 }
 
 async function main(): Promise<void> {
+    /* 内置槽位：测试里注册 root 的替身（生产是 App），再注册真实贡献；
+       贡献模块本身不依赖 App，因此不用把整棵应用拖进冒烟构建。 */
+    register(
+        {name: 'root', children: ['shell.overlays', 'shell.titlebar.actions', 'settings.sections']},
+        () => null,
+    );
+    registerShellContributions();
+    registerTitlebarContributions();
+
     /* 演示源（`mock` / `bilibili` / `netease`）**只在没有 Tauri 宿主时注册**，而且是
        动态 `import()`（这样桌面端产物里不会留下 mock 数据）。冒烟的运行环境没有宿主，
        因此这里必须等注册完成再断言——打包器把动态 import 编译成异步 require，
@@ -2968,8 +2979,14 @@ async function main(): Promise<void> {
     );
 
     /* ---------------- 组件渲染 ---------------- */
-    render('TitleBar', <TitleBar/>);
-    render('TitleBar（紧凑）', <TitleBar compact/>);
+    render(
+        'TitleBar',
+        <TitleBar extraActions={<Slot name="shell.titlebar.actions"/>}/>,
+    );
+    render(
+        'TitleBar（紧凑）',
+        <TitleBar compact extraActions={<Slot name="shell.titlebar.actions"/>}/>,
+    );
     render('Sidebar', <Sidebar mainMenu={buildMenuRoutes(appRoutes)}/>);
     render('Sidebar（紧凑图标栏）', <Sidebar mainMenu={buildMenuRoutes(appRoutes)} compact/>);
     render('PlayerBar', <PlayerBar/>);
@@ -2978,27 +2995,32 @@ async function main(): Promise<void> {
 
     /* ---------------- 窗口控制（无边框窗口的两个真实 bug） ---------------- */
     {
-        const titleBarHtml = renderToString(
-            <MemoryRouter initialEntries={['/ranking']}>
-                <ThemeProvider><TitleBar/></ThemeProvider>
-            </MemoryRouter>,
-        );
+        /*
+         * 标题栏通用性：左侧功能项与右侧 window 控制组都能被调用方整体接管；
+         * 主窗口默认动作由 shell.titlebar.actions 槽位提供（App 通过 extraActions 注入）。
+         */
+        const renderTitleBar = (node: ReactNode) =>
+            renderToString(
+                <MemoryRouter initialEntries={['/ranking']}>
+                    <ThemeProvider>
+                        <SlotScope allowed={ALL_SLOT_NAMES}>{node}</SlotScope>
+                    </ThemeProvider>
+                </MemoryRouter>,
+            );
+        const slotActions = <Slot name="shell.titlebar.actions"/>;
+        const titleBarHtml = renderTitleBar(<TitleBar extraActions={slotActions}/>);
         /* decorations: false 时窗口靠这个属性拖动；丢了它整个窗口就拖不动 */
         check(
             '窗口：标题栏挂载拖动区（无边框窗口可拖动）',
             titleBarHtml.includes('data-tauri-drag-region'),
         );
 
-        /*
-         * 标题栏通用性：左侧功能项与右侧 window 控制组都能被调用方整体接管。
-         * 接管后默认项必须消失，否则会出现两套按钮并存。
-         */
-        const renderTitleBar = (node: ReactNode) =>
-            renderToString(
-                <MemoryRouter initialEntries={['/ranking']}>
-                    <ThemeProvider>{node}</ThemeProvider>
-                </MemoryRouter>,
-            );
+        const bareTitleHtml = renderTitleBar(<TitleBar/>);
+        check(
+            '标题栏：默认动作不在组件内，只能经 shell.titlebar.actions 槽位注入',
+            !bareTitleHtml.includes(i18n.t('toolbar.settings')) &&
+                !bareTitleHtml.includes(i18n.t('toolbar.themeMarket')),
+        );
 
         const customItemsHtml = renderTitleBar(
             <TitleBar
@@ -3008,7 +3030,7 @@ async function main(): Promise<void> {
             />,
         );
         check(
-            '标题栏：items 接管左侧功能项（默认功能项消失、内置三键保留）',
+            '标题栏：显式 items 渲染起始区（不自动带上槽位动作、内置三键保留）',
             customItemsHtml.includes('PROBE-ITEM') &&
                 !customItemsHtml.includes(i18n.t('toolbar.settings')) &&
                 !customItemsHtml.includes(i18n.t('toolbar.desktopLyrics')) &&
@@ -3028,6 +3050,7 @@ async function main(): Promise<void> {
 
         const customWindowHtml = renderTitleBar(
             <TitleBar
+                extraActions={slotActions}
                 windowControls={[
                     {key: 'probe-window', label: 'PROBE-WINDOW', icon: null, onClick: () => undefined},
                 ]}
@@ -3076,13 +3099,13 @@ async function main(): Promise<void> {
                 !maximizedTitle.includes(`title="${i18n.t('toolbar.maximize')}"`),
         );
         /*
-         * 桌面歌词入口现在属于标题栏的默认功能组，按下态来自 store 的
-         * `desktopLyricsOpen`；不再用 Toolbar 的旧 props。
+         * 桌面歌词入口现在是 `shell.titlebar.actions` 槽位的内置贡献；
+         * 按下态来自 store 的 `desktopLyricsOpen`。
          */
         useActions().ui.setDesktopLyricsOpen(true);
-        const lyricsTitle = renderTitleBar(<TitleBar/>);
+        const lyricsTitle = renderTitleBar(<TitleBar extraActions={slotActions}/>);
         check(
-            '窗口：桌面歌词按钮有独立入口与按下态',
+            '窗口：桌面歌词按钮来自槽位贡献且有独立按下态',
             lyricsTitle.includes(i18n.t('toolbar.desktopLyrics')) &&
                 lyricsTitle.includes('aria-pressed="true"'),
         );

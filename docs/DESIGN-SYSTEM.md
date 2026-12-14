@@ -37,12 +37,12 @@ register(
 |---|---|---|---|---|
 | `root` | single | 宿主 `<SlotRoot/>` 渲染；`root` 由 install 注册 | 路由根元素 | 已接入（`App`） |
 | `shell.overlays` | list | root 的 `children` 声明 | `App` 各外壳分支（二次确认等全局浮层） | 已接入，内置贡献 `confirm-host` |
-| `shell.titlebar.actions` | list | root 的 `children` 声明 | `TitleBar` 的 `extraActions`，追加在默认/自定义功能项之后 | 已接入扩展点，内置动作未迁入 |
+| `shell.titlebar.actions` | list | root 的 `children` 声明 | `TitleBar` 的 `extraActions`，追加在显式起始项之后 | 已接入；内置 5 个动作（scheme/theme/settings/pip/lyrics）已迁入 |
 | `settings.sections` | list | root 的 `children` 声明 | 设置页内置分区之后 | 已接入扩展点，内置分区未迁入 |
 
 补充约定：
 
-- `shell.titlebar.actions` 是**追加**语义：不改变 `TitleBar` 的 `items` / `startSlot` 接管规则，默认功能项仍在 `TitleBar` 内。
+- `shell.titlebar.actions` 是**追加**语义：不改变 `TitleBar` 的 `items` / `startSlot` 接管规则；主窗口默认动作已由 `src/design/contributions/titlebar.tsx` 注册，不再写在 `TitleBar` 内。
 - `settings.sections` 的 owner props 是 `{mobile: boolean}`；内置分区暂时不经过槽位，贡献分区也尚未进入左侧锚点导航。
 - 契约文件是 `src/design/slots/contract.ts`：`SLOT_KINDS` 与 `SlotOwnerProps` 必须同名同步（`check:ui` 会对比）。
 
@@ -129,7 +129,7 @@ register({name: 'some.list.slot', id: 'owner', children: ['some.child.slot']}, O
 
 ## 8. 已知边界与后续
 
-- 现有视图/设置分区/标题栏默认动作尚未迁入槽位；它们是“登记待迁”，不是新扩展的合法模板。
+- 现有视图与设置内置分区尚未迁入槽位；它们是“登记待迁”，不是新扩展的合法模板。
 - `settings.sections` 的贡献暂不进锚点导航；等内置分区迁移时统一做。
 - 没有动态运行期插件 UI；若将来要开放第三方 UI，需另立权限/沙箱/加载设计，不能直接复用本注册表绕过 ADR 0006。
 - 现有组件深路径 import 暂未批量迁移；新贡献必须走 `src/design`。

@@ -5,7 +5,6 @@ import {useActions, useSelect} from '../../../store';
 import {catalogService, coreAvailable, isHost, windowService} from '../../../services';
 import {HOT_SEARCH_WORDS} from '../../../mock/search.mock';
 import {useTheme} from '../../../theme';
-import {IconBulb, IconGear, IconLyrics, IconPalette, IconPip} from '../../ui/icon';
 import {SearchBox, type SearchSuggestion} from '../../ui/search-box';
 import {Logo} from './Logo';
 import {Toolbar, type ToolbarItem} from './Toolbar';
@@ -15,21 +14,19 @@ import styles from './title-bar.module.css';
  * 标题栏的可配置项。
  *
  * 设计目标：**内容可变、默认可用**。
- * - 左侧功能项（主题 / 设置 / PIP / 歌词……）不同窗口可以完全不同，
- *   通过 `items` 整体替换，或用 `startSlot` 交出整块区域；
+ * - 主窗口的默认动作（明暗 / 主题市场 / 设置 / PIP / 桌面歌词）来自
+ *   `shell.titlebar.actions` 槽位，由 App 通过 `extraActions` 注入；
+ * - 调用方仍可用 `items` / `startSlot` 完全替换或交出起始区；
  * - 右侧 window 控制组在桌面端通常是内置三键，但小窗 / 独立窗口 / 非桌面宿主
- *   可能需要换按钮或改行为，通过 `windowControls` 数组与 `on*Click` 覆盖；
- * - 不传任何配置时保持主窗口的既有形态（默认功能组 + 内置三键）。
+ *   可能需要换按钮或改行为，通过 `windowControls` 数组与 `on*Click` 覆盖。
  */
 export interface TitleBarProps {
     /** 紧凑模式：只收起 Logo 品牌文字并收紧间距 */
     compact?: boolean;
 
     /**
-     * 左侧功能项。
-     * 不传时使用内置默认组：灯泡 / 主题市场 / 设置 / PIP / 桌面歌词。
-     * 传入后**整体替换**默认组（语义与 `Toolbar` 的 `items` 一致）；
-     * 默认组专属的窗口状态订阅（PIP 置顶态、桌面歌词可见性）也会一并停用。
+     * 左侧功能项（调用方显式自定义时使用）。
+     * 与 `startSlot` 同时提供时 `startSlot` 优先；主窗口默认动作来自槽位，不在这里。
      */
     items?: ToolbarItem[];
 
@@ -55,8 +52,8 @@ export interface TitleBarProps {
     windowControls?: boolean | ToolbarItem[];
 
     /**
-     * window 相关能力是否可用，默认按宿主（Tauri / Electron）判定。
-     * 同时决定内置三键与内置 PIP / 桌面歌词按钮的可用性。
+     * 内置 window 三键是否可用，默认按宿主（Tauri / Electron）判定。
+     * 只影响内置三键；PIP / 桌面歌词等槽位贡献各自检测宿主。
      */
     windowControlsEnabled?: boolean;
 
@@ -79,9 +76,8 @@ export interface TitleBarProps {
  * 紧凑模式（`compact`）只收起 Logo 品牌文字并收紧间距；
  * 搜索框与工具按钮全部保留——它们没有其他替代入口。
  *
- * 宿主能力（`isHost()`）只影响 **window 相关能力**（窗口三键 / PIP / 桌面歌词）：
- * 浏览器与 vite dev 下没有原生窗口，这些按钮保持可见但禁用，避免"点了没反应"；
- * 纯前端按钮（灯泡 / 主题 / 设置）任何环境都可用。
+ * 宿主能力（`isHost()`）只影响内置 window 三键；主窗口的 PIP / 桌面歌词动作
+ * 在槽位贡献里各自检测宿主：浏览器与 vite dev 下按钮可见但禁用，避免"点了没反应"。
  */
 export function TitleBar({
                             compact = false,
@@ -96,23 +92,14 @@ export function TitleBar({
                         }: TitleBarProps) {
     const {t} = useTranslation();
     const navigate = useNavigate();
-    const {setSearchQuery, setThemeMode, setDesktopLyricsOpen} = useActions().ui;
+    const {setSearchQuery} = useActions().ui;
     const searchQuery = useSelect((s) => s.ui.searchQuery);
-    const scheme = useSelect((s) => s.ui.scheme);
     const preferredSource = useSelect((s) => s.ui.preferredSource);
     const activeSource = useSelect((s) => s.player.activeSource);
     const currentSource = useSelect((s) => s.player.current?.source ?? null);
-    const desktopLyricsOpen = useSelect((s) => s.ui.desktopLyricsOpen);
 
-    /* 环境常量：Tauri / Electron 都算宿主；后续副作用守卫与默认行为共用同一判定 */
+    /* 环境常量：Tauri / Electron 都算宿主；窗口能力与副作用守卫共用同一判定 */
     const host = isHost();
-
-    /*
-     * 调用方是否接管了左侧功能项。
-     * 接管后不再需要默认组专属的窗口状态订阅（PIP 置顶 / 桌面歌词可见性），
-     * 否则会在无关窗口里白发一轮 IPC。
-     */
-    const usesDefaultItems = items === undefined && startSlot === undefined;
 
     /*
      * 是否使用内置 window 三键。
@@ -138,8 +125,7 @@ export function TitleBar({
         [preferredSource, activeSource, currentSource],
     );
 
-    /* PIP（置顶小窗）与最大化均为"以真实窗口为准"的状态，通过订阅窗口事件同步 */
-    const [pipActive, setPipActive] = useState(false);
+    /* 最大化状态：以真实窗口为准，通过订阅窗口事件同步 */
     const [maximized, setMaximized] = useState(false);
 
     const {config} = useTheme();
@@ -174,106 +160,6 @@ export function TitleBar({
             unlisten?.();
         };
     }, [host, usesDefaultWindowControls]);
-
-    /**
-     * PIP 按下态同步（仅宿主 + 默认功能项）。
-     * 用户可能先点画中画、再手动把窗口拖大，标题栏重新挂载时据此恢复按下态。
-     */
-    useEffect(() => {
-        if (!host || !usesDefaultItems) return;
-        let active = true;
-        void windowService.isAlwaysOnTop().then((value) => {
-            if (active) setPipActive(value);
-        });
-        return () => {
-            active = false;
-        };
-    }, [host, usesDefaultItems]);
-
-    /* 灯泡：明暗背景一键切换（主题市场只负责配色预设，互不重叠） */
-    const toggleScheme = useCallback(() => {
-        setThemeMode(scheme === 'dark' ? 'light' : 'dark');
-    }, [scheme, setThemeMode]);
-
-    /* PIP 开关：先更新本地态驱动 UI，再异步通知宿主窗口切换置顶小窗 */
-    const toggleCompact = useCallback(() => {
-        setPipActive((prev) => {
-            void windowService.setCompact(!prev);
-            return !prev;
-        });
-    }, []);
-
-    /* 桌面歌词：窗口可见性与 store 同步（歌词窗口自己关掉时会推事件回来） */
-    const toggleDesktopLyrics = useCallback(async () => {
-        const open = await windowService.toggleDesktopLyrics();
-        if (open !== null) setDesktopLyricsOpen(open);
-    }, [setDesktopLyricsOpen]);
-
-    /* 挂载时同步一次桌面歌词可见性（仅宿主 + 默认功能项） */
-    useEffect(() => {
-        if (!host || !usesDefaultItems) return;
-        let active = true;
-        void windowService.desktopLyricsVisible().then((visible) => {
-            if (active) setDesktopLyricsOpen(visible);
-        });
-        return () => {
-            active = false;
-        };
-    }, [host, usesDefaultItems, setDesktopLyricsOpen]);
-
-    const lightOn = scheme === 'light';
-
-    /*
-     * 默认功能组：只是「主窗口」这一份预设，调用方传 items / startSlot 即可整体替换。
-     * 每一项都走 Toolbar 的通用 `ToolbarItem`，与自定义项共用同一套渲染与响应式收纳。
-     */
-    const defaultItemList: ToolbarItem[] = usesDefaultItems
-        ? [
-            {
-                key: 'scheme',
-                label: lightOn ? t('toolbar.switchToDark') : t('toolbar.switchToLight'),
-                icon: <IconBulb size={18}/>,
-                onClick: toggleScheme,
-                pressed: lightOn,
-                tone: lightOn ? 'on' : 'off',
-                slot: 'scheme',
-            },
-            {
-                key: 'theme',
-                label: t('toolbar.themeMarket'),
-                icon: <IconPalette size={18}/>,
-                onClick: () => navigate('/theme'),
-                slot: 'theme',
-            },
-            {
-                key: 'settings',
-                label: t('toolbar.settings'),
-                icon: <IconGear size={18}/>,
-                onClick: () => navigate('/setting'),
-                slot: 'settings',
-            },
-            /* 默认分组：应用入口与窗口能力之间保留一条分隔符（与旧视觉一致） */
-            {
-                key: 'pip',
-                label: t('toolbar.pip'),
-                icon: <IconPip size={18}/>,
-                onClick: windowEnabled ? toggleCompact : undefined,
-                pressed: pipActive,
-                disabled: !windowEnabled,
-                dividerBefore: true,
-                slot: 'pip',
-            },
-            {
-                key: 'lyrics',
-                label: t('toolbar.desktopLyrics'),
-                icon: <IconLyrics size={18}/>,
-                onClick: windowEnabled ? () => void toggleDesktopLyrics() : undefined,
-                pressed: desktopLyricsOpen,
-                disabled: !windowEnabled,
-                slot: 'lyrics',
-            },
-        ]
-        : [];
 
     /*
      * 内置三键的行为：调用方可以逐项覆盖；没覆盖时走 windowService。
@@ -320,11 +206,12 @@ export function TitleBar({
             </div>
 
             {/*
-             * 工具栏：默认功能组与 window 三键都通过通用 API 传下去，
-             * 调用方接管后（items / startSlot / windowControls 数组）不再渲染默认项。
+             * 工具栏：起始区由调用方显式提供；主窗口的默认动作由 App 作为
+             * `extraActions`（来自 shell.titlebar.actions 槽位）注入。
              */}
             <Toolbar
-                {...(usesDefaultItems ? {items: defaultItemList} : {items, startSlot})}
+                items={items}
+                startSlot={startSlot}
                 extra={extraActions}
                 windowControls={windowControls}
                 windowControlsEnabled={windowEnabled}
