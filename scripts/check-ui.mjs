@@ -11,7 +11,9 @@
  *     取基础控件，不许直连 `components/ui/**` / `views/**` / `widgets/**`；
  *  5. 贡献文件里禁止写裸交互元素（button/input/select/textarea/a/form/label/dialog/dangerouslySetInnerHTML），
  *     必须用设计系统控件 + ToolbarAction 等；
- *  6. 每个包含 register() 的贡献文件都必须在 `src/design/install.ts` 中被 import（否则永远装不上）。
+ *  6. 每个包含 register() 的贡献文件都必须在 `src/design/install.ts` 中被 import（否则永远装不上）；
+ *  7. 旧视图 / 外壳已有的裸交互 HTML 记在 `scripts/ui-raw-html-baseline.json`，只减不增：
+ *     新增（或计数上涨）直接失败，迁移后手动下调计数，不能顺手把新违规写进基线。
  *
  * 用法：`node scripts/check-ui.mjs`（`pnpm check:ui`）。
  * 只读、不联网、不启动浏览器。
@@ -28,6 +30,9 @@ const designEntry = path.join(designDir, 'index.ts');
 const contributionsDir = path.join(designDir, 'contributions');
 const installFile = path.join(designDir, 'install.ts');
 const contractFile = path.join(designDir, 'slots', 'contract.ts');
+const rawBaselineFile = path.join(root, 'scripts', 'ui-raw-html-baseline.json');
+/** 旧视图/外壳的裸交互 HTML 基线范围；设计系统自身（components/ui）与槽位贡献不在此列。 */
+const RAW_SCOPE_DIRS = [path.join(srcRoot, 'views'), path.join(srcRoot, 'components', 'shell')];
 
 const failures = [];
 const rel = (file) => path.relative(root, file).split(path.sep).join('/');
@@ -160,6 +165,8 @@ const files = collectSourceFiles(srcRoot);
 const registrations = [];
 const slotUsages = [];
 const registrationFiles = new Set();
+/** 基线范围内每个文件当前有多少处裸交互 HTML（只减不增）。 */
+const rawCounts = new Map();
 const designImportTargets = new Map(); // file -> [{spec, resolved}]
 const installImports = new Set();
 
@@ -210,6 +217,7 @@ for (const file of files) {
     designImportTargets.set(file, targets);
     const inDesign = isUnder(file, designDir);
     const inContributions = isUnder(file, contributionsDir);
+    const inRawScope = RAW_SCOPE_DIRS.some((dir) => isUnder(file, dir));
 
     if (file === installFile) {
         for (const target of targets) {
@@ -326,14 +334,18 @@ for (const file of files) {
                 }
             }
 
-            if (inContributions) {
-                if (ts.isIdentifier(tag) && BANNED_TAGS.has(tag.text)) {
+            if (ts.isIdentifier(tag) && BANNED_TAGS.has(tag.text)) {
+                if (inContributions) {
                     fail(
                         file,
                         node,
                         `槽位贡献不许写裸 <${tag.text}>；请使用设计系统控件（Button / ToolbarAction 等）`,
                     );
+                } else if (inRawScope) {
+                    rawCounts.set(file, (rawCounts.get(file) ?? 0) + 1);
                 }
+            }
+            if (inContributions) {
                 for (const attr of node.attributes.properties) {
                     if (ts.isJsxAttribute(attr) && propName(attr.name) === 'dangerouslySetInnerHTML') {
                         fail(file, node, '槽位贡献不许使用 dangerouslySetInnerHTML');
@@ -342,18 +354,22 @@ for (const file of files) {
             }
         }
 
-        if (inContributions && ts.isCallExpression(node) && node.arguments.length > 0) {
+        if (ts.isCallExpression(node) && node.arguments.length > 0) {
             const expr = node.expression;
             const isCreateElement =
                 (ts.isPropertyAccessExpression(expr) && expr.name.text === 'createElement') ||
                 (ts.isIdentifier(expr) && expr.text === 'createElement');
             const first = node.arguments[0];
             if (isCreateElement && ts.isStringLiteralLike(first) && BANNED_TAGS.has(first.text)) {
-                fail(
-                    file,
-                    node,
-                    `槽位贡献不许用 createElement('${first.text}') 写裸交互元素；请使用设计系统控件`,
-                );
+                if (inContributions) {
+                    fail(
+                        file,
+                        node,
+                        `槽位贡献不许用 createElement('${first.text}') 写裸交互元素；请使用设计系统控件`,
+                    );
+                } else if (inRawScope) {
+                    rawCounts.set(file, (rawCounts.get(file) ?? 0) + 1);
+                }
             }
         }
 
@@ -453,7 +469,41 @@ for (const file of registrationFiles) {
     }
 }
 
-/* ---------------- 4. 输出 ---------------- */
+/* ---------------- 4. 旧视图 / 外壳原语基线 ---------------- */
+let rawBaseline = {};
+if (!existsSync(rawBaselineFile)) {
+    failures.push('scripts/ui-raw-html-baseline.json 缺失：请保留基线文件（只允许下调计数）');
+} else {
+    try {
+        const parsed = JSON.parse(readFileSync(rawBaselineFile, 'utf8'));
+        if (parsed && typeof parsed === 'object' && parsed.files && typeof parsed.files === 'object') {
+            rawBaseline = parsed.files;
+        } else {
+            failures.push('scripts/ui-raw-html-baseline.json 缺少 files 对象');
+        }
+    } catch (error) {
+        failures.push(`scripts/ui-raw-html-baseline.json 解析失败：${error.message}`);
+    }
+}
+for (const [file, count] of rawCounts) {
+    const allowed = Number(rawBaseline[rel(file)] ?? 0);
+    if (!Number.isFinite(allowed)) {
+        failures.push(`${rel(file)}: 基线计数不是数字`);
+        continue;
+    }
+    if (count > allowed) {
+        failures.push(
+            `${rel(file)}: 发现新增裸交互 HTML（当前 ${count} 处，基线 ${allowed} 处）；` +
+                '请改用 src/design 控件或槽位贡献，迁移后只下调 scripts/ui-raw-html-baseline.json',
+        );
+    }
+}
+const rawBaselineTotal = Object.values(rawBaseline).reduce(
+    (sum, value) => sum + (typeof value === 'number' ? value : 0),
+    0,
+);
+
+/* ---------------- 5. 输出 ---------------- */
 if (failures.length > 0) {
     process.stderr.write(`check:ui 失败（${failures.length} 项）\n`);
     for (const failure of failures) process.stderr.write(`  - ${failure}\n`);
@@ -467,5 +517,6 @@ const listIdsText = [...listIds.entries()]
 process.stdout.write(
     `check:ui 通过 ✓ 槽位 ${slotKinds ? Object.keys(slotKinds).length : 0}（root + ${declaredSlots.size}）` +
         `，注册 ${registrations.length} 项，贡献文件 ${contributionFiles.length} 个` +
-        `${listIdsText ? `（list: ${listIdsText}）` : ''}\n`,
+        `${listIdsText ? `（list: ${listIdsText}）` : ''}` +
+        `，旧 UI 原语基线 ${rawBaselineTotal} 处（只减不增）\n`,
 );

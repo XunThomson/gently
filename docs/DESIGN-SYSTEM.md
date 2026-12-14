@@ -109,7 +109,8 @@ register({name: 'some.list.slot', id: 'owner', children: ['some.child.slot']}, O
 - 检查 root 恰好注册一次、契约槽位全部声明且渲染、list id 唯一；
 - 贡献文件必须从 `src/design/index.ts` 取控件，禁止直连内部路径；
 - 贡献文件禁止裸交互元素与 `dangerouslySetInnerHTML`；
-- 检查含 `register()` 的贡献模块被 `install.ts` import。
+- 检查含 `register()` 的贡献模块被 `install.ts` import；
+- **旧 UI 的裸交互 HTML 基线**：`src/views` 与 `src/components/shell` 现有的 `<button>` / `<input>` 等（含 `createElement` 写法）记在 `scripts/ui-raw-html-baseline.json`（36 文件 / 142 处）。**只减不增**：新文件、或计数上涨，都会失败；迁移后手动下调计数，不要新建基线项。
 - 已接入 `pnpm verify`；本地可单独跑 `pnpm check:ui`。
 
 ## 7. 文件地图
@@ -124,6 +125,7 @@ register({name: 'some.list.slot', id: 'owner', children: ['some.child.slot']}, O
 | `src/design/contributions/**` | 槽位贡献；只从公共入口取控件 |
 | `src/components/ui/toolbar-action/` | 标题栏动作的公开基础控件（工具栏与贡献共用） |
 | `scripts/check-ui.mjs` | 上述规则的机械守卫 |
+| `scripts/ui-raw-html-baseline.json` | 旧视图/外壳裸交互 HTML 基线（只减不增） |
 
 ## 8. 已知边界与后续
 
