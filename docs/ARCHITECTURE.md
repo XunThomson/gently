@@ -1,7 +1,7 @@
 ---
 status: active
 kind: architecture
-last_verified: 2026-12-07
+last_verified: 2026-12-14
 owner: gently
 scope: 架构总览的索引：分层与依赖方向、契约边界、归档说明、分册导航
 tldr: 架构按主题分成 3 册：界面（主题/状态/外壳）、功能页（沉浸/播放条/宠物/授权/推荐）、核心与宿主（插件 ABI/契约/双宿主）。本页给分层与依赖方向，以及「哪一册管什么」。
@@ -39,7 +39,7 @@ design/                      ← 横切：设计系统公共入口 + Slot 注册
 
 依赖方向单向向下；`views` 不直接 import `plugins` / `mock`。
 
-**UI 组合**：主窗口的根路由元素是 `<SlotRoot/>`，`root` 槽位由 `src/design/install.ts` 注册为 `App`；当前槽位 `shell.overlays`、`shell.titlebar.actions`、`settings.sections`。槽位贡献只从 `src/design` 公共入口取基础控件，`children` 声明即授权；规则与当前迁移边界见 [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)。
+**UI 组合**：主窗口的根路由元素是 `<SlotRoot/>`，`root` 槽位由 `src/design/install.ts` 注册为 `App`；当前槽位 `shell.overlays`、`shell.titlebar.actions`、`settings.sections`（及临时桥 `settings.storage.dataDir`）。槽位贡献只从 `src/design` 公共入口取基础控件，`children` 声明即授权；规则与当前迁移边界见 [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)。
 
 
 ## 9. 接口契约

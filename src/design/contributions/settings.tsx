@@ -11,6 +11,7 @@ import {
     PathField,
     RangeField,
     Section,
+    Slot,
     TextCell,
     ToggleField,
     UnderlineRadioGroup,
@@ -21,6 +22,7 @@ import {petDevToolsEnabled, petProductEnabled} from '../../config/devFeatures';
 import {SUPPORTED_LANGS} from '../../i18n';
 import {catalogService, isTauriHost, windowService} from '../../services';
 import {useActions, usePluginState, useSelect} from '../../store';
+import {resetPersistedUi} from '../../store/persist';
 import {getThemePreset, useTheme} from '../../theme';
 import type {ThemeMode} from '../../theme';
 import type {DownloadQualityFallback, SourceDisplayMode, SourceFilterStyle, TrackQuality} from '../../types';
@@ -29,7 +31,11 @@ import {QUALITIES_DESC, qualityLabelKey} from '../../utils/quality';
 import {BackgroundCard} from './background-card';
 import {HomePageCard} from './home-page-card';
 import {WallpaperAssistant} from './wallpaper-assistant';
+import {BackupCard} from './backup-card';
+import {CacheSettings} from './cache-settings';
+import {DiagnosticsCard} from './diagnostics-card';
 import backgroundStyles from './background.module.css';
+import sectionPartStyles from './section-parts.module.css';
 
 const THEME_MODES: ThemeMode[] = ['light', 'dark', 'system'];
 const DISPLAY_MODES: SourceDisplayMode[] = ['aggregate', 'perSource'];
@@ -445,6 +451,81 @@ function BackgroundSection({mobile}: {mobile: boolean}) {
     );
 }
 
+function StorageSection({mobile}: {mobile: boolean}) {
+    const {t} = useTranslation();
+    return (
+        <Section
+            id="storage"
+            title={t('page.setting.storageGroup')}
+            description={t('page.setting.storageGroupHint')}
+        >
+            <CacheSettings/>
+            <div className={sectionPartStyles.blockDivider}/>
+            {/* 数据目录卡片仍留在旧视图（含未提交实验）：迁移期由桥接槽位承载，
+                等该实验定稿后直接迁入贡献并删除 settings.storage.dataDir。 */}
+            <Slot name="settings.storage.dataDir" props={{mobile}}/>
+            <div className={sectionPartStyles.blockDivider}/>
+            <BackupCard/>
+        </Section>
+    );
+}
+
+function AboutSection({mobile}: {mobile: boolean}) {
+    const {t} = useTranslation();
+    const {config} = useTheme();
+    const {requestConfirm} = useActions().dialog;
+    const appVersion = __APP_VERSION__;
+    return (
+        <Section
+            id="about"
+            title={t('page.setting.aboutGroup')}
+            description={t('page.setting.aboutGroupHint')}
+        >
+            <Field label={t('app.title')}>
+                <TextCell tone="muted">
+                    {t('page.setting.version', {version: appVersion})}
+                </TextCell>
+            </Field>
+
+            <Field label={config.meta.name}>
+                <TextCell tone="muted">
+                    {t('page.setting.version', {version: config.meta.version})}
+                </TextCell>
+            </Field>
+
+            {!mobile && (
+                <>
+                    <div className={sectionPartStyles.blockDivider}/>
+                    <DiagnosticsCard/>
+                </>
+            )}
+
+            <div className={sectionPartStyles.blockDivider}/>
+            <h3 className={sectionPartStyles.subTitle}>{t('page.setting.resetSection')}</h3>
+            <p className={sectionPartStyles.hint}>{t('page.setting.resetHint')}</p>
+            <div className={sectionPartStyles.actionRow}>
+                <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() =>
+                        requestConfirm({
+                            titleKey: 'page.setting.resetConfirmTitle',
+                            descKey: 'page.setting.resetConfirmDesc',
+                            tone: 'danger',
+                            onConfirm: () => {
+                                resetPersistedUi();
+                                window.location.reload();
+                            },
+                        })
+                    }
+                >
+                    {t('page.setting.resetSettings')}
+                </Button>
+            </div>
+        </Section>
+    );
+}
+
 export function registerSettingsContributions(): () => void {
     const disposers = [
         register({name: 'settings.sections', id: 'appearance', order: 10}, AppearanceSection),
@@ -454,6 +535,11 @@ export function registerSettingsContributions(): () => void {
         register({name: 'settings.sections', id: 'download', order: 50}, DownloadSection),
         register({name: 'settings.sections', id: 'pet', order: 60}, PetSection),
         register({name: 'settings.sections', id: 'background', order: 70}, BackgroundSection),
+        register(
+            {name: 'settings.sections', id: 'storage', order: 80, children: ['settings.storage.dataDir']},
+            StorageSection,
+        ),
+        register({name: 'settings.sections', id: 'about', order: 90}, AboutSection),
     ];
     return () => {
         for (const dispose of disposers.reverse()) dispose();

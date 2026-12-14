@@ -1,12 +1,11 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import type {SystemPathsDto, SystemStatusDto} from '../../../api';
-import {Button} from '../../../components/ui/button';
-import {TextCell} from '../../../components/ui/data-table';
-import {errorText} from '../../../i18n/errors';
-import {coreAvailable, coreSystem, probeCore} from '../../../services';
-import {clearDebugLog, downloadDebugLog, dumpDebugLog} from '../../../utils/debugLog';
-import styles from '../setting.module.css';
+import {Button, TextCell} from '..';
+import type {SystemPathsDto, SystemStatusDto} from '../../api';
+import {errorText} from '../../i18n/errors';
+import {coreAvailable, coreSystem, probeCore} from '../../services';
+import {clearDebugLog, downloadDebugLog, dumpDebugLog} from '../../utils/debugLog';
+import styles from './section-parts.module.css';
 
 /**
  * 诊断卡片：本机核心的运行状态（契约 `system.status` / `system.paths`）。

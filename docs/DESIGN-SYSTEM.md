@@ -38,14 +38,16 @@ register(
 | `root` | single | 宿主 `<SlotRoot/>` 渲染；`root` 由 install 注册 | 路由根元素 | 已接入（`App`） |
 | `shell.overlays` | list | root 的 `children` 声明 | `App` 各外壳分支（二次确认等全局浮层） | 已接入，内置贡献 `confirm-host` |
 | `shell.titlebar.actions` | list | root 的 `children` 声明 | `TitleBar` 的 `extraActions`，追加在显式起始项之后 | 已接入；内置 5 个动作（scheme/theme/settings/pip/lyrics）已迁入 |
-| `settings.sections` | list | root 的 `children` 声明 | 设置页已迁移 / 未迁移分区的边界 | 已接入；内置 `appearance` / `lyrics` / `playback` / `source` / `download` / `pet` / `background` 已迁入 |
+| `settings.sections` | list | root 的 `children` 声明 | 设置页主槽位（全部内置分区） | 已接入；内置 `appearance` / `lyrics` / `playback` / `source` / `download` / `pet` / `background` / `storage` / `about` 已迁入 |
+| `settings.storage.dataDir` | single | `settings.sections#storage` 的 `children` 声明 | `StorageSection` 内（数据目录位置） | 迁移桥：暂由旧视图 `DataDirCard` 占用；该实验定稿后迁入贡献并删除此槽 |
 
 补充约定：
 
 - `shell.titlebar.actions` 是**追加**语义：不改变 `TitleBar` 的 `items` / `startSlot` 接管规则；主窗口默认动作已由 `src/design/contributions/titlebar.tsx` 注册，不再写在 `TitleBar` 内。
-- `settings.sections` 的 owner props 是 `{mobile: boolean}`。内置分区按顶部连续向下迁移；当前槽位渲染 `appearance` … `background`，后面只剩内联的 `storage` / `about`。新注册的外部设置也出现在这个边界，迁移完成后才回到页尾。内置分区保留原 id，仍在左侧锚点导航里；新增外部设置暂不自动进入锚点导航。
-- 设置类公共控件已提升到 `src/design`：`Section` / `Field` / `Hint` / `ActionRow` / `RangeField` / `CheckboxField` / `TextInput` / `TextArea` / `Select` / `FileInput` / `ToggleField` / `ChoiceField`。旧 `views/setting/components/*` 的 Field/Toggle/Choice 暂时只是 shim，等内置分区迁完再删除。
+- `settings.sections` 的 owner props 是 `{mobile: boolean}`。全部内置分区都已迁入；新注册的外部设置默认按 order 排到页尾（内置 `about` 为 90），内置分区保留原 id，仍在左侧锚点导航里；新增外部设置暂不自动进入锚点导航。
+- 设置类公共控件已提升到 `src/design`：`Section` / `Field` / `Hint` / `ActionRow` / `RangeField` / `CheckboxField` / `TextInput` / `TextArea` / `Select` / `FileInput` / `ToggleField` / `ChoiceField`。旧 Section / ChoiceField / ToggleField shim 已删除；仅 `views/setting/components/field.tsx` 还因 DataDirCard 的未提交实验保留。
 - `Pressable` / `Input` / `Form` / `Label` 是无默认视觉的原生基座（保留调用方 CSS，补 ref 转发），`TextArea` 支持 `variant="unstyled"`；只用于旧视图里已有专用视觉的控件（列表行、搜索框、内联复选框、滑杆等）。标准控件仍用 `Button` / `ToolbarAction` / `TextInput` / `TextArea` / `Select` / `RangeField` / `CheckboxField`。
+- `settings.storage.dataDir` 是临时桥：`src/design/bridges/storage-data-dir.tsx` 把旧视图里的 `DataDirCard`（含未提交实验）接到 `StorageSection`。实验定稿后把它迁入 `src/design/contributions`，删除桥、槽位与 `field.tsx` shim。
 - 契约文件是 `src/design/slots/contract.ts`：`SLOT_KINDS` 与 `SlotOwnerProps` 必须同名同步（`check:ui` 会对比）。
 
 ## 3. API 与失败规则
@@ -131,7 +133,7 @@ register({name: 'some.list.slot', id: 'owner', children: ['some.child.slot']}, O
 
 ## 8. 已知边界与后续
 
-- 现有视图与其余设置内置分区尚未迁入槽位；它们是“登记待迁”，不是新扩展的合法模板。设置迁移期同时存在旧 `Section` 与设计系统 `Section`、shim 和部分重复 CSS，全部迁完后删除旧实现。
+- 现有视图已无裸交互 HTML，设置内置分区均已迁入槽位；设置页只剩 `DataDirCard` 的临时桥（含未提交实验）和少量沿用旧 CSS 的桥接样式，待实验定稿后清理。
 - 新增的外部设置贡献暂不自动进入锚点导航；内置分区保留原 id，仍在左侧锚点导航里。
 - 没有动态运行期插件 UI；若将来要开放第三方 UI，需另立权限/沙箱/加载设计，不能直接复用本注册表绕过 ADR 0006。
 - 现有组件深路径 import 暂未批量迁移；新贡献必须走 `src/design`。

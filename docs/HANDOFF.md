@@ -1,7 +1,7 @@
 ---
 status: active
 kind: state
-last_verified: 2026-12-08
+last_verified: 2026-12-14
 owner: gently
 scope: 交接包：接手顺序、门禁怎么工作、接受债务、已知坑、外部产物、下一步、回滚、R150 未提交改动归属
 tldr: 交给 gentlyagent。接手先读 AGENTS.md → docs/STATE.md → 本文件；门禁是 `pnpm verify`（11 步，含 `verify:docs` 的基线），基线已清空（0 条已知债），新增 error 即失败；整理结果已 FF 合入本地 master（原 WIP 快照按目的拆成 6 个提交，拆分前原样压在 tag pre-split-436a047）。2026-12-08 的 R150 未提交改动见 §9（宠物控制面板窗口化 / 开发面板 / 单独启动）。
@@ -179,4 +179,6 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
 验证：`pnpm typecheck`、`pnpm smoke`（644）、`pnpm check:pet`、`pnpm check:contract`、
 `pnpm docs:check`、`pnpm verify:docs` 通过；`pnpm pet:dev` 实测只有宠物 + 面板 + 开发面板，
 面板标题栏拖动 1:1、右下角缩放生效、关闭重开沿用 360×520→440×584 的几何。
+
+后续 UI 槽位迁移：设置页 9 个内置分区已迁入 `settings.sections`；`DataDirCard` 的未提交实验暂经 `settings.storage.dataDir` 桥接槽（`src/design/bridges/storage-data-dir.tsx`）接入，实验定稿后迁入 `src/design/contributions` 并删除桥、槽位与 `field.tsx` shim。
 

@@ -1,14 +1,11 @@
-import {TextInput} from '../../../design';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Button} from '../../../components/ui/button';
-import {PathField} from '../../../components/ui/path-field';
-import {TextCell} from '../../../components/ui/data-table';
-import {useConfirm} from '../../../hooks/useConfirm';
-import {errorText} from '../../../i18n/errors';
-import {coreBackupExport, coreBackupImport, coreAvailable, hostRestartApp} from '../../../services';
-import {formatBytes} from '../../../utils/helpers';
-import styles from '../setting.module.css';
+import {Button, PathField, TextCell, TextInput} from '..';
+import {useConfirm} from '../../hooks/useConfirm';
+import {errorText} from '../../i18n/errors';
+import {coreBackupExport, coreBackupImport, coreAvailable, hostRestartApp} from '../../services';
+import {formatBytes} from '../../utils/helpers';
+import styles from './section-parts.module.css';
 
 /**
  * 用户数据备份 / 恢复（R149）。

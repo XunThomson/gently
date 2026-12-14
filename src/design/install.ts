@@ -3,6 +3,7 @@ import {register} from './slots';
 import {registerShellContributions} from './contributions/shell';
 import {registerTitlebarContributions} from './contributions/titlebar';
 import {registerSettingsContributions} from './contributions/settings';
+import {registerLegacyStorageDataDir} from './bridges/storage-data-dir';
 
 let cleanup: (() => void) | null = null;
 
@@ -25,6 +26,7 @@ export function installBuiltinSlots(): void {
         registerShellContributions(),
         registerTitlebarContributions(),
         registerSettingsContributions(),
+        registerLegacyStorageDataDir(),
     ];
     cleanup = () => {
         for (const dispose of disposers.reverse()) dispose();

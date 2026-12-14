@@ -1,14 +1,12 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import type {CacheClearKind, CacheStatusDto} from '../../../api';
-import {Button} from '../../../components/ui/button';
-import {errorText} from '../../../i18n/errors';
-import {coreAvailable, coreSystem} from '../../../services';
-import {useActions} from '../../../store';
-import {formatBytes} from '../../../utils/helpers';
-import {ChoiceField} from './choice-field';
-import {Field} from './field';
-import styles from '../setting.module.css';
+import {Button, ChoiceField, Field} from '..';
+import type {CacheClearKind, CacheStatusDto} from '../../api';
+import {errorText} from '../../i18n/errors';
+import {coreAvailable, coreSystem} from '../../services';
+import {useActions} from '../../store';
+import {formatBytes} from '../../utils/helpers';
+import styles from './section-parts.module.css';
 
 /**
  * 缓存上限的几档固定值（256 MiB ~ 8 GiB）。

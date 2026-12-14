@@ -245,6 +245,7 @@ import {SlotScope} from '../src/design/slots/react';
 import {registerShellContributions} from '../src/design/contributions/shell';
 import {registerTitlebarContributions} from '../src/design/contributions/titlebar';
 import {registerSettingsContributions} from '../src/design/contributions/settings';
+import {registerLegacyStorageDataDir} from '../src/design/bridges/storage-data-dir';
 import {MobileNowPlaying} from '../src/views/now-playing/mobile';
 import {Lyrics} from '../src/components/ui/lyrics';
 import {LyricsTools, initialSearchState} from '../src/views/now-playing/components/LyricsTools';
@@ -615,6 +616,7 @@ async function main(): Promise<void> {
     registerShellContributions();
     registerTitlebarContributions();
     registerSettingsContributions();
+    registerLegacyStorageDataDir();
 
     /* 演示源（`mock` / `bilibili` / `netease`）**只在没有 Tauri 宿主时注册**，而且是
        动态 `import()`（这样桌面端产物里不会留下 mock 数据）。冒烟的运行环境没有宿主，
@@ -3854,7 +3856,8 @@ async function main(): Promise<void> {
                 settingHtml.indexOf('id="playback"') < settingHtml.indexOf('id="source"') &&
                 settingHtml.indexOf('id="source"') < settingHtml.indexOf('id="download"') &&
                 settingHtml.indexOf('id="download"') < settingHtml.indexOf('id="background"') &&
-                settingHtml.indexOf('id="background"') < settingHtml.indexOf('id="storage"'),
+                settingHtml.indexOf('id="background"') < settingHtml.indexOf('id="storage"') &&
+                settingHtml.indexOf('id="storage"') < settingHtml.indexOf('id="about"'),
         );
     }
 
