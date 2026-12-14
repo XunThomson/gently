@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import styles from '../setting.module.css';
 
@@ -46,7 +47,7 @@ export function AnchorNav({items, label}: AnchorNavProps) {
             {items.map((item) => {
                 const active = item.id === activeId;
                 return (
-                    <button
+                    <Pressable
                         key={item.id}
                         type="button"
                         className={`${styles.navItem} ${active ? styles.navItemActive : ''}`}
@@ -54,7 +55,7 @@ export function AnchorNav({items, label}: AnchorNavProps) {
                         onClick={() => jump(item.id)}
                     >
                         {item.label}
-                    </button>
+                    </Pressable>
                 );
             })}
         </nav>

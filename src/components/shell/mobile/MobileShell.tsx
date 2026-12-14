@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Outlet, useLocation, Navigate} from 'react-router';
@@ -280,14 +281,14 @@ export function MobileShell() {
                 onClickCapture={onClickCapture}
             >
                 <header className={styles.header} hidden={immersive}>
-                    <button
+                    <Pressable
                         type="button"
                         className={styles.headerAction}
                         aria-label={t('mobile.menu')}
                         onClick={() => setDrawerOpen(true)}
                     >
                         <IconList size={18}/>
-                    </button>
+                    </Pressable>
                     <span className={styles.brand}>{t('app.title')}</span>
                 </header>
 

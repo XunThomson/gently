@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useClickOutside} from '../../../hooks/useClickOutside';
@@ -66,7 +67,7 @@ export function PlayModeButton() {
 
     return (
         <div className={pickerStyles.picker} ref={rootRef}>
-            <button
+            <Pressable
                 type="button"
                 className={styles.trigger}
                 title={label}
@@ -85,7 +86,7 @@ export function PlayModeButton() {
                     <IconChevronRight size={16}/>
                 )}
                 <IconChevronDown size={10} className={styles.caret}/>
-            </button>
+            </Pressable>
 
             {open && (
                 <div
@@ -96,7 +97,7 @@ export function PlayModeButton() {
                 >
                     <p className={pickerStyles.menuHead}>{t('player.playMode')}</p>
                     {PLAY_MODES.map((value) => (
-                        <button
+                        <Pressable
                             key={value}
                             type="button"
                             role="menuitemradio"
@@ -116,7 +117,7 @@ export function PlayModeButton() {
                                 )}
                                 {t(playModeLabelKey(value))}
                             </span>
-                        </button>
+                        </Pressable>
                     ))}
                 </div>
             )}

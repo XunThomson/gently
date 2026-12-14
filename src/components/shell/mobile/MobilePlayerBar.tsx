@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useTranslation} from 'react-i18next';
 import {useLocation, useNavigate} from 'react-router';
 import {useActions, usePlayerState} from '../../../store';
@@ -48,7 +49,7 @@ export function MobilePlayerBar() {
             <div className={styles.row}>
                 {/* 已在歌词页时不再压入一条重复历史（R141）：手机上播放条在歌词页也常驻，
                     每点一次就 push 一次会让「返回」要点同样多次才回得去。 */}
-                <button
+                <Pressable
                     type="button"
                     className={styles.main}
                     onClick={() => {
@@ -67,9 +68,9 @@ export function MobilePlayerBar() {
                         <span className={styles.title}>{current ? current.title : t('miniPlayer.noTrack')}</span>
                         <span className={styles.artist}>{current ? current.artist : t('mobile.pickSong')}</span>
                     </span>
-                </button>
+                </Pressable>
 
-                <button
+                <Pressable
                     type="button"
                     className={styles.control}
                     title={t('common.prev')}
@@ -78,9 +79,9 @@ export function MobilePlayerBar() {
                     disabled={!current}
                 >
                     <IconPrev size={16}/>
-                </button>
+                </Pressable>
 
-                <button
+                <Pressable
                     type="button"
                     className={styles.control}
                     title={mainLabel}
@@ -89,9 +90,9 @@ export function MobilePlayerBar() {
                     disabled={!current}
                 >
                     {playing ? <IconPause size={16}/> : <IconPlay size={16}/>}
-                </button>
+                </Pressable>
 
-                <button
+                <Pressable
                     type="button"
                     className={styles.control}
                     title={t('common.next')}
@@ -100,7 +101,7 @@ export function MobilePlayerBar() {
                     disabled={!current}
                 >
                     <IconNext size={18}/>
-                </button>
+                </Pressable>
             </div>
         </section>
     );

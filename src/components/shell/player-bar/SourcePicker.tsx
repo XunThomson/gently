@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {memo, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useClickOutside} from '../../../hooks/useClickOutside';
@@ -44,7 +45,7 @@ export const SourcePicker = memo(function SourcePicker() {
 
     return (
         <div className={styles.picker} ref={rootRef}>
-            <button
+            <Pressable
                 type="button"
                 className={styles.trigger}
                 aria-haspopup="listbox"
@@ -55,7 +56,7 @@ export const SourcePicker = memo(function SourcePicker() {
                 <span className={styles.triggerIcon} aria-hidden="true">源</span>
                 <span className={styles.triggerValue}>{label}</span>
                 <IconChevronDown size={13}/>
-            </button>
+            </Pressable>
 
             {open && (
                 <div className={styles.menu} role="listbox" aria-label={t('source.label')}>
@@ -67,7 +68,7 @@ export const SourcePicker = memo(function SourcePicker() {
                     )}
                     {!resolving && !activeSource && <p className={styles.hint}>{t('source.none')}</p>}
 
-                    <button
+                    <Pressable
                         type="button"
                         role="option"
                         aria-selected={false}
@@ -79,14 +80,14 @@ export const SourcePicker = memo(function SourcePicker() {
                         }}
                     >
                         {t('source.auto')}
-                    </button>
+                    </Pressable>
 
                     {candidates.map((candidate) => {
                         const failed = failedSources.includes(candidate.source);
                         const active = activeSource === candidate.source;
 
                         return (
-                            <button
+                            <Pressable
                                 key={candidate.source}
                                 type="button"
                                 role="option"
@@ -102,7 +103,7 @@ export const SourcePicker = memo(function SourcePicker() {
                                 {failed && (
                                     <span className={styles.itemBadge}>{t('source.unavailable')}</span>
                                 )}
-                            </button>
+                            </Pressable>
                         );
                     })}
                 </div>

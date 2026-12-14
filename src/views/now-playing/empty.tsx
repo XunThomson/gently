@@ -1,3 +1,4 @@
+import {Pressable} from '../../design';
 import {useTranslation} from 'react-i18next';
 import {EmptyState} from '../../components/ui/empty-state';
 import {IconChevronLeft, IconMusic} from '../../components/ui/icon';
@@ -10,7 +11,7 @@ export function EmptyNowPlaying() {
     const goBack = useNowPlayingBack();
     return (
         <div className={styles.page}>
-            <button
+            <Pressable
                 type="button"
                 className={styles.back}
                 aria-label={t('common.back')}
@@ -18,7 +19,7 @@ export function EmptyNowPlaying() {
                 onClick={goBack}
             >
                 <IconChevronLeft size={18}/>
-            </button>
+            </Pressable>
             <EmptyState
                 icon={<IconMusic size={32}/>}
                 title={t('player.notPlaying')}

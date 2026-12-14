@@ -58,6 +58,7 @@ export * from '../components/ui/section';
 export * from '../components/ui/field';
 export * from '../components/ui/hint';
 export * from '../components/ui/action-row';
+export * from '../components/ui/pressable';
 export * from '../components/ui/text-input';
 export * from '../components/ui/text-area';
 export * from '../components/ui/select';

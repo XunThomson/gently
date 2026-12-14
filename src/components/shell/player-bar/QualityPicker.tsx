@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {memo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useClickOutside} from '../../../hooks/useClickOutside';
@@ -38,7 +39,7 @@ export const QualityPicker = memo(function QualityPicker() {
 
     return (
         <div className={styles.picker} ref={rootRef}>
-            <button
+            <Pressable
                 type="button"
                 className={styles.trigger}
                 aria-haspopup="listbox"
@@ -48,7 +49,7 @@ export const QualityPicker = memo(function QualityPicker() {
             >
                 <span className={styles.triggerValue}>{label}</span>
                 <IconChevronDown size={13}/>
-            </button>
+            </Pressable>
 
             {open && (
                 <div className={styles.menu} role="listbox" aria-label={t('quality.label')}>
@@ -59,7 +60,7 @@ export const QualityPicker = memo(function QualityPicker() {
                         const active = (quality ?? preferredQuality) === value;
 
                         return (
-                            <button
+                            <Pressable
                                 key={value}
                                 type="button"
                                 role="option"
@@ -75,7 +76,7 @@ export const QualityPicker = memo(function QualityPicker() {
                                 {!available && (
                                     <span className={styles.itemBadge}>{t('source.unavailable')}</span>
                                 )}
-                            </button>
+                            </Pressable>
                         );
                     })}
                 </div>

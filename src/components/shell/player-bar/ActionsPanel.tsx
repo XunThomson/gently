@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useLocation, useNavigate} from 'react-router';
@@ -114,7 +115,7 @@ export function ActionsPanel({
                 <span className={styles.sectionLabel}>{t('page.playlist.addToPlaylist')}</span>
                 <div className={styles.chips}>
                     {playlists.map((playlist) => (
-                        <button
+                        <Pressable
                             key={playlist.id}
                             type="button"
                             className={styles.chip}
@@ -122,10 +123,10 @@ export function ActionsPanel({
                             onClick={() => addTo(playlist.id, playlist.name)}
                         >
                             {playlist.name}
-                        </button>
+                        </Pressable>
                     ))}
 
-                    <button
+                    <Pressable
                         type="button"
                         className={`${styles.chip} ${styles.chipNew}`}
                         disabled={!current}
@@ -139,7 +140,7 @@ export function ActionsPanel({
                     >
                         <IconPlus size={12}/>
                         {t('page.playlist.create')}
-                    </button>
+                    </Pressable>
                 </div>
                 {toast && <p className={styles.toast}>{toast}</p>}
             </div>

@@ -1,3 +1,4 @@
+import {TextInput} from '../../../design';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Button} from '../../../components/ui/button';
@@ -143,7 +144,7 @@ export function BackupCard() {
             <div className={styles.field}>
                 <span className={styles.label}>{t('page.setting.backupImportPath')}</span>
                 <span className={styles.value}>
-                    <input
+                    <TextInput
                         className={styles.input}
                         type="text"
                         value={importPath}

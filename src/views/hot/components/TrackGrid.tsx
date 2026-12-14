@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useTranslation} from 'react-i18next';
 import {EmptyState} from '../../../components/ui/empty-state';
 import {IconClose, IconMusic, IconPause, IconPlay} from '../../../components/ui/icon';
@@ -65,7 +66,7 @@ export function TrackGrid({
                         key={track.id}
                         className={`${styles.card}${isCurrent ? ` ${styles.cardActive}` : ''}`}
                     >
-                        <button
+                        <Pressable
                             type="button"
                             className={styles.cardMain}
                             onClick={() => onSelect(track)}
@@ -83,10 +84,10 @@ export function TrackGrid({
                                     <ReasonChip reason={reason}/>
                                 </span>
                             )}
-                        </button>
+                        </Pressable>
 
                         {onDislike && (
-                            <button
+                            <Pressable
                                 type="button"
                                 className={styles.dislike}
                                 title={t('recommend.dislike')}
@@ -94,7 +95,7 @@ export function TrackGrid({
                                 onClick={() => onDislike(track)}
                             >
                                 <IconClose size={12}/>
-                            </button>
+                            </Pressable>
                         )}
                     </div>
                 );

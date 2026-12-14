@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useTranslation} from 'react-i18next';
 import type {RecommendedTrack} from '../../../types';
 import {Cover} from '../../../components/ui/cover';
@@ -31,7 +32,7 @@ export function SimilarList({tracks, currentId, onSelect}: SimilarListProps) {
 
                 return (
                     <li key={track.id}>
-                        <button
+                        <Pressable
                             type="button"
                             className={`${styles.row}${playing ? ` ${styles.playing}` : ''}`}
                             onClick={() => onSelect(track)}
@@ -54,7 +55,7 @@ export function SimilarList({tracks, currentId, onSelect}: SimilarListProps) {
                                 {reasonText(t, track)}
                             </span>
                             <span className={styles.duration}>{track.duration}</span>
-                        </button>
+                        </Pressable>
                     </li>
                 );
             })}

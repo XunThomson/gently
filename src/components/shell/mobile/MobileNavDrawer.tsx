@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import type {CSSProperties} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useLocation, useNavigate} from 'react-router';
@@ -80,7 +81,7 @@ export function MobileNavDrawer({open, dragOffset, drawerWidth, onClose}: Mobile
             aria-hidden={!open && !isDragging}
             onClick={onClose}
         >
-            <button
+            <Pressable
                 type="button"
                 className={styles.drawerScrim}
                 style={scrimStyle}
@@ -100,7 +101,7 @@ export function MobileNavDrawer({open, dragOffset, drawerWidth, onClose}: Mobile
                 {mobileNavItems.map((item) => {
                     const isActive = active === item.key;
                     return (
-                        <button
+                        <Pressable
                             key={item.key}
                             type="button"
                             className={isActive ? styles.drawerItemActive : styles.drawerItem}
@@ -116,7 +117,7 @@ export function MobileNavDrawer({open, dragOffset, drawerWidth, onClose}: Mobile
                         >
                             <span className={styles.drawerItemIcon}>{item.icon}</span>
                             <span className={styles.drawerItemLabel}>{t(item.labelKey)}</span>
-                        </button>
+                        </Pressable>
                     );
                 })}
             </nav>

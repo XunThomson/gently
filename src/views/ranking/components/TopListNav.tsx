@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useTranslation} from 'react-i18next';
 import type {TopListGroup} from '../../../api';
 import styles from './TopListNav.module.css';
@@ -25,7 +26,7 @@ export function TopListNav({groups, selectedId, onSelect}: TopListNavProps) {
                     <span className={styles.groupTitle}>{group.title}</span>
                     <div className={styles.items}>
                         {group.items.map((item) => (
-                            <button
+                            <Pressable
                                 key={item.id}
                                 type="button"
                                 title={item.description}
@@ -36,7 +37,7 @@ export function TopListNav({groups, selectedId, onSelect}: TopListNavProps) {
                                 onClick={() => onSelect(item.id)}
                             >
                                 {item.title}
-                            </button>
+                            </Pressable>
                         ))}
                     </div>
                 </div>

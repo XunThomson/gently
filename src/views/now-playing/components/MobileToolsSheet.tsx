@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useTranslation} from 'react-i18next';
@@ -74,7 +75,7 @@ export function MobileToolsSheet({
                 <div className={styles.head} {...bind}>
                     <div className={styles.tabs} role="group" aria-label={t('page.nowPlaying.toolTabs')}>
                         {TABS.map((id) => (
-                            <button
+                            <Pressable
                                 key={id}
                                 type="button"
                                 className={styles.tab}
@@ -83,7 +84,7 @@ export function MobileToolsSheet({
                                 onClick={() => select(id)}
                             >
                                 {label(id)}
-                            </button>
+                            </Pressable>
                         ))}
                     </div>
                 </div>

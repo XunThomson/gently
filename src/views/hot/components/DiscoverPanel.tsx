@@ -1,3 +1,4 @@
+import {Pressable} from '../../../design';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Button} from '../../../components/ui/button';
@@ -250,7 +251,7 @@ export function DiscoverPanel({tracks}: DiscoverPanelProps) {
                         const active = track.id === focusedId;
                         const trackMedium = mediaKindOf(track.id);
                         return (
-                            <button
+                            <Pressable
                                 key={track.id}
                                 type="button"
                                 role="option"
@@ -265,7 +266,7 @@ export function DiscoverPanel({tracks}: DiscoverPanelProps) {
                             >
                                 <span className={styles.spineText}>{track.title}</span>
                                 <span className={styles.spineArtist}>{track.artist}</span>
-                            </button>
+                            </Pressable>
                         );
                     })}
                     <div className={styles.shelfBase} aria-hidden="true"/>
@@ -278,7 +279,7 @@ export function DiscoverPanel({tracks}: DiscoverPanelProps) {
                     const active = track.id === focusedId;
                     return (
                         <li key={track.id}>
-                            <button
+                            <Pressable
                                 type="button"
                                 className={`${styles.row}${active ? ` ${styles.rowActive}` : ''}`}
                                 onClick={() => focusFromUser(track.id)}
@@ -291,7 +292,7 @@ export function DiscoverPanel({tracks}: DiscoverPanelProps) {
                                 <span className={styles.rowDuration}>
                                     {canPreview(track) ? track.duration : '—'}
                                 </span>
-                            </button>
+                            </Pressable>
                         </li>
                     );
                 })}
