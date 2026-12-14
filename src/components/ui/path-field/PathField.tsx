@@ -25,15 +25,12 @@ import styles from './PathField.module.css';
 /**
  * 路径输入（R146 / R149）：**系统选择器优先、手动输入兜底**。
  *
- * 用户裁决的落地方式：
- * 1. 默认「选择目录」先调**系统目录对话框**；没有原生实现时才回退到应用内选择器；
- * 2. 手动输入**默认折叠**在「高级 / 无法选择？手动输入路径」里，不是主按钮、不自动聚焦；
- * 3. 手动输入必须过校验（规范化 / 存在 / 目录 / 读写 / 敏感位置），错误按行定位，
- *    粘贴自动清理引号与多余空白，可一键「改用选择器」；
- * 4. 选择器不可用（没有本机核心）时**自动展开手动输入**并说明原因，同时记一次降级埋点；
- * 5. 最近目录放在次级菜单里（选过的目录第二次只需两下）。
- *
- * 值统一用「一行一个路径」的字符串：单选时只有一行，多选（扫描目录）时多行。
+ * 交互收敛：
+ * 1. 路径框本身就是主触发区：点击/回车即尝试打开目录选择器；
+ * 2. 没有可用选择器或选择流程未通过时，同一个框降级为输入态，不叠多层控件；
+ * 3. 「高级」保留为强制手动输入的兜底入口；
+ * 4. 最近目录放在次级菜单里，不抢占主交互；
+ * 5. 手动输入仍逐行校验（规范化/存在/目录/读写/敏感位置），错误按行定位。
  */
 export interface PathFieldProps {
     /** 最近目录 / 埋点作用域 */
@@ -71,25 +68,25 @@ function problemText(
 }
 
 export function PathField({
-    scope,
-    value,
-    onChange,
-    multiple = false,
-    requireExisting = true,
-    requireWritable = false,
-    label,
-    placeholder,
-    hint,
-    disabled = false,
-    inputId,
-    pickerTitle,
-}: PathFieldProps) {
+                              scope,
+                              value,
+                              onChange,
+                              multiple = false,
+                              requireExisting = true,
+                              requireWritable = false,
+                              label,
+                              placeholder,
+                              hint,
+                              disabled = false,
+                              inputId,
+                              pickerTitle,
+                          }: PathFieldProps) {
     const {t} = useTranslation();
     const paths = useMemo(() => splitPathList(value), [value]);
     const pickerAvailable = pathPickerAvailable();
 
     const [pickerOpen, setPickerOpen] = useState(false);
-    const [manualOpen, setManualOpen] = useState(false);
+    const [manualOpen, setManualOpen] = useState(() => !pickerAvailable);
     const [manual, setManual] = useState(value);
     const [checking, setChecking] = useState(false);
     const [lineProblems, setLineProblems] = useState<LineProblem[]>([]);
@@ -99,7 +96,7 @@ export function PathField({
     const manualOpenedAtRef = useRef(0);
     const fellBackRef = useRef(false);
 
-    /* 没有核心 = 选择器不可用：直接展开手动输入并说明原因（一次，不反复打扰） */
+    /* 没有核心 = 选择器不可用：直接降级为输入态并说明原因（一次，不反复打扰） */
     useEffect(() => {
         if (pickerAvailable || fellBackRef.current) return;
         fellBackRef.current = true;
@@ -112,21 +109,30 @@ export function PathField({
         if (manualOpen) setManual(value);
     }, [manualOpen, value]);
 
+    const rememberAndRefresh = (dirs: string[]) => {
+        for (const path of dirs) rememberDir(scope, path);
+        setRecent(readRecentDirs(scope));
+    };
+
     /**
      * 系统选择器选中后：仍逐行过 `pathCheck`（存在/目录/可写/敏感），
      * 不能因为来自系统对话框就跳过约束。多选目录与已有值去重合并。
+     * 若校验未通过，自动降级到手动输入回填原值，方便用户直接改。
      */
     const applyPicked = async (picked: string[]) => {
         setApplyError(null);
         setChecking(true);
         const problems: LineProblem[] = [];
         const normalized: string[] = [];
+        let firstError: string | null = null;
+
         for (let index = 0; index < picked.length; index += 1) {
             const line = picked[index];
             const result = await checkPath(line);
             if (!result.ok) {
                 problems.push({line: index + 1, path: line, problems: []});
-                setApplyError(errorText(t, result.error));
+                if (!firstError) setApplyError(errorText(t, result.error));
+                firstError = firstError ?? errorText(t, result.error);
                 continue;
             }
             const issues = result.data.problems.filter((problem) => {
@@ -143,6 +149,9 @@ export function PathField({
         setChecking(false);
         if (problems.length > 0) {
             setLineProblems(problems);
+            setManual(picked.join('\n'));
+            setManualOpen(true);
+            manualOpenedAtRef.current = Date.now();
             recordPathMetric('manualRejected');
             return;
         }
@@ -151,27 +160,36 @@ export function PathField({
             ? Array.from(new Set([...paths, ...normalized]))
             : normalized.slice(0, 1);
         onChange(merged.join('\n'));
-        for (const path of merged) rememberDir(scope, path);
+        rememberAndRefresh(merged);
         recordPathMetric('pickerPick');
     };
 
     const openPicker = () => {
+        if (disabled) return;
         /* 主分支：系统目录对话框；没有原生实现时回退到应用内选择器 */
         if (!customPickerEnabled) {
             recordPathMetric('pickerOpen');
             void (async () => {
-                const picked = await pickSystemDirectory(multiple);
-                if (picked === null) {
-                    /* 平台没有原生对话框：回退到应用内选择器（不重复记 pickerOpen） */
-                    setRecent(readRecentDirs(scope));
-                    setPickerOpen(true);
-                    return;
+                try {
+                    const picked = await pickSystemDirectory(multiple);
+                    if (picked === null) {
+                        /* 平台没有原生对话框：回退到应用内选择器（不重复记 pickerOpen） */
+                        setRecent(readRecentDirs(scope));
+                        setPickerOpen(true);
+                        return;
+                    }
+                    if (picked.length === 0) {
+                        recordPathMetric('pickerCancel'); // 用户取消
+                        return;
+                    }
+                    await applyPicked(picked);
+                } catch (error) {
+                    /* 选择器异常：直接降级到输入态保底 */
+                    setManualOpen(true);
+                    manualOpenedAtRef.current = Date.now();
+                    setApplyError(error instanceof Error ? error.message : String(error));
+                    recordPathMetric('fallback');
                 }
-                if (picked.length === 0) {
-                    recordPathMetric('pickerCancel'); // 用户取消
-                    return;
-                }
-                await applyPicked(picked);
             })();
             return;
         }
@@ -187,6 +205,7 @@ export function PathField({
                 setManual(value);
                 setLineProblems([]);
                 setApplyError(null);
+                setSensitiveHits([]);
             }
             return !prev;
         });
@@ -243,11 +262,13 @@ export function PathField({
             return;
         }
 
-        const next = (multiple ? normalized : normalized.slice(0, 1)).join('\n');
-        onChange(next);
+        const accepted = multiple ? normalized : normalized.slice(0, 1);
+        onChange(accepted.join('\n'));
+        rememberAndRefresh(accepted);
         recordPathMetric('manualAccepted', Date.now() - manualOpenedAtRef.current);
         setLineProblems([]);
-        setManualOpen(false);
+        /* 无选择器时保持输入态；有选择器时应用后收起回路径展示态 */
+        if (pickerAvailable) setManualOpen(false);
     };
 
     const onManualPaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -281,116 +302,81 @@ export function PathField({
                 </span>
             )}
 
-            <div className={styles.row}>
-                <div className={styles.value}>
-                    {paths.length === 0 ? (
-                        <span className={styles.placeholder}>{placeholder ?? t('pathField.noPath')}</span>
-                    ) : paths.length === 1 ? (
-                        <span className={styles.path} title={paths[0]}>{paths[0]}</span>
-                    ) : (
-                        <ul className={styles.chips}>
-                            {paths.map((path) => (
-                                <li key={path} className={styles.chip} title={path}>
-                                    <span className={styles.chipText}>{path}</span>
-                                    {!disabled && (
-                                        <button
-                                            type="button"
-                                            className={styles.chipRemove}
-                                            aria-label={`${t('pathField.remove')} ${path}`}
-                                            title={t('pathField.remove')}
-                                            onClick={() => removePath(path)}
-                                        >
-                                            <IconClose size={11}/>
-                                        </button>
-                                    )}
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </div>
-
-                <div className={styles.actions}>
-                    {pickerAvailable ? (
-                        <Button
-                            size="sm"
-                            variant="primary"
-                            icon={<IconFolderOpen size={14}/>}
-                            disabled={disabled}
-                            onClick={openPicker}
-                        >
-                            {paths.length === 0 || multiple ? t('pathField.choose') : t('pathField.chooseAnother')}
-                        </Button>
-                    ) : null}
-
-                    {recent.length > 0 && pickerAvailable && (
-                        <OverflowMenu
-                            label={t('pathField.recent')}
-                            variant="bordered"
-                            actions={recent.map((path) => ({
-                                key: path,
-                                label: path,
-                                onClick: () => {
-                                    onChange(multiple ? [...paths, path].join('\n') : path);
-                                    rememberDir(scope, path);
-                                },
-                            }))}
-                        />
-                    )}
-
-                    <Button size="sm" variant="ghost" disabled={disabled} onClick={toggleManual}>
-                        {manualOpen ? t('pathField.manualHide') : t('pathField.manualToggle')}
-                        <IconChevronDown
-                            size={12}
-                            style={{
-                                transform: manualOpen ? 'rotate(180deg)' : undefined,
-                                transition: 'transform var(--motion-fast)',
-                            }}
-                        />
-                    </Button>
-                </div>
-            </div>
-
-            {hint && <p className={styles.hint}>{hint}</p>}
-
-            {!pickerAvailable && (
-                <p className={styles.fallbackNote}>{t('pathField.unavailable')}</p>
-            )}
-
-            {manualOpen && (
+            {manualOpen ? (
                 <div className={styles.manual}>
                     <textarea
+                        id={inputId}
                         className={styles.textarea}
                         rows={multiple ? 3 : 1}
                         value={manual}
-                        placeholder={placeholder ?? (multiple ? t('pathField.multiPlaceholder') : t('pathField.placeholder'))}
+                        placeholder={
+                            placeholder ??
+                            (multiple ? t('pathField.multiPlaceholder') : t('pathField.placeholder'))
+                        }
                         aria-label={t('pathField.manualToggle')}
                         spellCheck={false}
                         autoCapitalize="off"
                         autoCorrect="off"
+                        style={{resize: multiple ? 'vertical' : 'none'}}
                         onChange={(event) => {
                             setManual(event.target.value);
                             setApplyError(null);
                         }}
                         onPaste={onManualPaste}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter' && !event.shiftKey && !multiple) {
+                                event.preventDefault();
+                                void applyManual();
+                            }
+                        }}
                     />
-                    <div className={styles.manualActions}>
-                        <Button size="sm" variant="primary" disabled={checking} onClick={() => void applyManual()}>
-                            {checking ? t('pathField.validating') : t('pathField.apply')}
-                        </Button>
-                        {pickerAvailable && (
+
+                    <div className={styles.manualFooter}>
+                        <div className={styles.manualActions}>
                             <Button
                                 size="sm"
-                                variant="ghost"
+                                variant="primary"
+                                disabled={checking}
+                                onClick={() => void applyManual()}
+                            >
+                                {checking ? t('pathField.validating') : t('pathField.apply')}
+                            </Button>
+                            {pickerAvailable && (
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => {
+                                        setManualOpen(false);
+                                        setLineProblems([]);
+                                        setApplyError(null);
+                                        setSensitiveHits([]);
+                                        openPicker();
+                                    }}
+                                >
+                                    {t('pathField.backToPicker')}
+                                </Button>
+                            )}
+                            {!pickerAvailable && (
+                                <span className={styles.fallbackInline}>
+                                    {t('pathField.unavailable')}
+                                </span>
+                            )}
+                        </div>
+                        {pickerAvailable && (
+                            <button
+                                type="button"
+                                className={styles.collapseLink}
                                 onClick={() => {
                                     setManualOpen(false);
-                                    openPicker();
+                                    setLineProblems([]);
+                                    setApplyError(null);
+                                    setSensitiveHits([]);
                                 }}
                             >
-                                {t('pathField.backToPicker')}
-                            </Button>
+                                {t('pathField.manualHide')}
+                            </button>
                         )}
                     </div>
-                    <p className={styles.manualHint}>{t('pathField.manualHint')}</p>
 
                     {applyError && <p className={styles.error}>{applyError}</p>}
                     {lineProblems.length > 0 && (
@@ -416,6 +402,101 @@ export function PathField({
                         <p className={styles.warning}>{t('pathField.sensitive')}</p>
                     )}
                 </div>
+            ) : (
+                <>
+                    <div
+                        id={inputId}
+                        className={styles.value}
+                        role="button"
+                        tabIndex={disabled ? -1 : 0}
+                        aria-disabled={disabled}
+                        aria-label={paths.length === 0 || multiple ? t('pathField.choose') : t('pathField.chooseAnother')}
+                        onClick={() => {
+                            if (!disabled) openPicker();
+                        }}
+                        onKeyDown={(event) => {
+                            if (disabled) return;
+                            if (event.target !== event.currentTarget) return;
+                            if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                openPicker();
+                            }
+                        }}
+                    >
+                        <div className={styles.valueMain}>
+                            {paths.length === 0 ? (
+                                <span className={styles.placeholder}>
+                                    {placeholder ?? t('pathField.noPath')}
+                                </span>
+                            ) : paths.length === 1 ? (
+                                <span className={styles.path} title={paths[0]}>{paths[0]}</span>
+                            ) : (
+                                <ul className={styles.chips}>
+                                    {paths.map((path) => (
+                                        <li key={path} className={styles.chip} title={path}>
+                                            <span className={styles.chipText}>{path}</span>
+                                            {!disabled && (
+                                                <button
+                                                    type="button"
+                                                    className={styles.chipRemove}
+                                                    aria-label={`${t('pathField.remove')} ${path}`}
+                                                    title={t('pathField.remove')}
+                                                    onClick={(event) => {
+                                                        event.stopPropagation();
+                                                        removePath(path);
+                                                    }}
+                                                >
+                                                    <IconClose size={11}/>
+                                                </button>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+
+                        <span className={styles.valueAction} aria-hidden="true">
+                            <IconFolderOpen size={14}/>
+                        </span>
+                    </div>
+
+                    <div className={styles.actions}>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={disabled}
+                            onClick={toggleManual}
+                            title={t('pathField.manualHint')}
+                        >
+                            {t('pathField.manualToggle')}
+                            <IconChevronDown size={12}/>
+                        </Button>
+
+                        {recent.length > 0 && pickerAvailable && (
+                            <OverflowMenu
+                                label={t('pathField.recent')}
+                                variant="bordered"
+                                actions={recent.map((path) => ({
+                                    key: path,
+                                    label: path,
+                                    onClick: () => {
+                                        const next = multiple
+                                            ? Array.from(new Set([...paths, path]))
+                                            : [path];
+                                        onChange(next.join('\n'));
+                                        rememberAndRefresh([path]);
+                                    },
+                                }))}
+                            />
+                        )}
+                    </div>
+                </>
+            )}
+
+            {hint && <p className={styles.hint}>{hint}</p>}
+
+            {!pickerAvailable && !manualOpen && (
+                <p className={styles.fallbackNote}>{t('pathField.unavailable')}</p>
             )}
 
             {pickerOpen && (
@@ -427,7 +508,11 @@ export function PathField({
                         initialPath={paths[0]}
                         onClose={() => setPickerOpen(false)}
                         onPick={(path) => {
-                            onChange(multiple ? [...paths, path].join('\n') : path);
+                            const next = multiple
+                                ? Array.from(new Set([...paths, path]))
+                                : [path];
+                            onChange(next.join('\n'));
+                            rememberAndRefresh(next);
                             setPickerOpen(false);
                         }}
                     />
