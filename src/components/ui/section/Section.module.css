@@ -1,0 +1,74 @@
+/* 设置分组卡片：标题 + 说明 + 组内条目；视觉与旧设置页 Section 保持一致。 */
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+    max-width: 100%;
+    padding: var(--setting-section-padding);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--surface-chrome);
+    backdrop-filter: var(--surface-blur);
+    /* 卡片内部任何超长内容都要自己省略/折行，不能把卡片撑出容器 */
+    overflow-x: clip;
+}
+
+.sectionHeader {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.sectionTitle {
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-primary);
+}
+
+.sectionDesc {
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-relaxed);
+    color: var(--text-tertiary);
+}
+
+/* 组内条目：行与行之间使用主题的行距 */
+.sectionBody {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.sectionBody > * + * {
+    margin-top: var(--setting-row-gap);
+}
+
+@media (max-width: 960px) {
+    .section {
+        scroll-margin-top: var(--space-12);
+    }
+}
+
+/* 手机外壳：分组卡样式；组与组之间的分隔线由设置页容器统一处理 */
+:global([data-shell='mobile']) .section {
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--surface-content);
+    backdrop-filter: none;
+}
+
+:global([data-shell='mobile']) .sectionTitle {
+    font-size: var(--font-size-base);
+}
+
+:global([data-shell='mobile']) .sectionDesc {
+    font-size: var(--font-size-xs);
+}
+
+:global([data-shell='mobile']) .sectionBody > * + * {
+    margin-top: var(--space-2);
+}

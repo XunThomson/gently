@@ -2,6 +2,7 @@ import App from '../App';
 import {register} from './slots';
 import {registerShellContributions} from './contributions/shell';
 import {registerTitlebarContributions} from './contributions/titlebar';
+import {registerSettingsContributions} from './contributions/settings';
 
 let cleanup: (() => void) | null = null;
 
@@ -23,6 +24,7 @@ export function installBuiltinSlots(): void {
         ),
         registerShellContributions(),
         registerTitlebarContributions(),
+        registerSettingsContributions(),
     ];
     cleanup = () => {
         for (const dispose of disposers.reverse()) dispose();

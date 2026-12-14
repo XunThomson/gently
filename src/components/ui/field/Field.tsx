@@ -1,0 +1,29 @@
+import type {ReactNode} from 'react';
+import styles from './Field.module.css';
+
+export interface FieldProps {
+    label: ReactNode;
+    /** 该行的补充说明：统一贴在行下方，样式与组内其它 hint 一致 */
+    hint?: ReactNode;
+    children: ReactNode;
+}
+
+/**
+ * 行式表单控件：左标签 + 右控件，窄屏自动上下排，下方可带一句 hint。
+ *
+ * 从设置页提升到设计系统公共入口；旧设置组件暂时通过 view 侧的 shim 复用，
+ * 新槽位贡献直接从 `src/design` 引用。
+ */
+export function Field({label, hint, children}: FieldProps) {
+    return (
+        <div className={styles.fieldGroup}>
+            <div className={styles.field}>
+                <span className={styles.label}>{label}</span>
+                <div className={styles.value}>{children}</div>
+            </div>
+            {hint && <p className={styles.hint}>{hint}</p>}
+        </div>
+    );
+}
+
+export default Field;

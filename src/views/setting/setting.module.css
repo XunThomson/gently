@@ -533,6 +533,12 @@
     gap: var(--space-4);
 }
 
+/* 迁移期同时存在旧 Section 与设计系统 Section：组间分隔线由容器统一负责 */
+:global([data-shell='mobile']) .sections > * + * {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border-subtle);
+}
+
 :global([data-shell='mobile']) .section {
     gap: var(--space-2);
     padding: 0;
@@ -559,88 +565,6 @@
 
 :global([data-shell='mobile']) .label {
     min-width: 0;
-}
-
-/* ---------- 手机设置行（R144）：行 = 标签 + 当前值/开关 + 箭头 ---------- */
-
-.row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    width: 100%;
-    min-height: var(--mobile-sheet-item-height);
-    padding: var(--space-2) 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font-family: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-
-.row:active {
-    background: var(--bg-active);
-}
-
-.rowText {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: var(--space-1);
-    min-width: 0;
-}
-
-.rowLabel {
-    color: var(--text-primary);
-    font-size: var(--font-size-sm);
-}
-
-.rowHint {
-    color: var(--text-tertiary);
-    font-size: var(--font-size-xs);
-    line-height: var(--line-height-relaxed);
-}
-
-.rowValue {
-    flex: none;
-    max-width: 46%;
-    overflow: hidden;
-    color: var(--text-secondary);
-    font-size: var(--font-size-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.switch {
-    position: relative;
-    flex: none;
-    width: calc(var(--space-10) + var(--space-1));
-    height: var(--space-6);
-    border-radius: var(--radius-full);
-    background: var(--border-default);
-    transition: background-color var(--motion-fast);
-}
-
-.switch[data-on='true'] {
-    background: var(--brand);
-}
-
-.switchKnob {
-    position: absolute;
-    top: 50%;
-    left: var(--space-1);
-    width: var(--space-5);
-    height: var(--space-5);
-    border-radius: var(--radius-full);
-    background: var(--bg-elevated);
-    box-shadow: var(--shadow-sm);
-    transform: translateY(-50%);
-    transition: transform var(--motion-fast);
-}
-
-.switch[data-on='true'] .switchKnob {
-    transform: translate(calc(var(--space-10) - var(--space-5) - var(--space-1)), -50%);
 }
 
 /* 手机：每组是一张卡（一行一行），不是连续平铺的表单 */

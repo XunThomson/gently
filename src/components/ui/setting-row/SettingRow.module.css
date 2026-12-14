@@ -1,0 +1,50 @@
+/* 手机形态设置行：整行可点，标签 + 提示在左，当前值/开关在右。 */
+
+.row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: var(--mobile-sheet-item-height);
+    padding: var(--space-2) 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.row:active {
+    background: var(--bg-active);
+}
+
+.rowText {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.rowLabel {
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+}
+
+.rowHint {
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-relaxed);
+}
+
+.rowValue {
+    flex: none;
+    max-width: 46%;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

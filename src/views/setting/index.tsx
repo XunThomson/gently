@@ -58,7 +58,6 @@ export default function SettingView() {
     const filterStyle = useSelect((s) => s.ui.sourceFilterStyle);
     const preferredSource = useSelect((s) => s.ui.preferredSource);
     const preferredQuality = useSelect((s) => s.ui.preferredQuality);
-    const lyricsAutoSearch = useSelect((s) => s.ui.lyricsAutoSearch);
     const confirmDestructive = useSelect((s) => s.ui.confirmDestructive);
     const screenDim = useSelect((s) => s.ui.screenDim);
     const downloadDir = useSelect((s) => s.ui.downloadDir);
@@ -71,7 +70,6 @@ export default function SettingView() {
         setSourceFilterStyle,
         setPreferredSource,
         setPreferredQuality,
-        setLyricsAutoSearch,
         setConfirmDestructive,
         setScreenDim,
         setDiscoverAutoPreview,
@@ -186,19 +184,9 @@ export default function SettingView() {
                         )}
                     </Section>
 
-                    {/* ---------- 歌词（两端都可见；自动搜索默认关）---------- */}
-                    <Section
-                        id="lyrics"
-                        title={t('page.setting.lyricsGroup')}
-                        description={t('page.setting.lyricsGroupHint')}
-                    >
-                        <ToggleField
-                            label={t('page.setting.lyricsAutoSearch')}
-                            hint={t('page.setting.lyricsAutoSearchHint')}
-                            checked={lyricsAutoSearch}
-                            onChange={setLyricsAutoSearch}
-                        />
-                    </Section>
+                    {/* 设置分区槽位：已迁移的内置分区在这里渲染。
+                        迁移下一个内置分区时，把槽位移到新的「已迁 / 未迁」边界。 */}
+                    <Slot name="settings.sections" props={{mobile}}/>
 
                     {/* ---------- 播放与歌词（桌面歌词窗口，手机没有这个窗口 → 整组隐藏）---------- */}
                     {!mobile && (
@@ -439,10 +427,6 @@ export default function SettingView() {
                             </Button>
                         </div>
                     </Section>
-
-                    {/* 设置分区扩展点：新增功能设置通过 `settings.sections` 槽位注册，
-                        不再直接改这个文件；内置分区尚未迁入，当前追加在内置分区之后。 */}
-                    <Slot name="settings.sections" props={{mobile}}/>
                 </div>
             </div>
         </Page>

@@ -244,6 +244,7 @@ import type {SlotName} from '../src/design';
 import {SlotScope} from '../src/design/slots/react';
 import {registerShellContributions} from '../src/design/contributions/shell';
 import {registerTitlebarContributions} from '../src/design/contributions/titlebar';
+import {registerSettingsContributions} from '../src/design/contributions/settings';
 import {MobileNowPlaying} from '../src/views/now-playing/mobile';
 import {Lyrics} from '../src/components/ui/lyrics';
 import {LyricsTools, initialSearchState} from '../src/views/now-playing/components/LyricsTools';
@@ -613,6 +614,7 @@ async function main(): Promise<void> {
     );
     registerShellContributions();
     registerTitlebarContributions();
+    registerSettingsContributions();
 
     /* 演示源（`mock` / `bilibili` / `netease`）**只在没有 Tauri 宿主时注册**，而且是
        动态 `import()`（这样桌面端产物里不会留下 mock 数据）。冒烟的运行环境没有宿主，
@@ -3833,6 +3835,24 @@ async function main(): Promise<void> {
     render('PluginView', <PluginView/>);
     render('RecentView', <RecentView/>);
     render('SettingView', <SettingView/>);
+    {
+        const settingHtml = renderToString(
+            <MemoryRouter initialEntries={['/setting']}>
+                <ThemeProvider>
+                    <SlotScope allowed={ALL_SLOT_NAMES}>
+                        <SettingView/>
+                    </SlotScope>
+                </ThemeProvider>
+            </MemoryRouter>,
+        );
+        check(
+            '设置页：lyrics 分区经槽位渲染且位于 appearance 与 playback 之间',
+            settingHtml.includes('id="lyrics"') &&
+                settingHtml.includes(i18n.t('page.setting.lyricsAutoSearch')) &&
+                settingHtml.indexOf('id="appearance"') < settingHtml.indexOf('id="lyrics"') &&
+                settingHtml.indexOf('id="lyrics"') < settingHtml.indexOf('id="playback"'),
+        );
+    }
 
     /* ---------------- 设计系统槽位注册表 ---------------- */
     {

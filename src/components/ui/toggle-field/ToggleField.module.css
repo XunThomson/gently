@@ -1,0 +1,32 @@
+/* 手机开关行的开关图形（行布局由 SettingRow 提供）。 */
+
+.switch {
+    position: relative;
+    flex: none;
+    width: calc(var(--space-10) + var(--space-1));
+    height: var(--space-6);
+    border-radius: var(--radius-full);
+    background: var(--border-default);
+    transition: background-color var(--motion-fast);
+}
+
+.switch[data-on='true'] {
+    background: var(--brand);
+}
+
+.switchKnob {
+    position: absolute;
+    top: 50%;
+    left: var(--space-1);
+    width: var(--space-5);
+    height: var(--space-5);
+    border-radius: var(--radius-full);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-sm);
+    transform: translateY(-50%);
+    transition: transform var(--motion-fast);
+}
+
+.switch[data-on='true'] .switchKnob {
+    transform: translate(calc(var(--space-10) - var(--space-5) - var(--space-1)), -50%);
+}
