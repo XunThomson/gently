@@ -1,20 +1,15 @@
 import {useMemo} from 'react';
 import {useTranslation} from 'react-i18next';
-import {useNavigate} from 'react-router';
 import {Page} from '../../components/ui/page';
 import {Button} from '../../components/ui/button';
 import {Slot} from '../../design';
 import {TextCell} from '../../components/ui/data-table';
 import {petProductEnabled} from '../../config/devFeatures';
-import {SUPPORTED_LANGS} from '../../i18n';
-import {useActions, useSelect} from '../../store';
-import {getThemePreset, useTheme} from '../../theme';
+import {useActions} from '../../store';
+import {useTheme} from '../../theme';
 import {resetPersistedUi} from '../../store/persist';
-import type {ThemeMode} from '../../theme';
 import {isMobilePlatform} from '../../utils/platform';
 import {AnchorNav, type AnchorItem} from './components/anchor-nav';
-import {ChoiceField} from './components/choice-field';
-import {ToggleField} from './components/toggle-field';
 import {Section} from './components/section';
 import {Field} from './components/field';
 import {CacheSettings} from './components/cache-settings';
@@ -22,8 +17,6 @@ import {DiagnosticsCard} from './components/diagnostics-card';
 import {BackupCard} from './components/backup-card';
 import {DataDirCard} from './components/data-dir-card';
 import styles from './setting.module.css';
-
-const THEME_MODES: ThemeMode[] = ['light', 'dark', 'system'];
 
 /**
  * 设置视图：按语义分组的设置页。
@@ -36,19 +29,11 @@ const THEME_MODES: ThemeMode[] = ['light', 'dark', 'system'];
  * subTitle + 分隔线，不再套第二层卡片。
  */
 export default function SettingView() {
-    const {t, i18n} = useTranslation();
-    const navigate = useNavigate();
-    const {config, mode, setMode, presetId} = useTheme();
-    const preset = getThemePreset(presetId);
+    const {t} = useTranslation();
+    const {config} = useTheme();
     const appVersion = __APP_VERSION__;
-
-    const confirmDestructive = useSelect((s) => s.ui.confirmDestructive);
-    const screenDim = useSelect((s) => s.ui.screenDim);
-    const discoverAutoPreview = useSelect((s) => s.ui.discoverAutoPreview);
-    const {setConfirmDestructive, setScreenDim, setDiscoverAutoPreview} = useActions().ui;
     const {requestConfirm} = useActions().dialog;
 
-    const currentLang = (i18n.resolvedLanguage ?? 'zh').slice(0, 2);
     /* 手机形态：桌面专有的设置项一律不显示（用户反馈 R121「大量 desktop 专有名词与设置项」）：
        宠物窗口、桌面歌词窗口、网页壁纸助手、诊断里的路径与「在文件夹中显示」、
        数据目录迁移——这些在手机上要么没有那个窗口，要么根本没有「路径」这个概念。 */
@@ -78,73 +63,8 @@ export default function SettingView() {
                 {!mobile && <AnchorNav items={anchors} label={t('page.setting.sectionNav')}/>}
 
                 <div className={styles.sections}>
-                    {/* ---------- 外观与语言 ---------- */}
-                    <Section
-                        id="appearance"
-                        title={t('page.setting.appearanceGroup')}
-                        description={t('page.setting.appearanceGroupHint')}
-                    >
-                        <ChoiceField
-                            label={t('page.setting.themeMode')}
-                            value={mode}
-                            onChange={(value) => setMode(value as ThemeMode)}
-                            options={THEME_MODES.map((value) => ({
-                                value,
-                                label: t(`page.setting.theme${value[0].toUpperCase()}${value.slice(1)}`),
-                            }))}
-                        />
-
-                        <Field label={t('toolbar.themeMarket')}>
-                            <TextCell tone="muted">{preset.name}</TextCell>
-                            <Button size="sm" variant="ghost" onClick={() => navigate('/theme')}>
-                                {t('page.setting.openThemeMarket')}
-                            </Button>
-                        </Field>
-
-                        <ChoiceField
-                            label={t('page.setting.language')}
-                            value={currentLang}
-                            onChange={(value) => void i18n.changeLanguage(value)}
-                            options={SUPPORTED_LANGS.map((value) => ({
-                                value,
-                                label: t(`language.${value}`),
-                            }))}
-                        />
-
-                        <Field label={t('page.setting.screenDim')} hint={t('page.setting.screenDimHint')}>
-                            <input
-                                className={styles.range}
-                                type="range"
-                                min={0}
-                                max={30}
-                                step={1}
-                                value={screenDim}
-                                aria-label={t('page.setting.screenDim')}
-                                onChange={(event) => setScreenDim(Number(event.target.value))}
-                            />
-                            <span className={styles.valueText}>{screenDim}%</span>
-                        </Field>
-
-                        <ToggleField
-                            label={t('page.setting.confirmDestructive')}
-                            hint={t('page.setting.confirmHint')}
-                            checked={confirmDestructive}
-                            onChange={setConfirmDestructive}
-                        />
-
-                        {/* 发现页试听：手机 8 个入口里没有「发现」页，这个开关没有意义（R126） */}
-                        {!mobile && (
-                            <ToggleField
-                                label={t('page.setting.discoverPreview')}
-                                hint={t('page.setting.discoverPreviewHint')}
-                                checked={discoverAutoPreview}
-                                onChange={setDiscoverAutoPreview}
-                            />
-                        )}
-                    </Section>
-
-                    {/* 设置分区槽位：已迁移的内置分区在这里渲染。
-                        迁移下一个内置分区时，把槽位移到新的「已迁 / 未迁」边界。 */}
+                    {/* 设置分区槽位：已迁移的内置分区按 order 在这里渲染；
+                        迁移下一个内置分区时把槽位移到新的「已迁 / 未迁」边界。 */}
                     <Slot name="settings.sections" props={{mobile}}/>
 
                     {/* ---------- 存储与缓存 ---------- */}

@@ -1,5 +1,6 @@
 import {useCallback, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {useNavigate} from 'react-router';
 import {
     ActionRow,
     BadgeCell,
@@ -8,6 +9,7 @@ import {
     Field,
     Hint,
     PathField,
+    RangeField,
     Section,
     TextCell,
     ToggleField,
@@ -16,8 +18,11 @@ import {
 } from '..';
 import {appConfig} from '../../config/app.config';
 import {petDevToolsEnabled, petProductEnabled} from '../../config/devFeatures';
+import {SUPPORTED_LANGS} from '../../i18n';
 import {catalogService, isTauriHost, windowService} from '../../services';
 import {useActions, usePluginState, useSelect} from '../../store';
+import {getThemePreset, useTheme} from '../../theme';
+import type {ThemeMode} from '../../theme';
 import type {DownloadQualityFallback, SourceDisplayMode, SourceFilterStyle, TrackQuality} from '../../types';
 import {readLyricsWindowSettings, writeLyricsWindowSettings, type LyricsBackground} from '../../utils/lyricsWindowSettings';
 import {QUALITIES_DESC, qualityLabelKey} from '../../utils/quality';
@@ -26,6 +31,7 @@ import {HomePageCard} from './home-page-card';
 import {WallpaperAssistant} from './wallpaper-assistant';
 import backgroundStyles from './background.module.css';
 
+const THEME_MODES: ThemeMode[] = ['light', 'dark', 'system'];
 const DISPLAY_MODES: SourceDisplayMode[] = ['aggregate', 'perSource'];
 const FILTER_STYLES: SourceFilterStyle[] = ['tabs', 'drawer'];
 
@@ -35,6 +41,81 @@ const FILTER_STYLES: SourceFilterStyle[] = ['tabs', 'drawer'];
  * 迁移顺序：从设置页顶部连续向下迁（lyrics → playback → …），槽位渲染点
  * 始终停在已迁移与未迁移分区的边界，保证设置页顺序与锚点导航不变。
  */
+
+function AppearanceSection({mobile}: {mobile: boolean}) {
+    const {t, i18n} = useTranslation();
+    const navigate = useNavigate();
+    const {mode, setMode, presetId} = useTheme();
+    const preset = getThemePreset(presetId);
+    const confirmDestructive = useSelect((s) => s.ui.confirmDestructive);
+    const screenDim = useSelect((s) => s.ui.screenDim);
+    const discoverAutoPreview = useSelect((s) => s.ui.discoverAutoPreview);
+    const {setConfirmDestructive, setScreenDim, setDiscoverAutoPreview} = useActions().ui;
+    const currentLang = (i18n.resolvedLanguage ?? 'zh').slice(0, 2);
+
+    return (
+        <Section
+            id="appearance"
+            title={t('page.setting.appearanceGroup')}
+            description={t('page.setting.appearanceGroupHint')}
+        >
+            <ChoiceField
+                label={t('page.setting.themeMode')}
+                value={mode}
+                onChange={(value) => setMode(value as ThemeMode)}
+                options={THEME_MODES.map((value) => ({
+                    value,
+                    label: t(`page.setting.theme${value[0].toUpperCase()}${value.slice(1)}`),
+                }))}
+            />
+
+            <Field label={t('toolbar.themeMarket')}>
+                <TextCell tone="muted">{preset.name}</TextCell>
+                <Button size="sm" variant="ghost" onClick={() => navigate('/theme')}>
+                    {t('page.setting.openThemeMarket')}
+                </Button>
+            </Field>
+
+            <ChoiceField
+                label={t('page.setting.language')}
+                value={currentLang}
+                onChange={(value) => void i18n.changeLanguage(value)}
+                options={SUPPORTED_LANGS.map((value) => ({
+                    value,
+                    label: t(`language.${value}`),
+                }))}
+            />
+
+            <RangeField
+                label={t('page.setting.screenDim')}
+                hint={t('page.setting.screenDimHint')}
+                min={0}
+                max={30}
+                step={1}
+                value={screenDim}
+                valueText={`${screenDim}%`}
+                onChange={setScreenDim}
+            />
+
+            <ToggleField
+                label={t('page.setting.confirmDestructive')}
+                hint={t('page.setting.confirmHint')}
+                checked={confirmDestructive}
+                onChange={setConfirmDestructive}
+            />
+
+            {/* 发现页试听：手机 8 个入口里没有「发现」页，这个开关没有意义 */}
+            {!mobile && (
+                <ToggleField
+                    label={t('page.setting.discoverPreview')}
+                    hint={t('page.setting.discoverPreviewHint')}
+                    checked={discoverAutoPreview}
+                    onChange={setDiscoverAutoPreview}
+                />
+            )}
+        </Section>
+    );
+}
 
 function LyricsSection() {
     const {t} = useTranslation();
@@ -366,6 +447,7 @@ function BackgroundSection({mobile}: {mobile: boolean}) {
 
 export function registerSettingsContributions(): () => void {
     const disposers = [
+        register({name: 'settings.sections', id: 'appearance', order: 10}, AppearanceSection),
         register({name: 'settings.sections', id: 'lyrics', order: 20}, LyricsSection),
         register({name: 'settings.sections', id: 'playback', order: 30}, PlaybackSection),
         register({name: 'settings.sections', id: 'source', order: 40}, SourceSection),
