@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Button, TextCell} from '..';
+import {Button, Field, Hint, TextCell} from '..';
 import type {SystemPathsDto, SystemStatusDto} from '../../api';
 import {errorText} from '../../i18n/errors';
 import {coreAvailable, coreSystem, probeCore} from '../../services';
@@ -59,158 +59,129 @@ export function DiagnosticsCard() {
     return (
         <>
             <h3 className={styles.subTitle}>{t('page.setting.diagnostics')}</h3>
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.setting.diagRuntime')}</span>
-                <span className={styles.value}>
-                    <TextCell tone={available ? 'accent' : 'muted'}>
-                        {available ? t('page.setting.diagAvailable') : t('page.setting.diagUnavailable')}
-                    </TextCell>
-                    {available && (
-                        <Button size="sm" variant="ghost" onClick={() => void refresh()}>
-                            {loading ? t('page.setting.diagLoading') : t('page.setting.diagRefresh')}
-                        </Button>
-                    )}
-                </span>
-            </div>
+            <Field label={t('page.setting.diagRuntime')}>
+                <TextCell tone={available ? 'accent' : 'muted'}>
+                    {available ? t('page.setting.diagAvailable') : t('page.setting.diagUnavailable')}
+                </TextCell>
+                {available && (
+                    <Button size="sm" variant="ghost" onClick={() => void refresh()}>
+                        {loading ? t('page.setting.diagLoading') : t('page.setting.diagRefresh')}
+                    </Button>
+                )}
+            </Field>
 
             {/* 现场调试日志（R149）：焦点/可见性/外壳/背景/音频/历史写入都在里面，
                 重载后仍然保留；用户点一次复制就能把现场交给开发者。 */}
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.setting.debugLog')}</span>
-                <span className={styles.value}>
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                            void (async () => {
-                                try {
-                                    await navigator.clipboard.writeText(dumpDebugLog());
-                                    setDebugNotice(t('page.setting.debugLogCopied'));
-                                } catch {
-                                    setDebugNotice(t('page.setting.debugLogCopyFailed'));
-                                }
-                            })();
-                        }}
-                    >
-                        {t('page.setting.debugLogCopy')}
-                    </Button>
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                            const name = downloadDebugLog();
-                            setDebugNotice(t('page.setting.debugLogDownloaded', {name}));
-                        }}
-                    >
-                        {t('page.setting.debugLogDownload')}
-                    </Button>
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                            clearDebugLog();
-                            setDebugNotice(t('page.setting.debugLogCleared'));
-                        }}
-                    >
-                        {t('page.setting.debugLogClear')}
-                    </Button>
-                </span>
-            </div>
-            <p className={styles.hint}>{t('page.setting.debugLogHint')}</p>
+            <Field label={t('page.setting.debugLog')}>
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                        void (async () => {
+                            try {
+                                await navigator.clipboard.writeText(dumpDebugLog());
+                                setDebugNotice(t('page.setting.debugLogCopied'));
+                            } catch {
+                                setDebugNotice(t('page.setting.debugLogCopyFailed'));
+                            }
+                        })();
+                    }}
+                >
+                    {t('page.setting.debugLogCopy')}
+                </Button>
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                        const name = downloadDebugLog();
+                        setDebugNotice(t('page.setting.debugLogDownloaded', {name}));
+                    }}
+                >
+                    {t('page.setting.debugLogDownload')}
+                </Button>
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                        clearDebugLog();
+                        setDebugNotice(t('page.setting.debugLogCleared'));
+                    }}
+                >
+                    {t('page.setting.debugLogClear')}
+                </Button>
+            </Field>
+            <Hint>{t('page.setting.debugLogHint')}</Hint>
             {debugNotice && <TextCell tone="success">{debugNotice}</TextCell>}
 
-            {!available && <p className={styles.hint}>{t('page.setting.diagUnavailableHint')}</p>}
+            {!available && <Hint>{t('page.setting.diagUnavailableHint')}</Hint>}
 
             {available && status && (
                 <>
-                    <div className={styles.field}>
-                        <span className={styles.label}>{t('page.setting.diagVersion')}</span>
-                        <span className={styles.value}>
-                            <TextCell>v{status.version}</TextCell>
-                        </span>
-                    </div>
+                    <Field label={t('page.setting.diagVersion')}>
+                        <TextCell>v{status.version}</TextCell>
+                    </Field>
 
-                    <div className={styles.field}>
-                        <span className={styles.label}>{t('page.setting.diagPlatform')}</span>
-                        <span className={styles.value}>
-                            <TextCell tone="muted">{status.platform}</TextCell>
-                        </span>
-                    </div>
+                    <Field label={t('page.setting.diagPlatform')}>
+                        <TextCell tone="muted">{status.platform}</TextCell>
+                    </Field>
 
-                    <div className={styles.field}>
-                        <span className={styles.label}>{t('page.setting.diagDb')}</span>
-                        <span className={styles.value}>
-                            <TextCell tone={status.dbReady ? 'accent' : 'danger'}>
-                                {status.dbReady
-                                    ? t('page.setting.diagDbReady')
-                                    : t('page.setting.diagDbFailed')}
-                            </TextCell>
-                        </span>
-                    </div>
+                    <Field label={t('page.setting.diagDb')}>
+                        <TextCell tone={status.dbReady ? 'accent' : 'danger'}>
+                            {status.dbReady
+                                ? t('page.setting.diagDbReady')
+                                : t('page.setting.diagDbFailed')}
+                        </TextCell>
+                    </Field>
                     {!status.dbReady && status.dbError && (
-                        <p className={styles.hint}>
-                            {t('page.setting.diagDbErrorHint', {reason: status.dbError})}
-                        </p>
+                        <Hint>{t('page.setting.diagDbErrorHint', {reason: status.dbError})}</Hint>
                     )}
 
-                    <div className={styles.field}>
-                        <span className={styles.label}>{t('page.setting.diagCredentials')}</span>
-                        <span className={styles.value}>
-                            <TextCell tone={persistentCredentials ? 'accent' : 'warning'}>
-                                {status.credentialsBackend}
-                            </TextCell>
-                            <TextCell tone="muted">
-                                {t(
-                                    persistentCredentials
-                                        ? 'page.setting.diagCredentialsOs'
-                                        : 'page.setting.diagCredentialsMemory',
-                                )}
-                            </TextCell>
-                        </span>
-                    </div>
+                    <Field label={t('page.setting.diagCredentials')}>
+                        <TextCell tone={persistentCredentials ? 'accent' : 'warning'}>
+                            {status.credentialsBackend}
+                        </TextCell>
+                        <TextCell tone="muted">
+                            {t(
+                                persistentCredentials
+                                    ? 'page.setting.diagCredentialsOs'
+                                    : 'page.setting.diagCredentialsMemory',
+                            )}
+                        </TextCell>
+                    </Field>
 
-                    <div className={styles.field}>
-                        <span className={styles.label}>{t('page.setting.diagCounts')}</span>
-                        <span className={styles.value}>
-                            <TextCell tone="muted">
-                                {t('page.setting.diagCountsValue', {
-                                    plugins: status.counts.plugins,
-                                    favorites: status.counts.favorites,
-                                    tracks: status.counts.tracks,
-                                    downloads: status.counts.downloads,
-                                })}
-                            </TextCell>
-                        </span>
-                    </div>
+                    <Field label={t('page.setting.diagCounts')}>
+                        <TextCell tone="muted">
+                            {t('page.setting.diagCountsValue', {
+                                plugins: status.counts.plugins,
+                                favorites: status.counts.favorites,
+                                tracks: status.counts.tracks,
+                                downloads: status.counts.downloads,
+                            })}
+                        </TextCell>
+                    </Field>
                 </>
             )}
 
             {available && paths && (
                 <>
-                    <div className={styles.field}>
-                        <span className={styles.label}>{t('page.setting.diagPaths')}</span>
-                        <span className={styles.value}>
-                            <code className={styles.path}>{paths.data}</code>
-                            <Button size="sm" variant="ghost" onClick={() => void open(paths.data)}>
-                                {t('page.setting.diagOpenData')}
-                            </Button>
-                        </span>
-                    </div>
+                    <Field label={t('page.setting.diagPaths')}>
+                        <code className={styles.path}>{paths.data}</code>
+                        <Button size="sm" variant="ghost" onClick={() => void open(paths.data)}>
+                            {t('page.setting.diagOpenData')}
+                        </Button>
+                    </Field>
 
                     {/* 日志目录单独一行：排障时用户要「打开日志目录」而不是先找数据目录 */}
-                    <div className={styles.field}>
-                        <span className={styles.label}>{t('page.setting.diagLogsPath')}</span>
-                        <span className={styles.value}>
-                            <code className={styles.path}>{paths.logs}</code>
-                            <Button size="sm" variant="ghost" onClick={() => void open(paths.logs)}>
-                                {t('page.setting.diagOpenLogs')}
-                            </Button>
-                        </span>
-                    </div>
+                    <Field label={t('page.setting.diagLogsPath')}>
+                        <code className={styles.path}>{paths.logs}</code>
+                        <Button size="sm" variant="ghost" onClick={() => void open(paths.logs)}>
+                            {t('page.setting.diagOpenLogs')}
+                        </Button>
+                    </Field>
                 </>
             )}
 
-            {error && <p className={styles.hint}>{t('page.setting.diagErrorHint', {reason: error})}</p>}
+            {error && <Hint>{t('page.setting.diagErrorHint', {reason: error})}</Hint>}
         </>
     );
 }

@@ -11,7 +11,6 @@ import {
     PathField,
     RangeField,
     Section,
-    Slot,
     TextCell,
     ToggleField,
     UnderlineRadioGroup,
@@ -33,6 +32,7 @@ import {HomePageCard} from './home-page-card';
 import {WallpaperAssistant} from './wallpaper-assistant';
 import {BackupCard} from './backup-card';
 import {CacheSettings} from './cache-settings';
+import {DataDirCard} from './data-dir-card';
 import {DiagnosticsCard} from './diagnostics-card';
 import backgroundStyles from './background.module.css';
 import sectionPartStyles from './section-parts.module.css';
@@ -44,8 +44,8 @@ const FILTER_STYLES: SourceFilterStyle[] = ['tabs', 'drawer'];
 /**
  * 设置页内置分区的槽位贡献。
  *
- * 迁移顺序：从设置页顶部连续向下迁（lyrics → playback → …），槽位渲染点
- * 始终停在已迁移与未迁移分区的边界，保证设置页顺序与锚点导航不变。
+ * 9 个内置分区全部通过 settings.sections 渲染，分区内部统一使用设计系统的
+ * Section / Field / Hint / ActionRow 等控件。
  */
 
 function AppearanceSection({mobile}: {mobile: boolean}) {
@@ -461,9 +461,7 @@ function StorageSection({mobile}: {mobile: boolean}) {
         >
             <CacheSettings/>
             <div className={sectionPartStyles.blockDivider}/>
-            {/* 数据目录卡片仍留在旧视图（含未提交实验）：迁移期由桥接槽位承载，
-                等该实验定稿后直接迁入贡献并删除 settings.storage.dataDir。 */}
-            <Slot name="settings.storage.dataDir" props={{mobile}}/>
+            <DataDirCard mobile={mobile}/>
             <div className={sectionPartStyles.blockDivider}/>
             <BackupCard/>
         </Section>
@@ -502,8 +500,8 @@ function AboutSection({mobile}: {mobile: boolean}) {
 
             <div className={sectionPartStyles.blockDivider}/>
             <h3 className={sectionPartStyles.subTitle}>{t('page.setting.resetSection')}</h3>
-            <p className={sectionPartStyles.hint}>{t('page.setting.resetHint')}</p>
-            <div className={sectionPartStyles.actionRow}>
+            <Hint>{t('page.setting.resetHint')}</Hint>
+            <ActionRow wrap>
                 <Button
                     size="sm"
                     variant="danger"
@@ -521,7 +519,7 @@ function AboutSection({mobile}: {mobile: boolean}) {
                 >
                     {t('page.setting.resetSettings')}
                 </Button>
-            </div>
+            </ActionRow>
         </Section>
     );
 }
@@ -535,10 +533,7 @@ export function registerSettingsContributions(): () => void {
         register({name: 'settings.sections', id: 'download', order: 50}, DownloadSection),
         register({name: 'settings.sections', id: 'pet', order: 60}, PetSection),
         register({name: 'settings.sections', id: 'background', order: 70}, BackgroundSection),
-        register(
-            {name: 'settings.sections', id: 'storage', order: 80, children: ['settings.storage.dataDir']},
-            StorageSection,
-        ),
+        register({name: 'settings.sections', id: 'storage', order: 80}, StorageSection),
         register({name: 'settings.sections', id: 'about', order: 90}, AboutSection),
     ];
     return () => {

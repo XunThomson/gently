@@ -1,14 +1,12 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import type {DataDirInfoDto, DataDirMigrationDto} from '../../../api';
-import {Button} from '../../../components/ui/button';
-import {PathField} from '../../../components/ui/path-field';
-import {TextCell} from '../../../components/ui/data-table';
-import {useConfirm} from '../../../hooks/useConfirm';
-import {errorText} from '../../../i18n/errors';
-import {coreAvailable, coreSystem, hostRestartApp} from '../../../services';
-import {formatBytes} from '../../../utils/helpers';
-import styles from '../setting.module.css';
+import {ActionRow, Button, Field, Hint, PathField, TextCell} from '..';
+import type {DataDirInfoDto, DataDirMigrationDto} from '../../api';
+import {useConfirm} from '../../hooks/useConfirm';
+import {errorText} from '../../i18n/errors';
+import {coreAvailable, coreSystem, hostRestartApp} from '../../services';
+import {formatBytes} from '../../utils/helpers';
+import styles from './section-parts.module.css';
 
 /**
  * 「数据目录」卡片（R87）。
@@ -95,7 +93,7 @@ export function DataDirCard({mobile = false}: {mobile?: boolean}) {
         return (
             <>
                 <h3 className={styles.subTitle}>{t('page.setting.dataDirTitle')}</h3>
-                <p className={styles.hint}>{t('page.setting.dataDirMobileHint')}</p>
+                <Hint>{t('page.setting.dataDirMobileHint')}</Hint>
             </>
         );
     }
@@ -104,7 +102,7 @@ export function DataDirCard({mobile = false}: {mobile?: boolean}) {
         return (
             <>
                 <h3 className={styles.subTitle}>{t('page.setting.dataDirTitle')}</h3>
-                <p className={styles.hint}>{t('page.setting.dataDirUnavailable')}</p>
+                <Hint>{t('page.setting.dataDirUnavailable')}</Hint>
             </>
         );
     }
@@ -112,66 +110,57 @@ export function DataDirCard({mobile = false}: {mobile?: boolean}) {
     return (
         <>
             <h3 className={styles.subTitle}>{t('page.setting.dataDirTitle')}</h3>
-            <p className={styles.hint}>{t('page.setting.dataDirHint')}</p>
+            <Hint>{t('page.setting.dataDirHint')}</Hint>
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.setting.dataDirCurrent')}</span>
-                <span className={styles.value}>
-                    <TextCell tone="muted">{info?.current ?? t('common.loading')}</TextCell>
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => info && void coreSystem.reveal(info.current)}
-                    >
-                        {t('page.setting.dataDirOpen')}
-                    </Button>
-                </span>
-            </div>
+            <Field label={t('page.setting.dataDirCurrent')}>
+                <TextCell tone="muted">{info?.current ?? t('common.loading')}</TextCell>
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => info && void coreSystem.reveal(info.current)}
+                >
+                    {t('page.setting.dataDirOpen')}
+                </Button>
+            </Field>
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.setting.dataDirSource')}</span>
-                <span className={styles.value}>
-                    <TextCell tone="muted">{sourceText}</TextCell>
-                </span>
-            </div>
+            <Field label={t('page.setting.dataDirSource')}>
+                <TextCell tone="muted">{sourceText}</TextCell>
+            </Field>
 
             {/* 默认位置与当前位置不同时才需要显示：迁移过的用户要能一眼看出「本来的」在哪 */}
             {info && info.defaultBase !== info.current && (
-                <div className={styles.field}>
-                    <span className={styles.label}>{t('page.setting.dataDirDefaultBase')}</span>
-                    <span className={styles.value}>
-                        <TextCell tone="muted">{info.defaultBase}</TextCell>
-                    </span>
-                </div>
+                <Field label={t('page.setting.dataDirDefaultBase')}>
+                    <TextCell tone="muted">{info.defaultBase}</TextCell>
+                </Field>
             )}
 
-            {info?.portable && <p className={styles.hint}>{t('page.setting.dataDirPortableHint')}</p>}
+            {info?.portable && <Hint>{t('page.setting.dataDirPortableHint')}</Hint>}
             {info?.source === 'root' && (
-                <p className={styles.hint}>
+                <Hint>
                     {t('page.setting.dataDirRootHint', {root: info.root ?? info.current})}
-                </p>
+                </Hint>
             )}
 
             {/* R146：数据目录迁移是高风险动作，绝对路径最不该手抄——
                 默认用应用内目录浏览器，手输折叠在「高级」里并做完整性校验 */}
-            <PathField
-                scope="dataDir"
-                value={target}
-                onChange={setTarget}
-                requireExisting
-                requireWritable
-                label={t('page.setting.dataDirTarget')}
-                placeholder={t('page.setting.dataDirTargetPlaceholder')}
-                hint={t('page.setting.dataDirMoveHint')}
-                pickerTitle={t('page.setting.dataDirTarget')}
-                disabled={busy}
-            />
+            <Field label={t('page.setting.dataDirTarget')} hint={t('page.setting.dataDirMoveHint')}>
+                <PathField
+                    scope="dataDir"
+                    value={target}
+                    onChange={setTarget}
+                    requireExisting
+                    requireWritable
+                    placeholder={t('page.setting.dataDirTargetPlaceholder')}
+                    pickerTitle={t('page.setting.dataDirTarget')}
+                    disabled={busy}
+                />
+            </Field>
 
-            <div className={styles.inlineActions}>
+            <ActionRow>
                 <Button size="sm" variant="primary" disabled={busy} onClick={move}>
                     {busy ? t('page.setting.dataDirMoving') : t('page.setting.dataDirMove')}
                 </Button>
-            </div>
+            </ActionRow>
 
             {error && <TextCell tone="danger">{error}</TextCell>}
 
@@ -185,15 +174,12 @@ export function DataDirCard({mobile = false}: {mobile?: boolean}) {
                             size: formatBytes(moved.copiedBytes),
                         })}
                     </TextCell>
-                    <p className={styles.hint}>{t('page.setting.dataDirKept', {path: moved.sourceKept})}</p>
-                    <div className={styles.field}>
-                        <span className={styles.label}>{t('page.setting.dataDirRestart')}</span>
-                        <span className={styles.value}>
-                            <Button size="sm" variant="primary" onClick={() => void hostRestartApp()}>
-                                {t('page.setting.dataDirRestartAction')}
-                            </Button>
-                        </span>
-                    </div>
+                    <Hint>{t('page.setting.dataDirKept', {path: moved.sourceKept})}</Hint>
+                    <Field label={t('page.setting.dataDirRestart')}>
+                        <Button size="sm" variant="primary" onClick={() => void hostRestartApp()}>
+                            {t('page.setting.dataDirRestartAction')}
+                        </Button>
+                    </Field>
                 </>
             )}
         </>

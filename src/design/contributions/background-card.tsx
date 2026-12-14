@@ -7,6 +7,7 @@ import {
     ChoiceField,
     Field,
     FileInput,
+    Hint,
     RangeField,
     TextArea,
     TextInput,
@@ -334,7 +335,7 @@ export function BackgroundCard() {
                     {value: 'play', label: t('page.background.reducedMotionPlay')},
                 ]}
             />
-            <p className={styles.hint}>{t('page.background.reducedMotionHint')}</p>
+            <Hint>{t('page.background.reducedMotionHint')}</Hint>
 
             <Field label={t('page.background.current')}>
                 {background.kind === 'web' ? (
@@ -343,14 +344,14 @@ export function BackgroundCard() {
                             {background.web.name} · {formatBytes(background.web.size)}
                         </span>
                     ) : (
-                        <span className={styles.hint}>{t('page.background.none')}</span>
+                        <Hint>{t('page.background.none')}</Hint>
                     )
                 ) : background.asset ? (
                     <span className={styles.path}>
                         {background.asset.name} · {formatBytes(background.asset.size)}
                     </span>
                 ) : (
-                    <span className={styles.hint}>{t('page.background.none')}</span>
+                    <Hint>{t('page.background.none')}</Hint>
                 )}
                 {(background.kind === 'web' ? background.web : background.asset) && (
                     <Button size="sm" variant="ghost" onClick={reset}>
@@ -362,13 +363,13 @@ export function BackgroundCard() {
             {(background.kind === 'web' ? background.web : background.asset) &&
                 reduceMotion &&
                 !background.playWhenReducedMotion && (
-                    <p className={styles.hint}>{t('page.background.reducedMotion')}</p>
+                    <Hint>{t('page.background.reducedMotion')}</Hint>
                 )}
-            <p className={styles.hint}>
+            <Hint>
                 {background.kind === 'web'
                     ? t('page.background.webHint')
                     : t('page.background.hint')}
-            </p>
+            </Hint>
 
             {background.kind === 'video' && (
                 <>
@@ -399,7 +400,7 @@ export function BackgroundCard() {
                         其它对齐方式下这些参数保持隐藏，避免「选了铺满却还被旧参数拉偏」。 */}
                     {background.options.fit === 'free' && (
                         <>
-                            <p className={styles.hint}>{t('page.background.freeHint')}</p>
+                            <Hint>{t('page.background.freeHint')}</Hint>
                             <RangeField
                                 label={t('page.background.positionX')}
                                 min={0}
@@ -535,10 +536,10 @@ export function BackgroundCard() {
                     {t('page.background.presetExport')}
                 </Button>
             </Field>
-            <p className={styles.hint}>{t('page.background.presetExportHint')}</p>
+            <Hint>{t('page.background.presetExportHint')}</Hint>
 
             {background.presets.length === 0 ? (
-                <p className={styles.hint}>{t('page.background.presetEmpty')}</p>
+                <Hint>{t('page.background.presetEmpty')}</Hint>
             ) : (
                 <ul className={styles.presetList}>
                     {background.presets.map((preset) => (
@@ -622,7 +623,7 @@ export function BackgroundCard() {
             )}
 
             <Field label={t('page.background.presetImport')} align="start">
-                <span className={styles.hint}>{t('page.background.presetImportHint')}</span>
+                <Hint>{t('page.background.presetImportHint')}</Hint>
             </Field>
             <TextArea
                 value={presetJson}

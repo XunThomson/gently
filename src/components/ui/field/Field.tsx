@@ -13,8 +13,7 @@ export interface FieldProps {
 /**
  * 行式表单控件：左标签 + 右控件，窄屏自动上下排，下方可带一句 hint。
  *
- * 从设置页提升到设计系统公共入口；旧设置组件暂时通过 view 侧的 shim 复用，
- * 新槽位贡献直接从 `src/design` 引用。
+ * 从设置页提升到设计系统公共入口；槽位贡献直接从 `src/design` 引用。
  */
 export function Field({label, hint, align = 'end', children}: FieldProps) {
     return (

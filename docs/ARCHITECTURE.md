@@ -39,7 +39,7 @@ design/                      ← 横切：设计系统公共入口 + Slot 注册
 
 依赖方向单向向下；`views` 不直接 import `plugins` / `mock`。
 
-**UI 组合**：主窗口的根路由元素是 `<SlotRoot/>`，`root` 槽位由 `src/design/install.ts` 注册为 `App`；当前槽位 `shell.overlays`、`shell.titlebar.actions`、`settings.sections`（及临时桥 `settings.storage.dataDir`）。槽位贡献只从 `src/design` 公共入口取基础控件，`children` 声明即授权；规则与当前迁移边界见 [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)。
+**UI 组合**：主窗口的根路由元素是 `<SlotRoot/>`，`root` 槽位由 `src/design/install.ts` 注册为 `App`；当前槽位 `shell.overlays`、`shell.titlebar.actions`、`settings.sections`。槽位贡献只从 `src/design` 公共入口取基础控件，`children` 声明即授权；规则与当前迁移边界见 [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)。
 
 
 ## 9. 接口契约

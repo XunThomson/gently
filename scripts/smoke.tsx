@@ -93,7 +93,7 @@ import {
 } from '../src/components/shell/mobile/nav';
 import {MobileNavDrawer} from '../src/components/shell/mobile/MobileNavDrawer';
 import {revealInDirAvailable} from '../src/services';
-import {DataDirCard} from '../src/views/setting/components/data-dir-card';
+import {DataDirCard} from '../src/design/contributions/data-dir-card';
 import {
     actionsColumn,
     albumColumn,
@@ -245,7 +245,6 @@ import {SlotScope} from '../src/design/slots/react';
 import {registerShellContributions} from '../src/design/contributions/shell';
 import {registerTitlebarContributions} from '../src/design/contributions/titlebar';
 import {registerSettingsContributions} from '../src/design/contributions/settings';
-import {registerLegacyStorageDataDir} from '../src/design/bridges/storage-data-dir';
 import {MobileNowPlaying} from '../src/views/now-playing/mobile';
 import {Lyrics} from '../src/components/ui/lyrics';
 import {LyricsTools, initialSearchState} from '../src/views/now-playing/components/LyricsTools';
@@ -616,7 +615,6 @@ async function main(): Promise<void> {
     registerShellContributions();
     registerTitlebarContributions();
     registerSettingsContributions();
-    registerLegacyStorageDataDir();
 
     /* 演示源（`mock` / `bilibili` / `netease`）**只在没有 Tauri 宿主时注册**，而且是
        动态 `import()`（这样桌面端产物里不会留下 mock 数据）。冒烟的运行环境没有宿主，
@@ -3294,7 +3292,7 @@ async function main(): Promise<void> {
                 'src/components/ui/radio-group/UnderlineRadioGroup.module.css',
                 'utf8',
             );
-            const settingCss = readFileSync('src/views/setting/setting.module.css', 'utf8');
+            const fieldCss = readFileSync('src/components/ui/field/Field.module.css', 'utf8');
             const shellSrc = readFileSync('src/components/shell/mobile/MobileShell.tsx', 'utf8');
             const appSrc2 = readFileSync('src/App.tsx', 'utf8');
             const clampHook = readFileSync('src/hooks/useClampedShell.ts', 'utf8');
@@ -3308,8 +3306,8 @@ async function main(): Promise<void> {
             check(
                 '移动外壳：长选项换行 + 控件不撑破卡片 + 横向滚动归零（白屏/左偏的真因）',
                 /\.root\s*\{[^}]*flex-wrap:\s*wrap;/.test(radioCss) &&
-                    /\.value\s*\{[^}]*flex-wrap:\s*wrap;/.test(settingCss) &&
-                    /\.value\s*\{[^}]*max-width:\s*100%;/.test(settingCss) &&
+                    /\.value\s*\{[^}]*flex-wrap:\s*wrap;/.test(fieldCss) &&
+                    /\.value\s*\{[^}]*max-width:\s*100%;/.test(fieldCss) &&
                     shellSrc.includes('element.scrollLeft = 0') &&
                     shellSrc.includes('scrollTo({top: 0, left: 0})'),
             );

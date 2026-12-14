@@ -13,8 +13,7 @@ export interface SectionProps {
 /**
  * 设置分组卡片：标题 + 说明 + 组内条目。
  *
- * 从设置页提升到设计系统公共入口；内置设置分区迁入槽位时使用这个组件，
- * 旧视图里未迁移的 `Section` 暂时保留，迁移完成后删除。
+ * 从设置页提升到设计系统公共入口；设置分区槽位贡献统一使用这个组件。
  */
 export function Section({id, title, description, children}: SectionProps) {
     const titleId = `${id}-title`;

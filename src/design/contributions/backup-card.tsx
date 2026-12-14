@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Button, PathField, TextCell, TextInput} from '..';
+import {ActionRow, Button, Field, Hint, PathField, TextCell, TextInput} from '..';
 import {useConfirm} from '../../hooks/useConfirm';
 import {errorText} from '../../i18n/errors';
 import {coreBackupExport, coreBackupImport, coreAvailable, hostRestartApp} from '../../services';
@@ -31,7 +31,7 @@ export function BackupCard() {
         return (
             <>
                 <h3 className={styles.subTitle}>{t('page.setting.backupTitle')}</h3>
-                <p className={styles.hint}>{t('page.setting.backupUnavailable')}</p>
+                <Hint>{t('page.setting.backupUnavailable')}</Hint>
             </>
         );
     }
@@ -108,24 +108,25 @@ export function BackupCard() {
     return (
         <>
             <h3 className={styles.subTitle}>{t('page.setting.backupTitle')}</h3>
-            <p className={styles.hint}>{t('page.setting.backupHint')}</p>
+            <Hint>{t('page.setting.backupHint')}</Hint>
 
-            <PathField
-                scope="backup"
-                value={dir}
-                onChange={setDir}
-                requireExisting
-                requireWritable
-                label={t('page.setting.backupExportDir')}
-                placeholder={t('page.setting.backupExportDirPlaceholder')}
-                pickerTitle={t('page.setting.backupExportDir')}
-                disabled={busy}
-            />
-            <div className={styles.inlineActions}>
+            <Field label={t('page.setting.backupExportDir')}>
+                <PathField
+                    scope="backup"
+                    value={dir}
+                    onChange={setDir}
+                    requireExisting
+                    requireWritable
+                    placeholder={t('page.setting.backupExportDirPlaceholder')}
+                    pickerTitle={t('page.setting.backupExportDir')}
+                    disabled={busy}
+                />
+            </Field>
+            <ActionRow>
                 <Button size="sm" variant="primary" disabled={busy} onClick={() => void doExport()}>
                     {busy ? t('page.setting.backupExporting') : t('page.setting.backupExport')}
                 </Button>
-            </div>
+            </ActionRow>
             {exported && (
                 <TextCell tone="success">
                     {t('page.setting.backupExported', {
@@ -138,45 +139,43 @@ export function BackupCard() {
 
             <div className={styles.blockDivider}/>
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.setting.backupImportPath')}</span>
-                <span className={styles.value}>
-                    <TextInput
-                        className={styles.input}
-                        type="text"
-                        value={importPath}
-                        spellCheck={false}
-                        placeholder={t('page.setting.backupImportPlaceholder')}
-                        aria-label={t('page.setting.backupImportPath')}
-                        onChange={(event) => {
-                            setImportPath(event.target.value);
-                            setError(null);
-                        }}
-                    />
-                </span>
-            </div>
-            <p className={styles.hint}>{t('page.setting.backupImportHint')}</p>
-            <div className={styles.inlineActions}>
+            <Field
+                label={t('page.setting.backupImportPath')}
+                hint={t('page.setting.backupImportHint')}
+            >
+                <TextInput
+                    type="text"
+                    value={importPath}
+                    spellCheck={false}
+                    placeholder={t('page.setting.backupImportPlaceholder')}
+                    aria-label={t('page.setting.backupImportPath')}
+                    onChange={(event) => {
+                        setImportPath(event.target.value);
+                        setError(null);
+                    }}
+                />
+            </Field>
+            <ActionRow>
                 <Button size="sm" variant="default" disabled={busy} onClick={doImport}>
                     {busy ? t('page.setting.backupImporting') : t('page.setting.backupImport')}
                 </Button>
-            </div>
+            </ActionRow>
             {imported && (
                 <>
                     <TextCell tone="success">
                         {t('page.setting.backupImported', {path: imported.target})}
                     </TextCell>
                     {imported.requiresRestart && (
-                        <div className={styles.inlineActions}>
+                        <ActionRow>
                             <Button size="sm" variant="primary" onClick={() => void hostRestartApp()}>
                                 {t('page.setting.dataDirRestartAction')}
                             </Button>
-                        </div>
+                        </ActionRow>
                     )}
                 </>
             )}
 
-            <p className={styles.hint}>{t('page.setting.backupNoCredentials')}</p>
+            <Hint>{t('page.setting.backupNoCredentials')}</Hint>
             {error && <TextCell tone="danger">{error}</TextCell>}
         </>
     );

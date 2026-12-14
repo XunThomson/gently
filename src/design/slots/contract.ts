@@ -15,7 +15,6 @@ export const SLOT_KINDS = {
     'shell.overlays': 'list',
     'shell.titlebar.actions': 'list',
     'settings.sections': 'list',
-    'settings.storage.dataDir': 'single',
 } as const;
 
 export type SlotName = keyof typeof SLOT_KINDS;
@@ -33,7 +32,6 @@ export interface SlotOwnerProps {
     'shell.overlays': {};
     'shell.titlebar.actions': {};
     'settings.sections': {mobile: boolean};
-    'settings.storage.dataDir': {mobile: boolean};
 }
 
 export type SlotPropsOf<K extends SlotName> = SlotOwnerProps[K];

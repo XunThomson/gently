@@ -172,13 +172,12 @@ git reset --hard b689dd4             # 丢掉全部整理（含拆分），回�
   `docs/archive/rounds/R146-R157.md`、`docs/STATE.md`、`docs/README.md`：文档同步。
 - 预存未提交项（非本会话）：`pets/gently-mascot/atlas.png`、`pets/gently-mascot/atlas_.png`、
   `examples/tmp.md`、`src/widgets/pet-dev-panel/index_.tsx`（Page 草稿）、
-  `src/widgets/pet-dev-panel_/`（布局地基示例）、`src/views/setting/components/data-dir-card.tsx`
-  （DataDirCard 的 Field/PathField 实验，未完成）仍按 §5.1 处理，不要提交。
+  `src/widgets/pet-dev-panel_/`（布局地基示例）仍按 §5.1 处理，不要提交。
   具体文件：`src/widgets/pet-dev-panel_/index.tsx`、`src/widgets/pet-dev-panel_/pet-dev-panel.module.css`。
 
 验证：`pnpm typecheck`、`pnpm smoke`（644）、`pnpm check:pet`、`pnpm check:contract`、
 `pnpm docs:check`、`pnpm verify:docs` 通过；`pnpm pet:dev` 实测只有宠物 + 面板 + 开发面板，
 面板标题栏拖动 1:1、右下角缩放生效、关闭重开沿用 360×520→440×584 的几何。
 
-后续 UI 槽位迁移：设置页 9 个内置分区已迁入 `settings.sections`；`DataDirCard` 的未提交实验暂经 `settings.storage.dataDir` 桥接槽（`src/design/bridges/storage-data-dir.tsx`）接入，实验定稿后迁入 `src/design/contributions` 并删除桥、槽位与 `field.tsx` shim。
+后续 UI 槽位迁移：设置页 9 个内置分区已迁入 `settings.sections`；`DataDirCard` 已整理并迁入 `src/design/contributions/data-dir-card.tsx`，旧的 Field shim、未用 `pet-preview` 与设置页重复 CSS 已删除。
 

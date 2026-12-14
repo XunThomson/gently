@@ -180,7 +180,7 @@ views/
   download/{downloading,downloaded}/index.tsx   子路由页面
 ```
 
-- **UI 扩展点统一走 `src/design` 的 Slot 注册表**：主窗口根元素渲染 `root`，内置贡献（如 `ConfirmHost`）与新增扩展都通过 `register()` 填槽；当前槽位 `shell.overlays` / `shell.titlebar.actions` / `settings.sections`（及临时桥 `settings.storage.dataDir`）。`children` 声明即授权，裸交互 HTML 与直连内部组件会被 `pnpm check:ui` 拦截。规则和迁移边界见 [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)。
+- **UI 扩展点统一走 `src/design` 的 Slot 注册表**：主窗口根元素渲染 `root`，内置贡献（如 `ConfirmHost`）与新增扩展都通过 `register()` 填槽；当前槽位 `shell.overlays` / `shell.titlebar.actions` / `settings.sections`。`children` 声明即授权，裸交互 HTML 与直连内部组件会被 `pnpm check:ui` 拦截。规则和迁移边界见 [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)。
 - 通用组件不含业务数据，数据与文案由调用方注入。
 - 列表列定义集中在 `src/config/table.config.tsx`，视图只做组合。
 - **空间不足的兜底是组件级能力**（R146）：`DataTable` 用容器实测宽度（`useElementWidth`）+ 纯函数

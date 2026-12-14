@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Button, ChoiceField, Field} from '..';
+import {ActionRow, Button, ChoiceField, Field, Hint} from '..';
 import type {CacheClearKind, CacheStatusDto} from '../../api';
 import {errorText} from '../../i18n/errors';
 import {coreAvailable, coreSystem} from '../../services';
@@ -115,10 +115,10 @@ export function CacheSettings() {
                     {t('page.setting.cacheRefresh')}
                 </Button>
             </div>
-            <p className={styles.hint}>{t('page.setting.cacheHint')}</p>
+            <Hint>{t('page.setting.cacheHint')}</Hint>
 
             {!cacheAvailable ? (
-                <p className={styles.hint}>{t('page.setting.cacheUnavailable')}</p>
+                <Hint>{t('page.setting.cacheUnavailable')}</Hint>
             ) : (
                 <>
                     <Field label={t('page.setting.cacheMedia')}>
@@ -160,7 +160,7 @@ export function CacheSettings() {
                         }))}
                     />
 
-                    <div className={styles.actionRow}>
+                    <ActionRow wrap>
                         <Button
                             size="sm"
                             variant="ghost"
@@ -185,7 +185,7 @@ export function CacheSettings() {
                         >
                             {t('page.setting.cacheClearAll')}
                         </Button>
-                    </div>
+                    </ActionRow>
 
                     {cacheNotice && <p className={styles.notice}>{cacheNotice}</p>}
                     {cacheError && <p className={styles.notice}>{cacheError}</p>}

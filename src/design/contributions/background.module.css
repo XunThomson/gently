@@ -14,12 +14,6 @@
     color: var(--text-primary);
 }
 
-.hint {
-    font-size: var(--font-size-xs);
-    line-height: var(--line-height-relaxed);
-    color: var(--text-tertiary);
-}
-
 .blockDivider {
     height: 1px;
     background: var(--border-subtle);
