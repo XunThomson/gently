@@ -3846,11 +3846,13 @@ async function main(): Promise<void> {
             </MemoryRouter>,
         );
         check(
-            '设置页：lyrics 分区经槽位渲染且位于 appearance 与 playback 之间',
+            '设置页：已迁移分区按锚点顺序经槽位渲染',
             settingHtml.includes('id="lyrics"') &&
                 settingHtml.includes(i18n.t('page.setting.lyricsAutoSearch')) &&
                 settingHtml.indexOf('id="appearance"') < settingHtml.indexOf('id="lyrics"') &&
-                settingHtml.indexOf('id="lyrics"') < settingHtml.indexOf('id="playback"'),
+                settingHtml.indexOf('id="lyrics"') < settingHtml.indexOf('id="playback"') &&
+                settingHtml.indexOf('id="playback"') < settingHtml.indexOf('id="source"') &&
+                settingHtml.indexOf('id="source"') < settingHtml.indexOf('id="download"'),
         );
     }
 

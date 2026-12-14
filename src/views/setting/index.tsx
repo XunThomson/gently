@@ -5,16 +5,12 @@ import {Page} from '../../components/ui/page';
 import {Button} from '../../components/ui/button';
 import {Slot} from '../../design';
 import {TextCell} from '../../components/ui/data-table';
-import {PathField} from '../../components/ui/path-field';
-import {appConfig} from '../../config/app.config';
 import {petProductEnabled} from '../../config/devFeatures';
 import {SUPPORTED_LANGS} from '../../i18n';
 import {useActions, useSelect} from '../../store';
 import {getThemePreset, useTheme} from '../../theme';
 import {resetPersistedUi} from '../../store/persist';
 import type {ThemeMode} from '../../theme';
-import type {DownloadQualityFallback, TrackQuality} from '../../types';
-import {QUALITIES_DESC, qualityLabelKey} from '../../utils/quality';
 import {isMobilePlatform} from '../../utils/platform';
 import {AnchorNav, type AnchorItem} from './components/anchor-nav';
 import {ChoiceField} from './components/choice-field';
@@ -52,20 +48,8 @@ export default function SettingView() {
 
     const confirmDestructive = useSelect((s) => s.ui.confirmDestructive);
     const screenDim = useSelect((s) => s.ui.screenDim);
-    const downloadDir = useSelect((s) => s.ui.downloadDir);
-    const downloadQuality = useSelect((s) => s.ui.downloadQuality);
-    const downloadQualityFallback = useSelect((s) => s.ui.downloadQualityFallback);
-    const downloadMaxConcurrent = useSelect((s) => s.ui.downloadMaxConcurrent);
     const discoverAutoPreview = useSelect((s) => s.ui.discoverAutoPreview);
-    const {
-        setConfirmDestructive,
-        setScreenDim,
-        setDiscoverAutoPreview,
-        setDownloadDir,
-        setDownloadQuality,
-        setDownloadQualityFallback,
-        setDownloadMaxConcurrent,
-    } = useActions().ui;
+    const {setConfirmDestructive, setScreenDim, setDiscoverAutoPreview} = useActions().ui;
     const {requestConfirm} = useActions().dialog;
 
     const currentLang = (i18n.resolvedLanguage ?? 'zh').slice(0, 2);
@@ -166,73 +150,6 @@ export default function SettingView() {
                     {/* 设置分区槽位：已迁移的内置分区在这里渲染。
                         迁移下一个内置分区时，把槽位移到新的「已迁 / 未迁」边界。 */}
                     <Slot name="settings.sections" props={{mobile}}/>
-
-                    {/* ---------- 下载 ---------- */}
-                    <Section
-                        id="download"
-                        title={t('page.setting.download')}
-                        description={t('page.setting.downloadGroupHint')}
-                    >
-                        {/* 手机形态没有「下载目录」可填：如实说明文件落在应用私有目录（R130） */}
-                        {mobile && <p className={styles.hint}>{t('page.setting.downloadDirMobileHint')}</p>}
-
-                        {/* 下载目录是一条**本机路径**：手机上既没有可粘贴的绝对路径，也没有「在文件夹中显示」，
-                            所以整块不显示（文件落在应用私有目录，由系统管理）。
-                            R146：先交互式选择（目录浏览器），手输折叠为兜底；目录必须已存在且可写。 */}
-                        {!mobile && (
-                            <Field label={t('page.setting.downloadDir')} hint={t('page.setting.downloadDirHint')}>
-                                <PathField
-                                    scope="download"
-                                    value={downloadDir}
-                                    onChange={setDownloadDir}
-                                    requireExisting
-                                    requireWritable
-                                    inputId="setting-download-dir"
-                                    placeholder={t('page.setting.downloadDirPlaceholder')}
-                                    pickerTitle={t('page.setting.downloadDir')}
-                                />
-                            </Field>
-                        )}
-
-                        <ChoiceField
-                            label={t('page.setting.maximumConcurrentDownloads')}
-                            hint={t('page.setting.downloadConcurrentHint')}
-                            value={String(downloadMaxConcurrent)}
-                            onChange={(value) => setDownloadMaxConcurrent(Number(value))}
-                            options={appConfig.download.maxConcurrentOptions.map((value) => ({
-                                value: String(value),
-                                label: String(value),
-                            }))}
-                        />
-
-                        <ChoiceField
-                            label={t('page.setting.defaultDownloadQuality')}
-                            value={downloadQuality}
-                            onChange={(value) => setDownloadQuality(value as TrackQuality)}
-                            options={QUALITIES_DESC.map((value) => ({
-                                value,
-                                label: t(qualityLabelKey(value)),
-                            }))}
-                        />
-
-                        <ChoiceField
-                            label={t('page.setting.whenDownloadQualityIsMissing')}
-                            value={downloadQualityFallback}
-                            onChange={(value) =>
-                                setDownloadQualityFallback(value as DownloadQualityFallback)
-                            }
-                            options={[
-                                {
-                                    value: 'lower',
-                                    label: t('page.setting.downloadLowerQualityVersion'),
-                                },
-                                {
-                                    value: 'higher',
-                                    label: t('page.setting.downloadHigherQualityVersion'),
-                                },
-                            ]}
-                        />
-                    </Section>
 
                     {/* ---------- 宠物（Beta 1.0）：独立置顶窗口 + 独立引擎 pet-core，默认关 ----------
                         手机上还没有宠物渲染器（见 ANDROID-PLAN），所以整组隐藏，不给假入口 */}

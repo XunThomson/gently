@@ -4,15 +4,18 @@ import {
     BadgeCell,
     ChoiceField,
     Field,
+    Hint,
+    PathField,
     Section,
     TextCell,
     ToggleField,
     UnderlineRadioGroup,
     register,
 } from '..';
+import {appConfig} from '../../config/app.config';
 import {catalogService, windowService} from '../../services';
 import {useActions, usePluginState, useSelect} from '../../store';
-import type {SourceDisplayMode, SourceFilterStyle, TrackQuality} from '../../types';
+import type {DownloadQualityFallback, SourceDisplayMode, SourceFilterStyle, TrackQuality} from '../../types';
 import {
     readLyricsWindowSettings,
     writeLyricsWindowSettings,
@@ -224,11 +227,85 @@ function SourceSection() {
     );
 }
 
+function DownloadSection({mobile}: {mobile: boolean}) {
+    const {t} = useTranslation();
+    const downloadDir = useSelect((s) => s.ui.downloadDir);
+    const downloadQuality = useSelect((s) => s.ui.downloadQuality);
+    const downloadQualityFallback = useSelect((s) => s.ui.downloadQualityFallback);
+    const downloadMaxConcurrent = useSelect((s) => s.ui.downloadMaxConcurrent);
+    const {
+        setDownloadDir,
+        setDownloadQuality,
+        setDownloadQualityFallback,
+        setDownloadMaxConcurrent,
+    } = useActions().ui;
+
+    return (
+        <Section
+            id="download"
+            title={t('page.setting.download')}
+            description={t('page.setting.downloadGroupHint')}
+        >
+            {/* 手机形态没有「下载目录」可填：如实说明文件落在应用私有目录 */}
+            {mobile && <Hint>{t('page.setting.downloadDirMobileHint')}</Hint>}
+
+            {/* 下载目录是一条本机路径：手机既没有可粘贴的绝对路径，也没有「在文件夹中显示」，
+                所以整块不显示（文件落在应用私有目录，由系统管理）。 */}
+            {!mobile && (
+                <Field label={t('page.setting.downloadDir')} hint={t('page.setting.downloadDirHint')}>
+                    <PathField
+                        scope="download"
+                        value={downloadDir}
+                        onChange={setDownloadDir}
+                        requireExisting
+                        requireWritable
+                        inputId="setting-download-dir"
+                        placeholder={t('page.setting.downloadDirPlaceholder')}
+                        pickerTitle={t('page.setting.downloadDir')}
+                    />
+                </Field>
+            )}
+
+            <ChoiceField
+                label={t('page.setting.maximumConcurrentDownloads')}
+                hint={t('page.setting.downloadConcurrentHint')}
+                value={String(downloadMaxConcurrent)}
+                onChange={(value) => setDownloadMaxConcurrent(Number(value))}
+                options={appConfig.download.maxConcurrentOptions.map((value) => ({
+                    value: String(value),
+                    label: String(value),
+                }))}
+            />
+
+            <ChoiceField
+                label={t('page.setting.defaultDownloadQuality')}
+                value={downloadQuality}
+                onChange={(value) => setDownloadQuality(value as TrackQuality)}
+                options={QUALITIES_DESC.map((value) => ({
+                    value,
+                    label: t(qualityLabelKey(value)),
+                }))}
+            />
+
+            <ChoiceField
+                label={t('page.setting.whenDownloadQualityIsMissing')}
+                value={downloadQualityFallback}
+                onChange={(value) => setDownloadQualityFallback(value as DownloadQualityFallback)}
+                options={[
+                    {value: 'lower', label: t('page.setting.downloadLowerQualityVersion')},
+                    {value: 'higher', label: t('page.setting.downloadHigherQualityVersion')},
+                ]}
+            />
+        </Section>
+    );
+}
+
 export function registerSettingsContributions(): () => void {
     const disposers = [
         register({name: 'settings.sections', id: 'lyrics', order: 20}, LyricsSection),
         register({name: 'settings.sections', id: 'playback', order: 30}, PlaybackSection),
         register({name: 'settings.sections', id: 'source', order: 40}, SourceSection),
+        register({name: 'settings.sections', id: 'download', order: 50}, DownloadSection),
     ];
     return () => {
         for (const dispose of disposers.reverse()) dispose();

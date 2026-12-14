@@ -1,0 +1,11 @@
+/* 补充说明文字：尺寸与颜色走主题 token。 */
+
+.hint {
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-relaxed);
+    color: var(--text-tertiary);
+}
+
+:global([data-shell='mobile']) .hint {
+    margin-bottom: var(--space-2);
+}
