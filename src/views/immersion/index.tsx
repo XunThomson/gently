@@ -1,4 +1,4 @@
-import {Pressable} from '../../design';
+import {Input, Pressable} from '../../design';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
@@ -334,7 +334,7 @@ export default function ImmersionView() {
 
             {/* 系统窗口搜索：唯一的 HTML 交互面（键盘输入），输入内容画在 3D 窗口里 */}
             {systemOpen && expanded === 'search' && (
-                <input
+                <Input
                     ref={searchRef}
                     className={styles.hiddenInput}
                     value={query}

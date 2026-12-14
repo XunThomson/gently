@@ -1,3 +1,4 @@
+import {Input} from '../../design';
 import {useEffect, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useParams} from 'react-router';
@@ -90,7 +91,7 @@ export default function PlaylistView() {
                 <div className={styles.toolbar}>
                     {renaming ? (
                         <>
-                            <input
+                            <Input
                                 className={styles.input}
                                 autoFocus
                                 value={draft}

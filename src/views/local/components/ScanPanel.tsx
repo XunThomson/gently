@@ -1,4 +1,4 @@
-import {Pressable} from '../../../design';
+import {Input, Label, Pressable} from '../../../design';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Button} from '../../../components/ui/button';
@@ -201,15 +201,15 @@ export function ScanPanel() {
                                         ? t('page.local.importing')
                                         : t('page.local.importDirectory')}
                                 </Button>
-                                <label className={styles.scanToggle}>
-                                    <input
+                                <Label className={styles.scanToggle}>
+                                    <Input
                                         type="checkbox"
                                         checked={recursive}
                                         onChange={(event) => setRecursive(event.target.checked)}
                                         disabled={importing || scanning}
                                     />
                                     {t('page.local.importRecursive')}
-                                </label>
+                                </Label>
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -265,15 +265,15 @@ export function ScanPanel() {
                             />
                             <div className={styles.scanRow}>
                                 <div className={styles.scanControls}>
-                                    <label className={styles.scanToggle}>
-                                        <input
+                                    <Label className={styles.scanToggle}>
+                                        <Input
                                             type="checkbox"
                                             checked={recursive}
                                             onChange={(event) => setRecursive(event.target.checked)}
                                             disabled={scanning}
                                         />
                                         {t('page.local.scanRecursive')}
-                                    </label>
+                                    </Label>
                                     <Button
                                         variant="primary"
                                         size="sm"

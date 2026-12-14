@@ -1,3 +1,4 @@
+import {Input, TextArea} from '../../../design';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {PluginCredentialStatus} from '../../../api';
@@ -178,7 +179,7 @@ export function PluginSettings({plugin}: {plugin: PluginInfo}) {
                                         </BadgeCell>
                                     </span>
                                     <span className={styles.actions}>
-                                        <input
+                                        <Input
                                             className={styles.input}
                                             type={field.secret ? 'password' : 'text'}
                                             value={drafts[field.key] ?? ''}
@@ -223,7 +224,8 @@ export function PluginSettings({plugin}: {plugin: PluginInfo}) {
 
             {/* 配置 */}
             <span className={styles.label}>{t('page.plugin.configTitle')}</span>
-            <textarea
+            <TextArea
+                variant="unstyled"
                 className={styles.textarea}
                 value={config}
                 placeholder={t('page.plugin.configPlaceholder')}

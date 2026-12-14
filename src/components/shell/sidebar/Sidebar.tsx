@@ -1,4 +1,4 @@
-import {Pressable} from '../../../design';
+import {Form, Input, Pressable} from '../../../design';
 import {useState, type ReactNode} from 'react';
 import {NavLink, useNavigate} from 'react-router';
 import {useTranslation} from 'react-i18next';
@@ -143,14 +143,14 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
                 {!isCollapsed('playlists') && (
                     <>
                         {creating && (
-                            <form
+                            <Form
                                 className={styles.createRow}
                                 onSubmit={(e) => {
                                     e.preventDefault();
                                     submitNewPlaylist();
                                 }}
                             >
-                                <input
+                                <Input
                                     className={styles.createInput}
                                     autoFocus
                                     value={draftName}
@@ -166,7 +166,7 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
                                 <Pressable type="submit" className={styles.createSubmit}>
                                     {t('common.create')}
                                 </Pressable>
-                            </form>
+                            </Form>
                         )}
 
                         {playlists.length === 0 && !creating ? (

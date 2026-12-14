@@ -1,4 +1,4 @@
-import {Pressable} from '../../../design';
+import {Input, Label, Pressable} from '../../../design';
 import {useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {IconChevronDown, IconSearch} from '../../../components/ui/icon';
@@ -68,16 +68,16 @@ export function CollectionPicker({options, value, onChange}: Props) {
 
             {open && (
                 <div className={styles.pickerPanel} role="dialog" aria-label={t('page.favorites.collectionPicker')}>
-                    <label className={styles.pickerSearch}>
+                    <Label className={styles.pickerSearch}>
                         <IconSearch size={13}/>
-                        <input
+                        <Input
                             type="search"
                             value={query}
                             placeholder={t('page.favorites.collectionSearch')}
                             aria-label={t('page.favorites.collectionSearch')}
                             onChange={(event) => setQuery(event.target.value)}
                         />
-                    </label>
+                    </Label>
 
                     <p className={styles.pickerStat}>
                         {query.trim()

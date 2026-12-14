@@ -1,4 +1,4 @@
-import {Pressable} from '../../../design';
+import {Input, Pressable} from '../../../design';
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate, useLocation} from 'react-router';
@@ -290,7 +290,7 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
 
                     <div className={styles.volume}>
                         <IconVolume size={15}/>
-                        <input
+                        <Input
                             type="range"
                             className={styles.volumeRange}
                             min={0}

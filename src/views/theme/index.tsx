@@ -1,4 +1,4 @@
-import {Pressable} from '../../design';
+import {Input, Pressable, TextArea} from '../../design';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {ChangeEvent} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -273,7 +273,7 @@ export default function ThemeView() {
             subtitle={t('page.theme.subtitle')}
             toolbar={
                 <>
-                    <input
+                    <Input
                         className={styles.search}
                         type="search"
                         value={query}
@@ -287,7 +287,7 @@ export default function ThemeView() {
                     <Button size="sm" onClick={handleExport}>
                         {t('skin.export')}
                     </Button>
-                    <input
+                    <Input
                         ref={fileRef}
                         className={styles.fileInput}
                         type="file"
@@ -324,7 +324,8 @@ export default function ThemeView() {
                     {mobile || sourceMode === 'json' ? (
                         <div className={styles.importField}>
                             <span className={styles.importLabel}>{t('skin.jsonLabel')}</span>
-                            <textarea
+                            <TextArea
+                                variant="unstyled"
                                 className={styles.importTextarea}
                                 value={sourceText}
                                 placeholder={t('skin.jsonPlaceholder')}
@@ -334,7 +335,7 @@ export default function ThemeView() {
                     ) : (
                         <div className={styles.importField}>
                             <span className={styles.importLabel}>{t('skin.pathLabel')}</span>
-                            <input
+                            <Input
                                 className={styles.importInput}
                                 type="text"
                                 value={sourceText}

@@ -1,3 +1,4 @@
+import {Input, Label, TextArea} from '../../../design';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {errorText} from '../../../i18n/errors';
@@ -161,7 +162,8 @@ export function ImportPanel() {
                     {mode === 'paste' && (
                         <div className={styles.field}>
                             <span className={styles.label}>{t('page.plugin.pasteLabel')}</span>
-                            <textarea
+                            <TextArea
+                                variant="unstyled"
                                 className={styles.textarea}
                                 value={text}
                                 placeholder={t('page.plugin.pastePlaceholder')}
@@ -176,7 +178,7 @@ export function ImportPanel() {
                     {mode === 'url' && (
                         <div className={styles.field}>
                             <span className={styles.label}>{t('page.plugin.urlLabel')}</span>
-                            <input
+                            <Input
                                 className={styles.input}
                                 type="url"
                                 value={url}
@@ -225,7 +227,7 @@ export function ImportPanel() {
                                         placeholder={t('page.plugin.pathPlaceholder')}
                                     />
                                 ) : (
-                                    <input
+                                    <Input
                                         className={styles.input}
                                         type="text"
                                         value={path}
@@ -244,8 +246,8 @@ export function ImportPanel() {
                     )}
 
                     {/* 兼容模式默认关闭：权限弱于自有 ABI，必须由用户主动选择（ADR-0006） */}
-                    <label className={styles.consent}>
-                        <input
+                    <Label className={styles.consent}>
+                        <Input
                             className={styles.checkbox}
                             type="checkbox"
                             checked={compat}
@@ -256,7 +258,7 @@ export function ImportPanel() {
                             }}
                         />
                         <span>{t('page.plugin.compatLabel')}</span>
-                    </label>
+                    </Label>
                     <TextCell tone="muted">{t('page.plugin.compatHint')}</TextCell>
 
                     <div className={styles.actions}>
@@ -343,15 +345,15 @@ export function ImportPanel() {
                                 <TextCell tone="danger">{t('page.plugin.replaces')}</TextCell>
                             )}
 
-                            <label className={styles.consent}>
-                                <input
+                            <Label className={styles.consent}>
+                                <Input
                                     className={styles.checkbox}
                                     type="checkbox"
                                     checked={consent}
                                     onChange={(event) => setConsent(event.target.checked)}
                                 />
                                 <span>{t('page.plugin.consent')}</span>
-                            </label>
+                            </Label>
 
                             <div className={styles.actions}>
                                 <Button

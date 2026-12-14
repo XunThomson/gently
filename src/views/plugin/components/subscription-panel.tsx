@@ -1,3 +1,4 @@
+import {Input, Label} from '../../../design';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {CatalogEntry, CoreResult, PluginImportPreview, Subscription} from '../../../api';
@@ -153,7 +154,7 @@ export function SubscriptionPanel() {
             {/* 添加订阅：URL 由用户提供（指向一个 repository.json） */}
             <div className={styles.field}>
                 <span className={styles.label}>{t('page.plugin.subscriptionUrlLabel')}</span>
-                <input
+                <Input
                     className={styles.input}
                     type="url"
                     value={url}
@@ -163,7 +164,7 @@ export function SubscriptionPanel() {
             </div>
             <div className={styles.field}>
                 <span className={styles.label}>{t('page.plugin.subscriptionNameLabel')}</span>
-                <input
+                <Input
                     className={styles.input}
                     type="text"
                     value={name}
@@ -328,8 +329,8 @@ export function SubscriptionPanel() {
                         </ul>
                     )}
 
-                    <label className={styles.consent}>
-                        <input
+                    <Label className={styles.consent}>
+                        <Input
                             className={styles.checkbox}
                             type="checkbox"
                             checked={pending.consent}
@@ -338,7 +339,7 @@ export function SubscriptionPanel() {
                             }
                         />
                         <span>{t('page.plugin.consent')}</span>
-                    </label>
+                    </Label>
 
                     <div className={styles.actions}>
                         <Button

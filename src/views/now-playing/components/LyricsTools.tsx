@@ -1,3 +1,4 @@
+import {Form, Input} from '../../../design';
 import {useEffect, useState, type FormEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {CoreError, LyricSearchItem, LyricSearchResult} from '../../../api';
@@ -225,7 +226,7 @@ export function LyricsTools({active}: {active: boolean}) {
 
                 {/* 大跨度校正：极端偏移时不必连点几十次；滑杆 + 数字框到任意合法值 */}
                 <div className={styles.offsetRow}>
-                    <input
+                    <Input
                         className={styles.offsetSlider}
                         type="range"
                         min={-LYRICS_OFFSET_LIMIT_SEC}
@@ -235,7 +236,7 @@ export function LyricsTools({active}: {active: boolean}) {
                         aria-label={t('page.nowPlaying.lyricsOffsetSlider')}
                         onChange={(event) => setLyricsOffset(Number(event.target.value))}
                     />
-                    <input
+                    <Input
                         className={styles.offsetInput}
                         type="number"
                         inputMode="decimal"
@@ -279,8 +280,8 @@ export function LyricsTools({active}: {active: boolean}) {
             <section className={styles.block}>
                 <h3 className={styles.blockTitle}>{t('page.nowPlaying.searchLyrics')}</h3>
 
-                <form className={styles.searchForm} onSubmit={onSearch}>
-                    <input
+                <Form className={styles.searchForm} onSubmit={onSearch}>
+                    <Input
                         className={styles.searchInput}
                         type="text"
                         value={query}
@@ -291,7 +292,7 @@ export function LyricsTools({active}: {active: boolean}) {
                     <Button type="submit" size="sm" disabled={searching || !query.trim()}>
                         {t('search.submit')}
                     </Button>
-                </form>
+                </Form>
                 <p className={styles.searchHint}>{t('page.nowPlaying.searchLyricsHint')}</p>
 
                 {searching && <p className={styles.status}>{t('page.nowPlaying.searchLyricsLoading')}</p>}

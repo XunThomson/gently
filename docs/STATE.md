@@ -20,7 +20,7 @@ tldr: 桌面端与安卓均已落地；当前在 Electron 宿主分支收口，�
 - **宠物**：独立 crate/库/窗口。普通设置 `pet-panel` 是产品能力（默认关），Studio（`pet-dev`）是开发名单（仅 Tauri debug 构建）；`pet-core 1.1.0` + schema v2 支持 GIF/APNG/WebP 与素材校验。
 - **路径与安装根**：桌面默认走系统目录对话框（Tauri `IFileOpenDialog` / Electron `dialog`），自制 IDEA 选择器保留为 `VITE_CUSTOM_PICKER=1` 分支；`gently-root.json` 让「安装目录 = root」。
 - **登录与设置页**：登录收成一张卡（OAuth2 优先 / 内置浏览器 Cookie / 二维码）；设置页左侧分组导航 + 右侧单列卡片，窄窗口换横向 chips。
-- **UI 组合**：`src/design` Slot 注册表；标题栏默认动作、设置 7 个分区已迁入；`pnpm check:ui` 已入 verify；旧视图基线 32 处待迁。
+- **UI 组合**：`src/design` Slot 注册表；标题栏默认动作、设置 7 个分区已迁入；`pnpm check:ui` 已入 verify；旧视图裸 HTML 基线已清空。
 - **调试与观测**：`utils/debugLog.ts` 记录 boot/DOM/Profiler/focus/命令与宿主事件（脱敏 + 耗时 + traceId），设置页「关于与诊断」可复制/下载；核心侧 `GENTLY_DEBUG=1` 打开 tracing。
 - **验证口径**：`pnpm verify` 全绿（含 `check:ui`；冒烟 658）；生产构建无 Studio chunk。
 - **文档治理门禁**：`pnpm verify:docs`（基线已清空，新增即失败）已并入 `pnpm verify`；债务与移除条件见 [`HANDOFF.md`](HANDOFF.md) §3。
