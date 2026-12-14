@@ -1,7 +1,7 @@
 ---
 status: active
 kind: reference
-last_verified: 2026-12-07
+last_verified: 2026-12-14
 owner: gently
 scope: 编码约定全文：样式/状态/契约/目录/平台布局等硬约束、每类操作的完成标准、完整命令表
 tldr: AGENTS.md 只放路由与红线；这里是细则。新增约束写这里，并在 AGENTS 留一行指针。
@@ -11,7 +11,7 @@ tldr: AGENTS.md 只放路由与红线；这里是细则。新增约束写这里�
 
 > 入口与红线见 `AGENTS.md`；本文是"改代码前必读"的全量约束。与代码冲突时以契约为准，并先改文档。
 
-## 1. 硬约束（20 条）
+## 1. 硬约束（21 条）
 
 1. **样式元数据唯一来源**是 `src/config/theme/theme.config.json`（主题市场预设见 `presets.json`）。新增可见样式先加 token，再在 CSS Module 里 `var(--token)`。
 2. **禁止在组件里硬编码**颜色、尺寸、圆角、时长；文案一律走 `src/i18n/locales/*.json`。
@@ -33,6 +33,7 @@ tldr: AGENTS.md 只放路由与红线；这里是细则。新增约束写这里�
 18. **空间不足必须有兜底，优先展示高优先级信息**：列表/表格用 `ColumnDef.priority` + `minWidth` 交给 `DataTable` 裁决，放不下的列值与动作收进行尾竖向 ⋯（`OverflowMenu`）；操作列不得 `flex-wrap`（G92）。工具条/设置行/播放条同原则：先省略或收纳，不横向溢出、不裁掉高优先级内容。
 19. **开发内容不进生产**：开发期功能登记在 `src/config/devFeatures.ts`（当前 `hot` / `immersion` / `petDev`）。生产构建不注册路由、不出菜单/设置入口、不创建窗口、不产出对应 chunk；新开发内容必须先加进名单，不要为截图把默认改开。转正前不算交付功能，验收按 `docs/DEV-PLAN.md`。**例外**：普通宠物设置是产品能力（`petProductEnabled`），随包发布但用户开关默认关闭；它不进 `DEV_FEATURES`。
 20. **界面扩展只走 Slot 注册表**：新设置分区 / 标题栏动作 / 浮层等不得直接改外壳或手写裸交互 HTML；用 `src/design` 的 `register()` 注册到 `src/design/slots/contract.ts` 已声明的槽位，子槽位必须在该 entry 的 `children` 中声明；槽位贡献只从 `src/design` 公共入口取基础控件；`pnpm check:ui` 是机械守卫（细则 [`DESIGN-SYSTEM.md`](DESIGN-SYSTEM.md)）。
+21. **提交前安全检查**：不得提交本机信息、真实环境变量值或密钥/令牌/凭据；提交前通过 `pnpm check:sensitive`（pre-commit 自动，禁止绕过），示例只用占位路径。
 
 ## 2. 每类操作的完成标准
 
@@ -66,6 +67,8 @@ pnpm verify                  # 一次跑完：docs:check + typecheck(含 Electro
 pnpm typecheck               # tsc --noEmit
 pnpm typecheck:electron      # Electron 主进程 / 预加载类型（独立 tsconfig）
 pnpm check:ui                # 设计系统 Slot 注册表 / 贡献规范守卫
+pnpm check:sensitive         # 提交前安全检查（staged）
+pnpm hooks:install           # 设置 core.hooksPath=.githooks（pre-commit 自动跑安全检查）
 pnpm smoke                   # 冒烟：状态层 + 全部组件可渲染 + i18n/CSS token 守卫 + 假宿主桌面分支
 pnpm check:contract          # 契约守卫：文档 ↔ Rust 命令/事件 ↔ 前端服务层与事件常量（双向）
 pnpm check:reachability      # 界面可达性：每条契约能力是否真能从界面走到

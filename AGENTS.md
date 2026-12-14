@@ -1,6 +1,6 @@
 # AGENTS.md — gently
 
-> Agent 唯一入口：目标、阅读顺序、完成标准、红线。细则在 `docs/CONVENTIONS.md`（20 条硬约束、完成标准、完整命令）；文档地图在 `docs/README.md`。
+> Agent 唯一入口：目标、阅读顺序、完成标准、红线。细则在 `docs/CONVENTIONS.md`（21 条硬约束、完成标准、完整命令）；文档地图在 `docs/README.md`。
 
 ## 0. 文档检索协议（先读索引，不先读全文）
 
@@ -46,7 +46,7 @@
 
 > 上表是代码结构顺序，不是文档全量阅读顺序。文档入口是 [`docs/README.md`](docs/README.md)；`archive/` 默认不读。
 
-## 3. 硬约束（全文与其余 14 条见 [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) §1）
+## 3. 硬约束（全文与其余 15 条见 [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) §1）
 
 1. 样式元数据唯一来源是 `theme.config.json`；**禁止硬编码**颜色/尺寸/圆角/时长；文案走 `src/i18n/locales/*.json`。
 2. **契约只有一处**：`docs/contracts/local-core-api.md` + `src/api/index.ts`；UI/store 不得直接 `invoke`，数据只经 `services/`。
@@ -65,7 +65,7 @@
 
 ```bash
 pnpm verify          # 一次跑完：docs:check + typecheck(含 Electron) + smoke + 契约 + 可达性 + cargo test + check:pet
-pnpm typecheck       # 或 pnpm smoke / check:contract / check:reachability / check:ui / check:pet / docs:check
+pnpm typecheck       # 或 pnpm smoke / check:contract / check:reachability / check:ui / check:sensitive / check:pet / docs:check
 pnpm dev / tauri dev / electron:dev          # 浏览器预览 / 桌面端 / Electron 宿主
 pnpm build / package:portable / build:android # 构建 / 便携版 zip / 安卓 APK
 pnpm ui:capture -- -Launch -AssertRendered    # 打包版截图（仅 Windows）
@@ -82,5 +82,6 @@ pnpm ui:capture -- -Launch -AssertRendered    # 打包版截图（仅 Windows）
 - 不删除未接入的历史草案（已归档在 `docs/archive/`）。
 - 不把 mock 数据写进组件；不留 `TODO` 代替实现。
 - 不引入重量级依赖；引入前先确认现有工具能否解决。
+- 提交前必须通过 `pnpm check:sensitive`（pre-commit 自动；不得用 `--no-verify` 绕过）：不提交本机/个人信息、真实环境变量值、密钥或带个人信息的路径。
 - 改 `theme.config.json` 的 token 名必须全仓搜索旧名，避免失效变量。
 - 勤提交，确保可回滚；交接时每个未提交项要有归属（`docs/HANDOFF.md`）。

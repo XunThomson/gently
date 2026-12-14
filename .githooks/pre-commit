@@ -1,0 +1,4 @@
+#!/bin/sh
+# 提交前禁止带入本机信息、环境变量真值与密钥（规则见 docs/CONVENTIONS.md §1 第 21 条）。
+set -e
+node scripts/check-sensitive.mjs --staged
