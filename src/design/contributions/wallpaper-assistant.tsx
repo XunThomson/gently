@@ -1,27 +1,27 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {appConfig} from '../../../config/app.config';
-import {Button} from '../../../components/ui/button';
-import {useConfirm} from '../../../hooks/useConfirm';
-import {backgroundService} from '../../../services';
-import {useActions} from '../../../store';
-import {formatBytes} from '../../../utils/helpers';
+import {ActionRow, Button, Field, FileInput, Hint, Select} from '..';
+import {appConfig} from '../../config/app.config';
+import {useConfirm} from '../../hooks/useConfirm';
+import {backgroundService} from '../../services';
+import {useActions} from '../../store';
+import {downloadTextFile} from '../../utils/downloadFile';
+import {formatBytes} from '../../utils/helpers';
 import {
     inlineWebWallpaper,
     MAX_INLINE_FILES,
     MAX_INLINE_INPUT_BYTES,
     normalizeWebPath,
     type InlineWebResult,
-} from '../../../utils/wallpaperInline';
-import styles from '../setting.module.css';
+} from '../../utils/wallpaperInline';
+import styles from './background.module.css';
 
 /**
  * 壁纸准备助手：把用户自己选中的静态网页目录内联成一个 HTML，
  * 或说明 WE 视频/Scene/Share JSON 的可做边界。
  *
- * 这里**没有新增文件系统命令**：目录由用户通过 `<input webkitdirectory>` 显式选择，
  * 文件只在本次渲染内读取，不写盘；打包结果要么下载，要么交给
- * `backgroundService.saveWeb` 存进 IndexedDB。
+ * `backgroundService.saveWeb` 存进 IndexedDB。目录选择由公开的 FileInput 组件完成。
  */
 export function WallpaperAssistant() {
     const {t} = useTranslation();
@@ -36,14 +36,6 @@ export function WallpaperAssistant() {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
-
-    /* webkitdirectory 不是 React 的受控属性，挂载后显式设置 */
-    useEffect(() => {
-        const input = dirRef.current;
-        if (!input) return;
-        input.setAttribute('webkitdirectory', '');
-        input.setAttribute('directory', '');
-    }, []);
 
     useEffect(() => {
         if (!notice) return;
@@ -186,12 +178,7 @@ export function WallpaperAssistant() {
 
     const download = () => {
         if (!result) return;
-        const url = URL.createObjectURL(new Blob([result.html], {type: 'text/html'}));
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = outputName();
-        anchor.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        downloadTextFile(outputName(), result.html, 'text/html');
     };
 
     return (
@@ -202,10 +189,9 @@ export function WallpaperAssistant() {
                     {t('page.background.assistantSelect')}
                 </Button>
             </div>
-            <p className={styles.hint}>{t('page.background.assistantHint')}</p>
+            <Hint>{t('page.background.assistantHint')}</Hint>
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.background.assistantSource')}</span>
+            <Field label={t('page.background.assistantSource')} align="start">
                 <span className={styles.path}>
                     {files.length > 0
                         ? t('page.background.assistantSelected', {
@@ -214,33 +200,26 @@ export function WallpaperAssistant() {
                           })
                         : t('page.background.assistantNoFiles')}
                 </span>
-            </div>
+            </Field>
 
             {entries.length > 0 && (
-                <div className={styles.field}>
-                    <span className={styles.label}>{t('page.background.assistantEntry')}</span>
+                <Field label={t('page.background.assistantEntry')} align="start">
                     {entries.length > 1 ? (
-                        <select
-                            className={styles.input}
+                        <Select
+                            options={entries.map((path) => ({value: path, label: path}))}
                             value={entryPath}
-                            onChange={(event) => {
-                                setEntryPath(event.target.value);
+                            onChange={(value) => {
+                                setEntryPath(value);
                                 setResult(null);
                             }}
-                        >
-                            {entries.map((path) => (
-                                <option key={path} value={path}>
-                                    {path}
-                                </option>
-                            ))}
-                        </select>
+                        />
                     ) : (
                         <span className={styles.path}>{entryPath}</span>
                     )}
-                </div>
+                </Field>
             )}
 
-            <div className={styles.actionRow}>
+            <ActionRow wrap>
                 <Button size="sm" disabled={files.length === 0 || busy} onClick={() => void build()}>
                     {busy ? t('page.background.assistantBuilding') : t('page.background.assistantBuild')}
                 </Button>
@@ -254,12 +233,11 @@ export function WallpaperAssistant() {
                         </Button>
                     </>
                 )}
-            </div>
+            </ActionRow>
 
             {result && (
                 <>
-                    <div className={styles.field}>
-                        <span className={styles.label}>{t('page.background.assistantOutput')}</span>
+                    <Field label={t('page.background.assistantOutput')} align="start">
                         <span className={styles.valueText}>
                             {t('page.background.assistantOutputMeta', {
                                 size: formatBytes(result.bytes),
@@ -267,8 +245,8 @@ export function WallpaperAssistant() {
                                 inlined: result.inlined,
                             })}
                         </span>
-                    </div>
-                    <p className={styles.hint}>
+                    </Field>
+                    <Hint>
                         {result.removedScripts > 0 &&
                             `${t('page.background.assistantScriptsRemoved', {
                                 count: result.removedScripts,
@@ -277,7 +255,7 @@ export function WallpaperAssistant() {
                             t('page.background.assistantExternalRemoved', {
                                 count: result.removedExternal,
                             })}
-                    </p>
+                    </Hint>
                     {result.warnings.length > 0 && (
                         <>
                             <span className={styles.label}>
@@ -301,24 +279,15 @@ export function WallpaperAssistant() {
             <div className={styles.blockDivider}/>
 
             <h3 className={styles.subTitle}>{t('page.background.assistantVideoTitle')}</h3>
-            <p className={styles.hint}>{t('page.background.assistantVideoHint')}</p>
+            <Hint>{t('page.background.assistantVideoHint')}</Hint>
 
             <h3 className={styles.subTitle}>{t('page.background.assistantSceneTitle')}</h3>
-            <p className={styles.hint}>{t('page.background.assistantSceneHint')}</p>
+            <Hint>{t('page.background.assistantSceneHint')}</Hint>
 
             <h3 className={styles.subTitle}>{t('page.background.assistantPresetTitle')}</h3>
-            <p className={styles.hint}>{t('page.background.assistantPresetHint')}</p>
+            <Hint>{t('page.background.assistantPresetHint')}</Hint>
 
-            <input
-                ref={dirRef}
-                type="file"
-                multiple
-                hidden
-                onChange={(event) => {
-                    handleFiles(event.currentTarget.files);
-                    event.currentTarget.value = '';
-                }}
-            />
+            <FileInput inputRef={dirRef} multiple directory onFiles={handleFiles}/>
         </>
     );
 }

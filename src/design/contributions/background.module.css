@@ -1,0 +1,115 @@
+/* 背景与主页分区专用的局部样式（从设置页旧 CSS 复制，随分区迁移；通用控件已提升到设计系统）。 */
+
+.subHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+}
+
+.subTitle {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-primary);
+}
+
+.hint {
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-relaxed);
+    color: var(--text-tertiary);
+}
+
+.blockDivider {
+    height: 1px;
+    background: var(--border-subtle);
+}
+
+.label {
+    padding-top: var(--space-1);
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* 文件系统路径：等宽 + 允许在任意位置换行，避免长路径撑破卡片 */
+.path {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+    word-break: break-all;
+}
+
+.valueText {
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.notice {
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-relaxed);
+    color: var(--text-secondary);
+}
+
+.error {
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-relaxed);
+    color: var(--danger);
+}
+
+/* ---------- 背景预设 ---------- */
+
+.presetList {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.presetRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+    padding: var(--space-2);
+    border-radius: var(--radius-md);
+    background: var(--surface-content-alt);
+}
+
+.presetName {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+    min-width: 0;
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+}
+
+.presetActive {
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--brand-soft);
+    color: var(--brand);
+    font-size: var(--font-size-xs);
+}
+
+.presetMeta {
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
+}
+
+/* 壁纸准备助手：只读提示列表 */
+.assistantList {
+    margin: 0;
+    padding-left: var(--space-4);
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-relaxed);
+}

@@ -3852,7 +3852,9 @@ async function main(): Promise<void> {
                 settingHtml.indexOf('id="appearance"') < settingHtml.indexOf('id="lyrics"') &&
                 settingHtml.indexOf('id="lyrics"') < settingHtml.indexOf('id="playback"') &&
                 settingHtml.indexOf('id="playback"') < settingHtml.indexOf('id="source"') &&
-                settingHtml.indexOf('id="source"') < settingHtml.indexOf('id="download"'),
+                settingHtml.indexOf('id="source"') < settingHtml.indexOf('id="download"') &&
+                settingHtml.indexOf('id="download"') < settingHtml.indexOf('id="background"') &&
+                settingHtml.indexOf('id="background"') < settingHtml.indexOf('id="storage"'),
         );
     }
 

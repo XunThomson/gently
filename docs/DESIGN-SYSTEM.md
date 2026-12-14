@@ -38,13 +38,13 @@ register(
 | `root` | single | 宿主 `<SlotRoot/>` 渲染；`root` 由 install 注册 | 路由根元素 | 已接入（`App`） |
 | `shell.overlays` | list | root 的 `children` 声明 | `App` 各外壳分支（二次确认等全局浮层） | 已接入，内置贡献 `confirm-host` |
 | `shell.titlebar.actions` | list | root 的 `children` 声明 | `TitleBar` 的 `extraActions`，追加在显式起始项之后 | 已接入；内置 5 个动作（scheme/theme/settings/pip/lyrics）已迁入 |
-| `settings.sections` | list | root 的 `children` 声明 | 设置页已迁移 / 未迁移分区的边界 | 已接入；内置 `lyrics` / `playback` / `source` / `download` / `pet` 分区已迁入 |
+| `settings.sections` | list | root 的 `children` 声明 | 设置页已迁移 / 未迁移分区的边界 | 已接入；内置 `lyrics` / `playback` / `source` / `download` / `pet` / `background` 分区已迁入 |
 
 补充约定：
 
 - `shell.titlebar.actions` 是**追加**语义：不改变 `TitleBar` 的 `items` / `startSlot` 接管规则；主窗口默认动作已由 `src/design/contributions/titlebar.tsx` 注册，不再写在 `TitleBar` 内。
-- `settings.sections` 的 owner props 是 `{mobile: boolean}`。内置分区按顶部连续向下迁移，槽位随迁移边界移动（当前在 `appearance` 之后、`background` 之前）；新注册的外部设置也出现在这个边界，迁移完成后才回到页尾。内置分区保留原 id，仍在左侧锚点导航里；新增外部设置暂不自动进入锚点导航。
-- 设置类公共控件已提升到 `src/design`：`Section` / `Field` / `Hint` / `ActionRow` / `ToggleField` / `ChoiceField`。旧 `views/setting/components/*` 的 Field/Toggle/Choice 暂时只是 shim，等内置分区迁完再删除。
+- `settings.sections` 的 owner props 是 `{mobile: boolean}`。内置分区按顶部连续向下迁移，槽位随迁移边界移动（当前在 `appearance` 之后、`storage` 之前）；新注册的外部设置也出现在这个边界，迁移完成后才回到页尾。内置分区保留原 id，仍在左侧锚点导航里；新增外部设置暂不自动进入锚点导航。
+- 设置类公共控件已提升到 `src/design`：`Section` / `Field` / `Hint` / `ActionRow` / `RangeField` / `CheckboxField` / `TextInput` / `TextArea` / `Select` / `FileInput` / `ToggleField` / `ChoiceField`。旧 `views/setting/components/*` 的 Field/Toggle/Choice 暂时只是 shim，等内置分区迁完再删除。
 - 契约文件是 `src/design/slots/contract.ts`：`SLOT_KINDS` 与 `SlotOwnerProps` 必须同名同步（`check:ui` 会对比）。
 
 ## 3. API 与失败规则
@@ -111,7 +111,7 @@ register({name: 'some.list.slot', id: 'owner', children: ['some.child.slot']}, O
 - 贡献文件必须从 `src/design/index.ts` 取控件，禁止直连内部路径；
 - 贡献文件禁止裸交互元素与 `dangerouslySetInnerHTML`；
 - 检查含 `register()` 的贡献模块被 `install.ts` import；
-- **旧 UI 的裸交互 HTML 基线**：`src/views` 与 `src/components/shell` 现有的 `<button>` / `<input>` 等（含 `createElement` 写法）记在 `scripts/ui-raw-html-baseline.json`（34 文件 / 139 处）。**只减不增**：新文件、或计数上涨，都会失败；迁移后手动下调计数，不要新建基线项。
+- **旧 UI 的裸交互 HTML 基线**：`src/views` 与 `src/components/shell` 现有的 `<button>` / `<input>` 等（含 `createElement` 写法）记在 `scripts/ui-raw-html-baseline.json`（32 文件 / 119 处）。**只减不增**：新文件、或计数上涨，都会失败；迁移后手动下调计数，不要新建基线项。
 - 已接入 `pnpm verify`；本地可单独跑 `pnpm check:ui`。
 
 ## 7. 文件地图
@@ -131,7 +131,7 @@ register({name: 'some.list.slot', id: 'owner', children: ['some.child.slot']}, O
 ## 8. 已知边界与后续
 
 - 现有视图与其余设置内置分区尚未迁入槽位；它们是“登记待迁”，不是新扩展的合法模板。设置迁移期同时存在旧 `Section` 与设计系统 `Section`、shim 和部分重复 CSS，全部迁完后删除旧实现。
-- `settings.sections` 的贡献暂不进锚点导航；等内置分区迁移时统一做。
+- 新增的外部设置贡献暂不自动进入锚点导航；内置分区保留原 id，仍在左侧锚点导航里。
 - 没有动态运行期插件 UI；若将来要开放第三方 UI，需另立权限/沙箱/加载设计，不能直接复用本注册表绕过 ADR 0006。
 - 现有组件深路径 import 暂未批量迁移；新贡献必须走 `src/design`。
 

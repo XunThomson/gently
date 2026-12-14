@@ -44,6 +44,11 @@
     overflow-wrap: anywhere;
 }
 
+/* 少数行需要控件从值列左端开始排（例如复选框） */
+.valueStart {
+    justify-content: flex-start;
+}
+
 /* 字段下方的补充说明（设置项的一句话解释） */
 .hint {
     margin-top: var(--space-1);

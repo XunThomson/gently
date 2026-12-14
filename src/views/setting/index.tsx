@@ -19,11 +19,8 @@ import {Section} from './components/section';
 import {Field} from './components/field';
 import {CacheSettings} from './components/cache-settings';
 import {DiagnosticsCard} from './components/diagnostics-card';
-import {BackgroundCard} from './components/background-card';
 import {BackupCard} from './components/backup-card';
 import {DataDirCard} from './components/data-dir-card';
-import {WallpaperAssistant} from './components/wallpaper-assistant';
-import {HomePageCard} from './components/home-page-card';
 import styles from './setting.module.css';
 
 const THEME_MODES: ThemeMode[] = ['light', 'dark', 'system'];
@@ -149,18 +146,6 @@ export default function SettingView() {
                     {/* 设置分区槽位：已迁移的内置分区在这里渲染。
                         迁移下一个内置分区时，把槽位移到新的「已迁 / 未迁」边界。 */}
                     <Slot name="settings.sections" props={{mobile}}/>
-
-                    {/* ---------- 背景与主页 ----------
-                        背景卡桌面 / 手机都有；壁纸助手写的是本机文件（桌面）；主页卡只在手机 */}
-                    <Section
-                        id="background"
-                        title={t('page.setting.backgroundGroup')}
-                        description={t('page.setting.backgroundGroupHint')}
-                    >
-                        <BackgroundCard/>
-                        <div className={styles.blockDivider}/>
-                        {mobile ? <HomePageCard/> : <WallpaperAssistant/>}
-                    </Section>
 
                     {/* ---------- 存储与缓存 ---------- */}
                     <Section

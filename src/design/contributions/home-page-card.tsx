@@ -1,8 +1,8 @@
 import {useTranslation} from 'react-i18next';
-import {MOBILE_NAV_ENTRIES} from '../../../config/mobileNav';
-import {useActions, useSelect} from '../../../store';
-import {ChoiceField} from './choice-field';
-import styles from '../setting.module.css';
+import {ChoiceField, Hint} from '..';
+import {MOBILE_NAV_ENTRIES} from '../../config/mobileNav';
+import {useActions, useSelect} from '../../store';
+import styles from './background.module.css';
 
 /**
  * 移动端「主页」配置（仅手机形态展示）。
@@ -24,7 +24,7 @@ export function HomePageCard() {
     return (
         <>
             <h3 className={styles.subTitle}>{t('page.setting.homePage')}</h3>
-            <p className={styles.hint}>{t('page.setting.homePageHint')}</p>
+            <Hint>{t('page.setting.homePageHint')}</Hint>
             <ChoiceField
                 label={t('page.setting.homePageLabel')}
                 value={homePath}

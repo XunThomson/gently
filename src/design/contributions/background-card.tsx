@@ -1,18 +1,27 @@
 import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {appConfig} from '../../../config/app.config';
-import {Button} from '../../../components/ui/button';
-import {useConfirm} from '../../../hooks/useConfirm';
-import {backgroundService} from '../../../services';
-import {useActions, useSelect} from '../../../store';
-import {useTheme} from '../../../theme';
-import {formatBytes} from '../../../utils/helpers';
-import {createBackgroundPreset} from '../../../utils/backgroundSettings';
-import {parseExternalBackgroundPreset, exportExternalBackgroundPreset} from '../../../utils/backgroundPreset';
-import styles from '../setting.module.css';
-import {isMobilePlatform} from '../../../utils/platform';
-import {ChoiceField} from './choice-field';
-import {ToggleField} from './toggle-field';
+import {
+    ActionRow,
+    Button,
+    CheckboxField,
+    ChoiceField,
+    Field,
+    FileInput,
+    RangeField,
+    TextArea,
+    TextInput,
+    ToggleField,
+} from '..';
+import {appConfig} from '../../config/app.config';
+import {useConfirm} from '../../hooks/useConfirm';
+import {backgroundService} from '../../services';
+import {useActions, useSelect} from '../../store';
+import {useTheme} from '../../theme';
+import {createBackgroundPreset} from '../../utils/backgroundSettings';
+import {parseExternalBackgroundPreset, exportExternalBackgroundPreset} from '../../utils/backgroundPreset';
+import {formatBytes} from '../../utils/helpers';
+import {isMobilePlatform} from '../../utils/platform';
+import styles from './background.module.css';
 
 /**
  * 设置页「动态背景」卡片（P1：本地视频 / 静态单文件网页 + 展示参数预设）。
@@ -327,31 +336,28 @@ export function BackgroundCard() {
             />
             <p className={styles.hint}>{t('page.background.reducedMotionHint')}</p>
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.background.current')}</span>
-                <span className={styles.value}>
-                    {background.kind === 'web' ? (
-                        background.web ? (
-                            <span className={styles.path}>
-                                {background.web.name} · {formatBytes(background.web.size)}
-                            </span>
-                        ) : (
-                            <span className={styles.hint}>{t('page.background.none')}</span>
-                        )
-                    ) : background.asset ? (
+            <Field label={t('page.background.current')}>
+                {background.kind === 'web' ? (
+                    background.web ? (
                         <span className={styles.path}>
-                            {background.asset.name} · {formatBytes(background.asset.size)}
+                            {background.web.name} · {formatBytes(background.web.size)}
                         </span>
                     ) : (
                         <span className={styles.hint}>{t('page.background.none')}</span>
-                    )}
-                    {(background.kind === 'web' ? background.web : background.asset) && (
-                        <Button size="sm" variant="ghost" onClick={reset}>
-                            {t('page.background.reset')}
-                        </Button>
-                    )}
-                </span>
-            </div>
+                    )
+                ) : background.asset ? (
+                    <span className={styles.path}>
+                        {background.asset.name} · {formatBytes(background.asset.size)}
+                    </span>
+                ) : (
+                    <span className={styles.hint}>{t('page.background.none')}</span>
+                )}
+                {(background.kind === 'web' ? background.web : background.asset) && (
+                    <Button size="sm" variant="ghost" onClick={reset}>
+                        {t('page.background.reset')}
+                    </Button>
+                )}
+            </Field>
             {missing && <p className={styles.notice}>{t('page.background.missing')}</p>}
             {(background.kind === 'web' ? background.web : background.asset) &&
                 reduceMotion &&
@@ -394,268 +400,141 @@ export function BackgroundCard() {
                     {background.options.fit === 'free' && (
                         <>
                             <p className={styles.hint}>{t('page.background.freeHint')}</p>
-                            <div className={styles.field}>
-                                <span className={styles.label}>{t('page.background.positionX')}</span>
-                                <span className={styles.value}>
-                                    <input
-                                        type="range"
-                                        className={styles.range}
-                                        min={0}
-                                        max={100}
-                                        step={1}
-                                        value={Math.round(background.options.positionX)}
-                                        aria-label={t('page.background.positionX')}
-                                        onChange={(event) =>
-                                            setBackgroundOptions({
-                                                positionX: Number(event.target.value),
-                                            })
-                                        }
-                                    />
-                                    <span className={styles.valueText}>
-                                        {Math.round(background.options.positionX)}%
-                                    </span>
-                                </span>
-                            </div>
+                            <RangeField
+                                label={t('page.background.positionX')}
+                                min={0}
+                                max={100}
+                                step={1}
+                                value={Math.round(background.options.positionX)}
+                                valueText={`${Math.round(background.options.positionX)}%`}
+                                onChange={(value) => setBackgroundOptions({positionX: value})}
+                            />
 
-                            <div className={styles.field}>
-                                <span className={styles.label}>{t('page.background.positionY')}</span>
-                                <span className={styles.value}>
-                                    <input
-                                        type="range"
-                                        className={styles.range}
-                                        min={0}
-                                        max={100}
-                                        step={1}
-                                        value={Math.round(background.options.positionY)}
-                                        aria-label={t('page.background.positionY')}
-                                        onChange={(event) =>
-                                            setBackgroundOptions({
-                                                positionY: Number(event.target.value),
-                                            })
-                                        }
-                                    />
-                                    <span className={styles.valueText}>
-                                        {Math.round(background.options.positionY)}%
-                                    </span>
-                                </span>
-                            </div>
+                            <RangeField
+                                label={t('page.background.positionY')}
+                                min={0}
+                                max={100}
+                                step={1}
+                                value={Math.round(background.options.positionY)}
+                                valueText={`${Math.round(background.options.positionY)}%`}
+                                onChange={(value) => setBackgroundOptions({positionY: value})}
+                            />
 
-                            <div className={styles.field}>
-                                <span className={styles.label}>{t('page.background.scale')}</span>
-                                <span className={styles.value}>
-                                    <input
-                                        type="range"
-                                        className={styles.range}
-                                        min={1}
-                                        max={2.5}
-                                        step={0.05}
-                                        value={background.options.scale}
-                                        aria-label={t('page.background.scale')}
-                                        onChange={(event) =>
-                                            setBackgroundOptions({
-                                                scale: Number(event.target.value),
-                                            })
-                                        }
-                                    />
-                                    <span className={styles.valueText}>
-                                        ×{background.options.scale.toFixed(2)}
-                                    </span>
-                                </span>
-                            </div>
+                            <RangeField
+                                label={t('page.background.scale')}
+                                min={1}
+                                max={2.5}
+                                step={0.05}
+                                value={background.options.scale}
+                                valueText={`×${background.options.scale.toFixed(2)}`}
+                                onChange={(value) => setBackgroundOptions({scale: value})}
+                            />
 
-                            <div className={styles.field}>
-                                <span className={styles.label}>{t('page.background.flip')}</span>
-                                <input
-                                    type="checkbox"
-                                    className={styles.checkbox}
-                                    checked={background.options.flip}
-                                    aria-label={t('page.background.flip')}
-                                    onChange={(event) =>
-                                        setBackgroundOptions({flip: event.target.checked})
-                                    }
-                                />
-                            </div>
+                            <CheckboxField
+                                label={t('page.background.flip')}
+                                checked={background.options.flip}
+                                onChange={(checked) => setBackgroundOptions({flip: checked})}
+                            />
                         </>
                     )}
 
                     {!isImageAsset && (
-                        <div className={styles.field}>
-                            <span className={styles.label}>{t('page.background.rate')}</span>
-                            <span className={styles.value}>
-                                <input
-                                    type="range"
-                                    className={styles.range}
-                                    min={appConfig.background.minPlaybackRate}
-                                    max={appConfig.background.maxPlaybackRate}
-                                    step={0.25}
-                                    value={background.options.playbackRate}
-                                    aria-label={t('page.background.rate')}
-                                    onChange={(event) =>
-                                        setBackgroundOptions({
-                                            playbackRate: Number(event.target.value),
-                                        })
-                                    }
-                                />
-                                <span className={styles.valueText}>
-                                    ×{background.options.playbackRate.toFixed(2)}
-                                </span>
-                            </span>
-                        </div>
+                        <RangeField
+                            label={t('page.background.rate')}
+                            min={appConfig.background.minPlaybackRate}
+                            max={appConfig.background.maxPlaybackRate}
+                            step={0.25}
+                            value={background.options.playbackRate}
+                            valueText={`×${background.options.playbackRate.toFixed(2)}`}
+                            onChange={(value) => setBackgroundOptions({playbackRate: value})}
+                        />
                     )}
                 </>
             )}
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.background.opacity')}</span>
-                <span className={styles.value}>
-                    <input
-                        type="range"
-                        className={styles.range}
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={Math.round(opacity * 100)}
-                        aria-label={t('page.background.opacity')}
-                        onChange={(event) =>
-                            setBackgroundOptions({opacity: Number(event.target.value) / 100})
-                        }
-                    />
-                    <span className={styles.valueText}>{Math.round(opacity * 100)}%</span>
-                </span>
-            </div>
+            <RangeField
+                label={t('page.background.opacity')}
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(opacity * 100)}
+                valueText={`${Math.round(opacity * 100)}%`}
+                onChange={(value) => setBackgroundOptions({opacity: value / 100})}
+            />
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.background.contentOpacity')}</span>
-                <span className={styles.value}>
-                    <input
-                        type="range"
-                        className={styles.range}
-                        min={Math.round(appConfig.background.minContentOpacity * 100)}
-                        max={mobile ? 50 : 100}
-                        step={1}
-                        value={Math.round(effectiveContentOpacity * 100)}
-                        aria-label={t('page.background.contentOpacity')}
-                        onChange={(event) =>
-                            setBackgroundOptions({
-                                contentOpacity: Number(event.target.value) / 100,
-                            })
-                        }
-                    />
-                    <span className={styles.valueText}>
-                        {Math.round(effectiveContentOpacity * 100)}%
-                    </span>
-                </span>
-            </div>
-            <p className={styles.hint}>{t('page.background.contentOpacityHint')}</p>
+            <RangeField
+                label={t('page.background.contentOpacity')}
+                hint={t('page.background.contentOpacityHint')}
+                min={Math.round(appConfig.background.minContentOpacity * 100)}
+                max={mobile ? 50 : 100}
+                step={1}
+                value={Math.round(effectiveContentOpacity * 100)}
+                valueText={`${Math.round(effectiveContentOpacity * 100)}%`}
+                onChange={(value) => setBackgroundOptions({contentOpacity: value / 100})}
+            />
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.background.contentBlur')}</span>
-                <span className={styles.value}>
-                    <input
-                        type="range"
-                        className={styles.range}
-                        min={0}
-                        max={appConfig.background.maxBlurPx}
-                        step={1}
-                        value={Math.round(contentBlurPx)}
-                        aria-label={t('page.background.contentBlur')}
-                        onChange={(event) =>
-                            setBackgroundOptions({
-                                contentBlurPx: Number(event.target.value),
-                            })
-                        }
-                    />
-                    <span className={styles.valueText}>{Math.round(contentBlurPx)}px</span>
-                </span>
-            </div>
-            <p className={styles.hint}>{t('page.background.contentBlurHint')}</p>
+            <RangeField
+                label={t('page.background.contentBlur')}
+                hint={t('page.background.contentBlurHint')}
+                min={0}
+                max={appConfig.background.maxBlurPx}
+                step={1}
+                value={Math.round(contentBlurPx)}
+                valueText={`${Math.round(contentBlurPx)}px`}
+                onChange={(value) => setBackgroundOptions({contentBlurPx: value})}
+            />
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.background.drawerOpacity')}</span>
-                <span className={styles.value}>
-                    <input
-                        type="range"
-                        className={styles.range}
-                        min={Math.round(appConfig.background.minDrawerOpacity * 100)}
-                        max={100}
-                        step={1}
-                        value={Math.round(drawerOpacity * 100)}
-                        aria-label={t('page.background.drawerOpacity')}
-                        onChange={(event) =>
-                            setBackgroundOptions({
-                                drawerOpacity: Number(event.target.value) / 100,
-                            })
-                        }
-                    />
-                    <span className={styles.valueText}>{Math.round(drawerOpacity * 100)}%</span>
-                </span>
-            </div>
-            <p className={styles.hint}>{t('page.background.drawerOpacityHint')}</p>
+            <RangeField
+                label={t('page.background.drawerOpacity')}
+                hint={t('page.background.drawerOpacityHint')}
+                min={Math.round(appConfig.background.minDrawerOpacity * 100)}
+                max={100}
+                step={1}
+                value={Math.round(drawerOpacity * 100)}
+                valueText={`${Math.round(drawerOpacity * 100)}%`}
+                onChange={(value) => setBackgroundOptions({drawerOpacity: value / 100})}
+            />
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.background.drawerBlur')}</span>
-                <span className={styles.value}>
-                    <input
-                        type="range"
-                        className={styles.range}
-                        min={0}
-                        max={appConfig.background.maxBlurPx}
-                        step={1}
-                        value={Math.round(drawerBlurPx)}
-                        aria-label={t('page.background.drawerBlur')}
-                        onChange={(event) =>
-                            setBackgroundOptions({
-                                drawerBlurPx: Number(event.target.value),
-                            })
-                        }
-                    />
-                    <span className={styles.valueText}>{Math.round(drawerBlurPx)}px</span>
-                </span>
-            </div>
-            <p className={styles.hint}>{t('page.background.drawerBlurHint')}</p>
+            <RangeField
+                label={t('page.background.drawerBlur')}
+                hint={t('page.background.drawerBlurHint')}
+                min={0}
+                max={appConfig.background.maxBlurPx}
+                step={1}
+                value={Math.round(drawerBlurPx)}
+                valueText={`${Math.round(drawerBlurPx)}px`}
+                onChange={(value) => setBackgroundOptions({drawerBlurPx: value})}
+            />
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.background.blur')}</span>
-                <span className={styles.value}>
-                    <input
-                        type="range"
-                        className={styles.range}
-                        min={0}
-                        max={appConfig.background.maxBlurPx}
-                        step={1}
-                        value={Math.round(blurPx)}
-                        aria-label={t('page.background.blur')}
-                        onChange={(event) =>
-                            setBackgroundOptions({blurPx: Number(event.target.value)})
-                        }
-                    />
-                    <span className={styles.valueText}>{Math.round(blurPx)}px</span>
-                </span>
-            </div>
+            <RangeField
+                label={t('page.background.blur')}
+                min={0}
+                max={appConfig.background.maxBlurPx}
+                step={1}
+                value={Math.round(blurPx)}
+                valueText={`${Math.round(blurPx)}px`}
+                onChange={(value) => setBackgroundOptions({blurPx: value})}
+            />
 
             <div className={styles.blockDivider}/>
 
             <h3 className={styles.subTitle}>{t('page.background.presetTitle')}</h3>
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.background.presetName')}</span>
-                <span className={styles.value}>
-                    <input
-                        className={styles.input}
-                        value={presetName}
-                        placeholder={t('page.background.presetNamePlaceholder')}
-                        onChange={(event) => setPresetName(event.target.value)}
-                        onKeyDown={(event) => {
-                            if (event.key === 'Enter') savePreset();
-                        }}
-                    />
-                    <Button size="sm" disabled={!presetName.trim()} onClick={savePreset}>
-                        {t('page.background.presetSave')}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={exportPreset}>
-                        {t('page.background.presetExport')}
-                    </Button>
-                </span>
-            </div>
+            <Field label={t('page.background.presetName')}>
+                <TextInput
+                    value={presetName}
+                    placeholder={t('page.background.presetNamePlaceholder')}
+                    onChange={(event) => setPresetName(event.target.value)}
+                    onKeyDown={(event) => {
+                        if (event.key === 'Enter') savePreset();
+                    }}
+                />
+                <Button size="sm" disabled={!presetName.trim()} onClick={savePreset}>
+                    {t('page.background.presetSave')}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={exportPreset}>
+                    {t('page.background.presetExport')}
+                </Button>
+            </Field>
             <p className={styles.hint}>{t('page.background.presetExportHint')}</p>
 
             {background.presets.length === 0 ? (
@@ -666,8 +545,7 @@ export function BackgroundCard() {
                         <li key={preset.id} className={styles.presetRow}>
                             {editingPresetId === preset.id ? (
                                 <>
-                                    <input
-                                        className={styles.input}
+                                    <TextInput
                                         value={editingPresetName}
                                         autoFocus
                                         onChange={(event) => setEditingPresetName(event.target.value)}
@@ -676,7 +554,7 @@ export function BackgroundCard() {
                                             if (event.key === 'Escape') setEditingPresetId(null);
                                         }}
                                     />
-                                    <span className={styles.value}>
+                                    <ActionRow wrap>
                                         <Button
                                             size="sm"
                                             disabled={!editingPresetName.trim()}
@@ -691,7 +569,7 @@ export function BackgroundCard() {
                                         >
                                             {t('common.cancel')}
                                         </Button>
-                                    </span>
+                                    </ActionRow>
                                 </>
                             ) : (
                                 <>
@@ -710,7 +588,7 @@ export function BackgroundCard() {
                                             </span>
                                         )}
                                     </span>
-                                    <span className={styles.value}>
+                                    <ActionRow wrap>
                                         <Button
                                             size="sm"
                                             variant="ghost"
@@ -735,7 +613,7 @@ export function BackgroundCard() {
                                         >
                                             {t('page.background.presetDelete')}
                                         </Button>
-                                    </span>
+                                    </ActionRow>
                                 </>
                             )}
                         </li>
@@ -743,46 +621,32 @@ export function BackgroundCard() {
                 </ul>
             )}
 
-            <div className={styles.field}>
-                <span className={styles.label}>{t('page.background.presetImport')}</span>
+            <Field label={t('page.background.presetImport')} align="start">
                 <span className={styles.hint}>{t('page.background.presetImportHint')}</span>
-            </div>
-            <textarea
-                className={styles.textarea}
+            </Field>
+            <TextArea
                 value={presetJson}
                 placeholder={t('page.background.presetPlaceholder')}
                 onChange={(event) => setPresetJson(event.target.value)}
             />
-            <div className={styles.actionRow}>
+            <ActionRow wrap>
                 <Button size="sm" disabled={!presetJson.trim()} onClick={importPreset}>
                     {t('page.background.presetImportAction')}
                 </Button>
-            </div>
+            </ActionRow>
 
             {error && <p className={styles.error}>{error}</p>}
             {notice && <p className={styles.notice}>{notice}</p>}
 
-            <input
-                ref={fileRef}
-                type="file"
+            <FileInput
+                inputRef={fileRef}
                 accept="video/mp4,video/webm,video/ogg,video/x-m4v,image/jpeg,image/png,image/webp,image/gif,image/avif,.mp4,.webm,.m4v,.ogv,.ogg,.jpg,.jpeg,.png,.webp,.gif,.avif"
-                hidden
-                onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
-                    event.currentTarget.value = '';
-                    void importFile(file);
-                }}
+                onFiles={(files) => void importFile(files?.[0])}
             />
-            <input
-                ref={webRef}
-                type="file"
+            <FileInput
+                inputRef={webRef}
                 accept=".html,.htm,.xhtml,text/html,application/xhtml+xml"
-                hidden
-                onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
-                    event.currentTarget.value = '';
-                    confirmWebImport(file);
-                }}
+                onFiles={(files) => confirmWebImport(files?.[0])}
             />
         </>
     );

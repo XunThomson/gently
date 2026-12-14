@@ -19,12 +19,12 @@ import {petDevToolsEnabled, petProductEnabled} from '../../config/devFeatures';
 import {catalogService, isTauriHost, windowService} from '../../services';
 import {useActions, usePluginState, useSelect} from '../../store';
 import type {DownloadQualityFallback, SourceDisplayMode, SourceFilterStyle, TrackQuality} from '../../types';
-import {
-    readLyricsWindowSettings,
-    writeLyricsWindowSettings,
-    type LyricsBackground,
-} from '../../utils/lyricsWindowSettings';
+import {readLyricsWindowSettings, writeLyricsWindowSettings, type LyricsBackground} from '../../utils/lyricsWindowSettings';
 import {QUALITIES_DESC, qualityLabelKey} from '../../utils/quality';
+import {BackgroundCard} from './background-card';
+import {HomePageCard} from './home-page-card';
+import {WallpaperAssistant} from './wallpaper-assistant';
+import backgroundStyles from './background.module.css';
 
 const DISPLAY_MODES: SourceDisplayMode[] = ['aggregate', 'perSource'];
 const FILTER_STYLES: SourceFilterStyle[] = ['tabs', 'drawer'];
@@ -349,6 +349,21 @@ function PetSection({mobile}: {mobile: boolean}) {
     );
 }
 
+function BackgroundSection({mobile}: {mobile: boolean}) {
+    const {t} = useTranslation();
+    return (
+        <Section
+            id="background"
+            title={t('page.setting.backgroundGroup')}
+            description={t('page.setting.backgroundGroupHint')}
+        >
+            <BackgroundCard/>
+            <div className={backgroundStyles.blockDivider}/>
+            {mobile ? <HomePageCard/> : <WallpaperAssistant/>}
+        </Section>
+    );
+}
+
 export function registerSettingsContributions(): () => void {
     const disposers = [
         register({name: 'settings.sections', id: 'lyrics', order: 20}, LyricsSection),
@@ -356,6 +371,7 @@ export function registerSettingsContributions(): () => void {
         register({name: 'settings.sections', id: 'source', order: 40}, SourceSection),
         register({name: 'settings.sections', id: 'download', order: 50}, DownloadSection),
         register({name: 'settings.sections', id: 'pet', order: 60}, PetSection),
+        register({name: 'settings.sections', id: 'background', order: 70}, BackgroundSection),
     ];
     return () => {
         for (const dispose of disposers.reverse()) dispose();

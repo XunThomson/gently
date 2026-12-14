@@ -1,0 +1,16 @@
+/* 滑杆与值文本：宽度跟随内容区，窄窗口下不撑破卡片。 */
+
+.range {
+    width: min(calc(var(--space-12) * 4.5), 100%);
+    accent-color: var(--brand);
+    cursor: pointer;
+    /* 纵向留给页面滚动，横向交给 range 自己；抽屉手势在 JS 里已按控件跳过 */
+    touch-action: pan-y;
+}
+
+.valueText {
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}

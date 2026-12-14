@@ -1,0 +1,8 @@
+/* 原生 checkbox：只统一尺寸与强调色。 */
+
+.checkbox {
+    width: var(--space-5);
+    height: var(--space-5);
+    accent-color: var(--brand);
+    cursor: pointer;
+}
