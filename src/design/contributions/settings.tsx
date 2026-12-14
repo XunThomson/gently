@@ -1,13 +1,27 @@
 import {useCallback, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Field, Section, ToggleField, UnderlineRadioGroup, register} from '..';
-import {windowService} from '../../services';
-import {useActions, useSelect} from '../../store';
+import {
+    BadgeCell,
+    ChoiceField,
+    Field,
+    Section,
+    TextCell,
+    ToggleField,
+    UnderlineRadioGroup,
+    register,
+} from '..';
+import {catalogService, windowService} from '../../services';
+import {useActions, usePluginState, useSelect} from '../../store';
+import type {SourceDisplayMode, SourceFilterStyle, TrackQuality} from '../../types';
 import {
     readLyricsWindowSettings,
     writeLyricsWindowSettings,
     type LyricsBackground,
 } from '../../utils/lyricsWindowSettings';
+import {QUALITIES_DESC, qualityLabelKey} from '../../utils/quality';
+
+const DISPLAY_MODES: SourceDisplayMode[] = ['aggregate', 'perSource'];
+const FILTER_STYLES: SourceFilterStyle[] = ['tabs', 'drawer'];
 
 /**
  * 设置页内置分区的槽位贡献。
@@ -116,10 +130,105 @@ function PlaybackSection({mobile}: {mobile: boolean}) {
     );
 }
 
+function SourceSection() {
+    const {t} = useTranslation();
+    const display = useSelect((s) => s.ui.sourceDisplay);
+    const filterStyle = useSelect((s) => s.ui.sourceFilterStyle);
+    const preferredSource = useSelect((s) => s.ui.preferredSource);
+    const preferredQuality = useSelect((s) => s.ui.preferredQuality);
+    const {
+        setSourceDisplay,
+        setSourceFilterStyle,
+        setPreferredSource,
+        setPreferredQuality,
+    } = useActions().ui;
+    const pluginList = usePluginState().list;
+
+    /* 可选的优先音源：store 的插件列表（桌面端来自核心），只取已启用的 */
+    const activeSources = pluginList.filter((plugin) => plugin.enabled);
+    /**
+     * 当前生效的音源。必须经服务层拿，且返回 null 是正常状态：
+     * 桌面上一个音源都没装时，这里不能抛异常，否则整页白屏。
+     */
+    const source = catalogService.activeSource(pluginList);
+
+    return (
+        <Section
+            id="source"
+            title={t('page.setting.sourceSection')}
+            description={t('page.setting.sourceGroupHint')}
+        >
+            <ChoiceField
+                label={t('page.setting.sourceDisplay')}
+                value={display}
+                onChange={(value) => setSourceDisplay(value as SourceDisplayMode)}
+                options={DISPLAY_MODES.map((value) => ({
+                    value,
+                    label: t(
+                        value === 'aggregate'
+                            ? 'page.setting.sourceDisplayAggregate'
+                            : 'page.setting.sourceDisplayPerSource',
+                    ),
+                }))}
+            />
+
+            <ChoiceField
+                label={t('page.setting.sourceFilterStyle')}
+                value={filterStyle}
+                onChange={(value) => setSourceFilterStyle(value as SourceFilterStyle)}
+                options={FILTER_STYLES.map((value) => ({
+                    value,
+                    label: t(
+                        value === 'tabs'
+                            ? 'page.setting.sourceFilterTabs'
+                            : 'page.setting.sourceFilterDrawer',
+                    ),
+                }))}
+            />
+
+            <ChoiceField
+                label={t('page.setting.preferredSource')}
+                value={preferredSource ?? 'auto'}
+                onChange={(value) => setPreferredSource(value === 'auto' ? null : value)}
+                options={[
+                    {value: 'auto', label: t('source.auto')},
+                    ...activeSources.map((item) => ({value: item.id, label: item.name})),
+                ]}
+            />
+
+            <ChoiceField
+                label={t('page.setting.preferredQuality')}
+                value={preferredQuality}
+                onChange={(value) => setPreferredQuality(value as TrackQuality)}
+                options={QUALITIES_DESC.map((value) => ({
+                    value,
+                    label: t(qualityLabelKey(value)),
+                }))}
+            />
+
+            <Field label={t('page.setting.activeSource')}>
+                {source ? (
+                    <>
+                        <TextCell>{source.name}</TextCell>{' '}
+                        <BadgeCell tone="accent">v{source.version}</BadgeCell>
+                        <TextCell tone="muted">
+                            {t('source.count', {count: activeSources.length})}
+                        </TextCell>
+                    </>
+                ) : (
+                    /* 一个音源都没装：如实说「还没有安装任何插件」，不显示假音源 */
+                    <TextCell tone="muted">{t('page.plugin.empty')}</TextCell>
+                )}
+            </Field>
+        </Section>
+    );
+}
+
 export function registerSettingsContributions(): () => void {
     const disposers = [
         register({name: 'settings.sections', id: 'lyrics', order: 20}, LyricsSection),
         register({name: 'settings.sections', id: 'playback', order: 30}, PlaybackSection),
+        register({name: 'settings.sections', id: 'source', order: 40}, SourceSection),
     ];
     return () => {
         for (const dispose of disposers.reverse()) dispose();

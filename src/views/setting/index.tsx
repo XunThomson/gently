@@ -4,17 +4,16 @@ import {useNavigate} from 'react-router';
 import {Page} from '../../components/ui/page';
 import {Button} from '../../components/ui/button';
 import {Slot} from '../../design';
-import {BadgeCell, TextCell} from '../../components/ui/data-table';
+import {TextCell} from '../../components/ui/data-table';
 import {PathField} from '../../components/ui/path-field';
 import {appConfig} from '../../config/app.config';
 import {petProductEnabled} from '../../config/devFeatures';
 import {SUPPORTED_LANGS} from '../../i18n';
-import {catalogService} from '../../services';
-import {useActions, usePluginState, useSelect} from '../../store';
+import {useActions, useSelect} from '../../store';
 import {getThemePreset, useTheme} from '../../theme';
 import {resetPersistedUi} from '../../store/persist';
 import type {ThemeMode} from '../../theme';
-import type {DownloadQualityFallback, SourceDisplayMode, SourceFilterStyle, TrackQuality} from '../../types';
+import type {DownloadQualityFallback, TrackQuality} from '../../types';
 import {QUALITIES_DESC, qualityLabelKey} from '../../utils/quality';
 import {isMobilePlatform} from '../../utils/platform';
 import {AnchorNav, type AnchorItem} from './components/anchor-nav';
@@ -33,8 +32,6 @@ import {HomePageCard} from './components/home-page-card';
 import styles from './setting.module.css';
 
 const THEME_MODES: ThemeMode[] = ['light', 'dark', 'system'];
-const DISPLAY_MODES: SourceDisplayMode[] = ['aggregate', 'perSource'];
-const FILTER_STYLES: SourceFilterStyle[] = ['tabs', 'drawer'];
 
 /**
  * 设置视图：按语义分组的设置页。
@@ -53,10 +50,6 @@ export default function SettingView() {
     const preset = getThemePreset(presetId);
     const appVersion = __APP_VERSION__;
 
-    const display = useSelect((s) => s.ui.sourceDisplay);
-    const filterStyle = useSelect((s) => s.ui.sourceFilterStyle);
-    const preferredSource = useSelect((s) => s.ui.preferredSource);
-    const preferredQuality = useSelect((s) => s.ui.preferredQuality);
     const confirmDestructive = useSelect((s) => s.ui.confirmDestructive);
     const screenDim = useSelect((s) => s.ui.screenDim);
     const downloadDir = useSelect((s) => s.ui.downloadDir);
@@ -65,10 +58,6 @@ export default function SettingView() {
     const downloadMaxConcurrent = useSelect((s) => s.ui.downloadMaxConcurrent);
     const discoverAutoPreview = useSelect((s) => s.ui.discoverAutoPreview);
     const {
-        setSourceDisplay,
-        setSourceFilterStyle,
-        setPreferredSource,
-        setPreferredQuality,
         setConfirmDestructive,
         setScreenDim,
         setDiscoverAutoPreview,
@@ -78,15 +67,6 @@ export default function SettingView() {
         setDownloadMaxConcurrent,
     } = useActions().ui;
     const {requestConfirm} = useActions().dialog;
-    const pluginList = usePluginState().list;
-
-    /* 可选的优先音源：store 的插件列表（桌面端来自核心），只取已启用的 */
-    const activeSources = pluginList.filter((plugin) => plugin.enabled);
-    /**
-     * 当前生效的音源。**必须经服务层拿**（AGENTS 第 5 条），且返回 `null` 是正常状态：
-     * 桌面上一个音源都没装时，这里以前会直接抛异常——应用没有错误边界，整页白屏。
-     */
-    const source = catalogService.activeSource(pluginList);
 
     const currentLang = (i18n.resolvedLanguage ?? 'zh').slice(0, 2);
     /* 手机形态：桌面专有的设置项一律不显示（用户反馈 R121「大量 desktop 专有名词与设置项」）：
@@ -186,76 +166,6 @@ export default function SettingView() {
                     {/* 设置分区槽位：已迁移的内置分区在这里渲染。
                         迁移下一个内置分区时，把槽位移到新的「已迁 / 未迁」边界。 */}
                     <Slot name="settings.sections" props={{mobile}}/>
-
-                    {/* ---------- 音源与音质 ---------- */}
-                    <Section
-                        id="source"
-                        title={t('page.setting.sourceSection')}
-                        description={t('page.setting.sourceGroupHint')}
-                    >
-                        <ChoiceField
-                            label={t('page.setting.sourceDisplay')}
-                            value={display}
-                            onChange={(value) => setSourceDisplay(value as SourceDisplayMode)}
-                            options={DISPLAY_MODES.map((value) => ({
-                                value,
-                                label: t(
-                                    value === 'aggregate'
-                                        ? 'page.setting.sourceDisplayAggregate'
-                                        : 'page.setting.sourceDisplayPerSource',
-                                ),
-                            }))}
-                        />
-
-                        <ChoiceField
-                            label={t('page.setting.sourceFilterStyle')}
-                            value={filterStyle}
-                            onChange={(value) => setSourceFilterStyle(value as SourceFilterStyle)}
-                            options={FILTER_STYLES.map((value) => ({
-                                value,
-                                label: t(
-                                    value === 'tabs'
-                                        ? 'page.setting.sourceFilterTabs'
-                                        : 'page.setting.sourceFilterDrawer',
-                                ),
-                            }))}
-                        />
-
-                        <ChoiceField
-                            label={t('page.setting.preferredSource')}
-                            value={preferredSource ?? 'auto'}
-                            onChange={(value) => setPreferredSource(value === 'auto' ? null : value)}
-                            options={[
-                                {value: 'auto', label: t('source.auto')},
-                                ...activeSources.map((item) => ({value: item.id, label: item.name})),
-                            ]}
-                        />
-
-                        <ChoiceField
-                            label={t('page.setting.preferredQuality')}
-                            value={preferredQuality}
-                            onChange={(value) => setPreferredQuality(value as TrackQuality)}
-                            options={QUALITIES_DESC.map((value) => ({
-                                value,
-                                label: t(qualityLabelKey(value)),
-                            }))}
-                        />
-
-                        <Field label={t('page.setting.activeSource')}>
-                            {source ? (
-                                <>
-                                    <TextCell>{source.name}</TextCell>{' '}
-                                    <BadgeCell tone="accent">v{source.version}</BadgeCell>
-                                    <TextCell tone="muted">
-                                        {t('source.count', {count: activeSources.length})}
-                                    </TextCell>
-                                </>
-                            ) : (
-                                /* 一个音源都没装：如实说「还没有安装任何插件」，不显示假音源 */
-                                <TextCell tone="muted">{t('page.plugin.empty')}</TextCell>
-                            )}
-                        </Field>
-                    </Section>
 
                     {/* ---------- 下载 ---------- */}
                     <Section
