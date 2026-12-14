@@ -1,7 +1,9 @@
 import {useCallback, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
+    ActionRow,
     BadgeCell,
+    Button,
     ChoiceField,
     Field,
     Hint,
@@ -13,7 +15,8 @@ import {
     register,
 } from '..';
 import {appConfig} from '../../config/app.config';
-import {catalogService, windowService} from '../../services';
+import {petDevToolsEnabled, petProductEnabled} from '../../config/devFeatures';
+import {catalogService, isTauriHost, windowService} from '../../services';
 import {useActions, usePluginState, useSelect} from '../../store';
 import type {DownloadQualityFallback, SourceDisplayMode, SourceFilterStyle, TrackQuality} from '../../types';
 import {
@@ -300,12 +303,59 @@ function DownloadSection({mobile}: {mobile: boolean}) {
     );
 }
 
+function PetSection({mobile}: {mobile: boolean}) {
+    const {t} = useTranslation();
+    const enabled = useSelect((state) => state.ui.petEnabled);
+    const {setPetEnabled} = useActions().ui;
+
+    /* 手机还没有宠物渲染器；产品开关关闭时也不给假入口 */
+    if (mobile || !petProductEnabled) return null;
+
+    return (
+        <Section
+            id="pet"
+            title={t('page.setting.petSection')}
+            description={t('page.setting.petGroupHint')}
+        >
+            <ToggleField
+                label={t('page.setting.petToggle')}
+                hint={t('page.setting.petHint')}
+                checked={enabled}
+                onChange={setPetEnabled}
+            />
+            {/* 控制面板是独立窗口；入口不能只藏在宠物右键菜单里 */}
+            <ActionRow>
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!enabled}
+                    onClick={() => void windowService.showPetPanel()}
+                >
+                    {t('page.setting.petOpenPanel')}
+                </Button>
+                {/* 开发面板只在 Tauri dev 构建里存在；普通宠物设置是产品能力。 */}
+                {petDevToolsEnabled && isTauriHost() && (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void windowService.showPetDevPanel()}
+                    >
+                        {t('pet.dev.open')}
+                    </Button>
+                )}
+            </ActionRow>
+            {!enabled && <Hint>{t('page.setting.petPanelNeedsEnabled')}</Hint>}
+        </Section>
+    );
+}
+
 export function registerSettingsContributions(): () => void {
     const disposers = [
         register({name: 'settings.sections', id: 'lyrics', order: 20}, LyricsSection),
         register({name: 'settings.sections', id: 'playback', order: 30}, PlaybackSection),
         register({name: 'settings.sections', id: 'source', order: 40}, SourceSection),
         register({name: 'settings.sections', id: 'download', order: 50}, DownloadSection),
+        register({name: 'settings.sections', id: 'pet', order: 60}, PetSection),
     ];
     return () => {
         for (const dispose of disposers.reverse()) dispose();

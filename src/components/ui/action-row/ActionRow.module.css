@@ -1,0 +1,12 @@
+/* 动作按钮组：行内间距与可收缩约束，避免把卡片撑破。 */
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.wrap {
+    flex-wrap: wrap;
+}

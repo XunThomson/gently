@@ -22,7 +22,6 @@ import {DiagnosticsCard} from './components/diagnostics-card';
 import {BackgroundCard} from './components/background-card';
 import {BackupCard} from './components/backup-card';
 import {DataDirCard} from './components/data-dir-card';
-import {PetCard} from './components/pet-card';
 import {WallpaperAssistant} from './components/wallpaper-assistant';
 import {HomePageCard} from './components/home-page-card';
 import styles from './setting.module.css';
@@ -150,19 +149,6 @@ export default function SettingView() {
                     {/* 设置分区槽位：已迁移的内置分区在这里渲染。
                         迁移下一个内置分区时，把槽位移到新的「已迁 / 未迁」边界。 */}
                     <Slot name="settings.sections" props={{mobile}}/>
-
-                    {/* ---------- 宠物（Beta 1.0）：独立置顶窗口 + 独立引擎 pet-core，默认关 ----------
-                        手机上还没有宠物渲染器（见 ANDROID-PLAN），所以整组隐藏，不给假入口 */}
-                    {/* 宠物产品能力：生产包含普通设置；开发入口由 PetCard 内部按 devTools 判断。 */}
-                    {!mobile && petProductEnabled && (
-                        <Section
-                            id="pet"
-                            title={t('page.setting.petSection')}
-                            description={t('page.setting.petGroupHint')}
-                        >
-                            <PetCard/>
-                        </Section>
-                    )}
 
                     {/* ---------- 背景与主页 ----------
                         背景卡桌面 / 手机都有；壁纸助手写的是本机文件（桌面）；主页卡只在手机 */}

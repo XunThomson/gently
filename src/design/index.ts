@@ -57,5 +57,6 @@ export * from '../components/ui/toolbar-action';
 export * from '../components/ui/section';
 export * from '../components/ui/field';
 export * from '../components/ui/hint';
+export * from '../components/ui/action-row';
 export * from '../components/ui/toggle-field';
 export * from '../components/ui/choice-field';
