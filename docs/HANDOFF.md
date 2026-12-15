@@ -1,13 +1,15 @@
 ---
 status: active
 kind: state
-last_verified: 2026-12-14
+last_verified: 2026-12-15
 owner: gently
 scope: 交接包：接手顺序、门禁怎么工作、接受债务、已知坑、外部产物、下一步、回滚、R150 未提交改动归属
 tldr: 交给 gentlyagent。接手先读 AGENTS.md → docs/STATE.md → 本文件；门禁是 `pnpm verify`（11 步，含 `verify:docs` 的基线），基线已清空（0 条已知债），新增 error 即失败；整理结果已 FF 合入本地 master（原 WIP 快照按目的拆成 6 个提交，拆分前原样压在 tag pre-split-436a047）。2026-12-08 的 R150 未提交改动见 §9（宠物控制面板窗口化 / 开发面板 / 单独启动）。
 ---
 
 # HANDOFF — gently 交接包（2026-12-07，R150 追加）
+
+> **2026-12-15 状态**：仓库历史已在 2026-12-14 重写（移除本地路径；所有分支与标签均已改写），因此本文 2026-12-14 之前的提交哈希与远端记录仅供历史参考，不能再 `git show` 到同一对象；以当前 `git log` 为准。本轮修复与重构提交从 `81d9e604` 起，最新见 `cbf3acfa` / `565454cc`。
 
 > 读者是接手开发维护的 gentlyagent。规范来自 skill `team-dev-standards`（入口 `AGENTS.md`，细则 `docs/CONVENTIONS.md`，文档地图 `docs/README.md`）。
 

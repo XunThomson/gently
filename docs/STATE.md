@@ -1,7 +1,7 @@
 ---
 status: active
 kind: state
-last_verified: 2026-12-14
+last_verified: 2026-12-15
 owner: gently
 scope: 当前迭代状态仪表盘（当前状态 + 最近三轮摘要 + 下一步；逐轮正文在 archive/rounds/）
 tldr: 桌面端与安卓均已落地；当前在 Electron 宿主分支收口，开发期页面已隔离出生产。未完成：后台唤醒重载（外部根因）、MusicFree 垫片缺 AES/SHA1/Hmac、安卓 §8 余项。
@@ -17,12 +17,12 @@ tldr: 桌面端与安卓均已落地；当前在 Electron 宿主分支收口，�
 - **安卓 P0–P4 已落地并真机验证**（9 路由走查无溢出/无报错）；构建 `pnpm build:android`（debug APK → `release/`，带 SHA256）。
 - **Electron 宿主**：`src-electron` + `daemon` sidecar 与 Tauri 共用同一份核心与渲染层（`services/host/**` 抽象）；`pnpm verify` 已纳入 Electron 类型检查与 sidecar 编译。原先的 `feat/electron-host` 分支已并入 `master`。
 - **开发内容隔离**：`src/config/devFeatures.ts` 是唯一名单（`hot` / `immersion` / `pet`），构建期常量裁掉路由/菜单/设置分组/窗口/chunk；生产实测无 Pet/VinylStage chunk。
-- **宠物**：独立 crate/库/窗口。普通设置 `pet-panel` 是产品能力（默认关），Studio（`pet-dev`）是开发名单（仅 Tauri debug 构建）；`pet-core 1.1.0` + schema v2 支持 GIF/APNG/WebP 与素材校验。
+- **宠物**：独立 crate/库/窗口。Pet 2.0（运行时、设置、Studio）属开发态 `pet`，生产前端不注册入口/不产出 chunk，Tauri/Electron 只在 debug/dev 建窗；`pet-core 1.1.0` + schema v2 支持 GIF/APNG/WebP。
 - **路径与安装根**：桌面默认走系统目录对话框（Tauri `IFileOpenDialog` / Electron `dialog`），自制 IDEA 选择器保留为 `VITE_CUSTOM_PICKER=1` 分支；`gently-root.json` 让「安装目录 = root」。
-- **登录与设置页**：登录收成一张卡（OAuth2 优先 / 内置浏览器 Cookie / 二维码）；设置页左侧分组导航 + 右侧单列卡片，窄窗口换横向 chips。
-- **UI 组合**：`src/design` Slot 注册表；标题栏默认动作、设置 9 个分区已迁入；`pnpm check:ui` 已入 verify；旧视图裸 HTML 基线已清空。
-- **调试与观测**：`utils/debugLog.ts` 记录 boot/DOM/Profiler/focus/命令与宿主事件（脱敏 + 耗时 + traceId），设置页「关于与诊断」可复制/下载；核心侧 `GENTLY_DEBUG=1` 打开 tracing。
-- **验证口径**：`pnpm verify` 全绿（含 `check:ui`；冒烟 658）；生产构建无 Studio chunk。
+- **登录与设置页**：登录收成一张卡（OAuth2 优先 / 内置浏览器 Cookie / 二维码）；设置导航由注册表元数据生成；主题预设可在设置页直接切换；开发者模式默认关闭，诊断内容收进开发者分区。
+- **UI 组合**：`src/design` Slot 注册表；标题栏默认动作、设置 10 个分区已迁入，导航由注册项 `meta.titleKey` 生成（pet 仅开发态）；`pnpm check:ui` 已入 verify；旧视图裸 HTML 基线已清空。
+- **调试与观测**：`utils/debugLog.ts` 记录 boot/DOM/Profiler/focus/命令与宿主事件（脱敏 + 耗时 + traceId），诊断日志在设置页「开发者」分区（`developerMode` 默认关闭）复制/下载；核心侧 `GENTLY_DEBUG=1` 打开 tracing。
+- **验证口径**：`pnpm verify` 全绿（含 `check:ui`；冒烟 684）；生产构建无 Studio/Pet 前端 chunk。
 - **文档治理门禁**：`pnpm verify:docs`（基线已清空，新增即失败）已并入 `pnpm verify`；债务与移除条件见 [`HANDOFF.md`](HANDOFF.md) §3。
 - **未完成**：①后台唤醒重载仍未定位（Tauri #8304，用 Web Lock + 路由/播放快照 + 隐藏启动屏降低影响，见 G81）；②MusicFree 垫片缺 AES/SHA1/Hmac 与 `webdav`，cheerio 只做子集；③LX 标准源没有 search，「外部平台曲目 id」入口未做。
 
@@ -30,7 +30,7 @@ tldr: 桌面端与安卓均已落地；当前在 Electron 宿主分支收口，�
 
 | 轮次 | 主题 | 一句话结论 |
 |---|---|---|
-| R151 | 宠物设置/Studio 分层 | `pet-panel` 改 `Page` 纯设置并转入产品能力；`pet-dev` 改 `Page` 可视化编辑器（任意素材/动画/行为）；产品/开发 flag 拆分；GIF/APNG/WebP |
+| R151 | 宠物设置/Studio 分层 | `pet-panel` 改 `Page` 纯设置；`pet-dev` 改 `Page` 可视化编辑器；产品/开发 flag 后收拢为 `pet` 开发态；GIF/APNG/WebP |
 | [R150](archive/rounds/R146-R157.md#r150) | 宠物面板窗口化 / 开发面板 / 独立启动 | `pet-panel` 可拖动/缩放/最小化/关闭/置顶并记忆几何，失焦不收起；debug 开发面板可看真实状态并调 `pet.tick` 条件；`pnpm pet:dev` 只启动宠物 |
 | R149 | 产品化收口 | 设置页固定标签列 + 内容上限、下载目录不撑宽、播放顺序单项、IDEA 选择器 + 系统对话框、登录单卡、`devFeatures` 把宠物移出生产、`gently-root.json`、备份/恢复；smoke 643 |
 

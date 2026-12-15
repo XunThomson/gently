@@ -208,7 +208,7 @@ OpenAPI-over-HTTP 代码生成、Postgres/Redis/BullMQ/Docker。**新增**的必
     `pet_core::dispatch` 以 JSON-Lines over stdio 暴露（**stdout 只走协议**，日志走 stderr）；
     主进程按行收发，`{type:'event'}` 行广播到全部窗口——与 Tauri `emit` 同义。核心是同步的
     SQLite / QuickJS，必须独立进程，不能塞进主进程事件循环。
-  - 窗口：`WindowManager` 一一对应四个窗口（main / desktop-lyrics / pet / pet-panel）；
+  - 窗口：开发态四窗口（main / desktop-lyrics / pet / pet-panel）；生产只创建前两个，`includePetWindows` 按开发会话开关；
     坐标全程 DIP（适配层 `scaleFactor()` 固定回报 1，前端「CSS × scaleFactor」换算成为恒等）。
   - 生产形态走自定义标准协议 `gently://app/`（映射 `dist/`，深链接回退 index.html）——
     与 Tauri 的 `tauri://localhost` 同义；开发形态用 Vite（1420）+ `?window=<label>` 路由辅助窗口。

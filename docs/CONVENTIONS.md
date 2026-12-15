@@ -31,7 +31,7 @@ tldr: AGENTS.md 只放路由与红线；这里是细则。新增约束写这里�
 16. **对第三方资源保持中立**（ADR 0005）：不内置/不推荐/不预置任何第三方音源或资源入口；导入必须由用户主动提供来源；用户动作之前不发起任何外部请求；代码、注释、文档、i18n、示例数据里不得出现具体第三方音源地址（`example.com` 与 `127.0.0.1` 占位除外）；UI 不得用「官方/推荐/精选」措辞指向第三方资源。
 17. **桌面与移动是两套布局**：外壳与歌词页按平台分文件（`desktop.tsx` / `mobile.tsx` + 独立 CSS），共用只限与布局无关的组件与 store 动作；不要用一个组件的 `isMobile` 条件把两端挤在一起。手机导航统一在左侧抽屉（8 个入口），不另加底部 tab。
 18. **空间不足必须有兜底，优先展示高优先级信息**：列表/表格用 `ColumnDef.priority` + `minWidth` 交给 `DataTable` 裁决，放不下的列值与动作收进行尾竖向 ⋯（`OverflowMenu`）；操作列不得 `flex-wrap`（G92）。工具条/设置行/播放条同原则：先省略或收纳，不横向溢出、不裁掉高优先级内容。
-19. **开发内容不进生产**：开发期功能登记在 `src/config/devFeatures.ts`（当前 `hot` / `immersion` / `petDev`）。生产构建不注册路由、不出菜单/设置入口、不创建窗口、不产出对应 chunk；新开发内容必须先加进名单，不要为截图把默认改开。转正前不算交付功能，验收按 `docs/DEV-PLAN.md`。**例外**：普通宠物设置是产品能力（`petProductEnabled`），随包发布但用户开关默认关闭；它不进 `DEV_FEATURES`。
+19. **开发内容不进生产**：开发期功能登记在 `src/config/devFeatures.ts`（当前 `hot` / `immersion` / `pet`）。生产构建不注册路由/设置入口、不创建开发窗口、不产出对应 chunk；宠物 2.0 的运行时、普通设置与 Studio 同属 `pet` 开发阶段。新开发内容必须先加进名单；转正前不算交付，验收按 `docs/DEV-PLAN.md`。
 20. **界面扩展只走 Slot 注册表**：新设置分区 / 标题栏动作 / 浮层等不得直接改外壳或手写裸交互 HTML；用 `src/design` 的 `register()` 注册到 `src/design/slots/contract.ts` 已声明的槽位，子槽位必须在该 entry 的 `children` 中声明；槽位贡献只从 `src/design` 公共入口取基础控件；`pnpm check:ui` 是机械守卫（细则 [`DESIGN-SYSTEM.md`](DESIGN-SYSTEM.md)）。
 21. **提交前安全检查**：不得提交本机信息、真实环境变量值或密钥/令牌/凭据；提交前通过 `pnpm check:sensitive`（pre-commit 自动，禁止绕过），示例只用占位路径。
 

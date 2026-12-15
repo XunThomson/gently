@@ -140,11 +140,13 @@ URL 是 `index.html?window=desktop-lyrics`；`main.tsx` 按 query 决定挂载�
 - 主窗口工具栏的「桌面歌词」按钮经 `windowService.toggleDesktopLyrics()` 显示/隐藏它；
   首次显示时摆在屏幕底部居中。
 - 两个窗口是**独立 JS 上下文**，store 不共享：主窗口用窗口间事件
-  `gently:lyrics:update` 推 `{title, artist, line, next, translation, playing, empty, source, themeMode}`，
-  歌词窗口监听渲染；行变化/播放态变化立即推一次，另有 1s 心跳兜底。
+  `gently:lyrics:update` 推 `{title, artist, line, next, translation, playing, empty, source, themeMode,
+  themePresetId, themeScheme, themeVars}`，歌词窗口监听渲染；行变化/播放态变化立即推一次，
+  另有 1s 心跳兜底。
 - 歌词窗口的关闭按钮隐藏窗口并推 `gently:lyrics:closed`，主窗口据此恢复按钮状态。
-- 高亮行判断复用 `activeLyricIndex`（与歌词页同一份实现）；主题模式随载荷同步
-  （独立 WebView 不会自动跟随主窗口的主题切换）。
+- 高亮行判断复用 `activeLyricIndex`（与歌词页同一份实现）；解析后的主题快照随载荷同步
+  （独立 WebView 不会自动跟随主窗口的主题切换），窗口不再反向写主题模式。歌词窗口观感字段
+  抽成公共控件 `LyricsWindowAppearanceFields`，供设置页与未来 pet 面板复用。
 - 事件名用冒号分段（Tauri 字符集约束）；窗口权限在 `capabilities/default.json` 同时授予
   两个窗口（`allow-show` / `allow-hide` / `allow-set-position` / `allow-start-dragging` 等）。
 
@@ -183,15 +185,15 @@ URL 是 `index.html?window=desktop-lyrics`；`main.tsx` 按 query 决定挂载�
   `data-tauri-drag-region` 拖动、原生边框缩放、图钉/最小化/关闭；位置与尺寸存 localStorage，
   打开时 `placePetPanel` 判可见再夹回屏幕。R151 起页面容器是 `Page`，只做配置
   （当前宠物 / 尺寸 / 游走 / 锁定 / 窗口位置 / 隐藏），不读 growth、不调 interact/tick；
-  它是**产品能力**（`petProductEnabled`），生产随包发布，用户开关默认关。
+  Pet 2.0（运行时、设置、Studio）属开发态 `pet`：生产前端不注册/不产出，宿主仅在 debug/dev 建宠物窗口；`pet-core` 仍随二进制编译。
 - **Pet Studio**（`pet-dev-panel`）只在 debug 构建由宿主在 setup 阶段创建隐藏窗口
   （原生标题栏；**必须显式带与 `tauri.conf.json` 各窗口相同的 `additionalBrowserArgs`**，
   否则 Windows WebView2 新建窗口报 `0x8007139F`，见 G99）。页面容器是 `Page`，内容是可视化编辑器：
   任意素材库 / 动画列表 / 条件-动作行为，图集布局与 fit；不预设动画名或交互槽位。
   2D 视口按 frameMs 实时播放，叠加网格 / alpha 命中框 / 选中框；拖本体改 fit.offset，
   角柄改 fit.scale，滚轮缩放、中键平移。
-  生产构建里建窗代码被 `cfg(debug_assertions)` 排除，前端入口与 chunk 被
-  `petDevToolsEnabled` 摇掉。
+  生产构建里宠物窗口建窗代码被 `cfg(debug_assertions)` 排除，前端入口与 chunk 被
+  `pet` 摇掉。
 - **单独启动**：`pnpm pet:dev` 用 `src-tauri/tauri.pet.conf.json` 覆盖窗口表，只创建
   `pet` 与 `pet-panel`；宠物窗口带 `standalone=1` 自己进入启用态，不依赖主窗口与设置开关。
 

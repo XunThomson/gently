@@ -38,13 +38,14 @@ register(
 | `root` | single | 宿主 `<SlotRoot/>` 渲染；`root` 由 install 注册 | 路由根元素 | 已接入（`App`） |
 | `shell.overlays` | list | root 的 `children` 声明 | `App` 各外壳分支（二次确认等全局浮层） | 已接入，内置贡献 `confirm-host` |
 | `shell.titlebar.actions` | list | root 的 `children` 声明 | `TitleBar` 的 `extraActions`，追加在显式起始项之后 | 已接入；内置 5 个动作（scheme/theme/settings/pip/lyrics）已迁入 |
-| `settings.sections` | list | root 的 `children` 声明 | 设置页主槽位（全部内置分区） | 已接入；内置 `appearance` / `lyrics` / `playback` / `source` / `download` / `pet` / `background` / `storage` / `about` 已迁入 |
+| `settings.sections` | list | root 的 `children` 声明 | 设置页主槽位（全部内置分区） | 已接入；内置 `appearance` / `lyrics` / `playback` / `source` / `download` / `pet`（仅开发态）/ `background` / `storage` / `about` / `developer` 已迁入 |
 
 补充约定：
 
 - `shell.titlebar.actions` 是**追加**语义：不改变 `TitleBar` 的 `items` / `startSlot` 接管规则；主窗口默认动作已由 `src/design/contributions/titlebar.tsx` 注册，不再写在 `TitleBar` 内。
-- `settings.sections` 的 owner props 是 `{mobile: boolean}`。全部内置分区都已迁入；新注册的外部设置默认按 order 排到页尾（内置 `about` 为 90），内置分区保留原 id，仍在左侧锚点导航里；新增外部设置暂不自动进入锚点导航。
+- `settings.sections` 的 owner props 是 `{mobile: boolean}`。全部内置分区都已迁入；每个注册项必须带 `meta.titleKey`，设置页左侧锚点直接由注册表生成（`meta.desktopOnly` 可在窄屏隐藏入口）；新注册的外部设置按 order 排到页尾并自动进入导航。
 - 设置类公共控件已提升到 `src/design`：`Section` / `Field` / `Hint` / `ActionRow` / `RangeField` / `CheckboxField` / `TextInput` / `TextArea` / `Select` / `FileInput` / `ToggleField` / `ChoiceField`。旧 Section / Field / ChoiceField / ToggleField shim 已全部删除。
+- 其他公共基础：`IconButton`（图标按钮，`aria-label` 必填）；`LyricsWindowAppearanceFields`（歌词窗口背景/逐字设置，设置页与未来 pet 面板复用）。`check:ui` 同时校验 `settings.sections` 的 `meta.titleKey` 与声明关系。
 - `Pressable` / `Input` / `Form` / `Label` 是无默认视觉的原生基座（保留调用方 CSS，补 ref 转发），`TextArea` 支持 `variant="unstyled"`；只用于旧视图里已有专用视觉的控件（列表行、搜索框、内联复选框、滑杆等）。标准控件仍用 `Button` / `ToolbarAction` / `TextInput` / `TextArea` / `Select` / `RangeField` / `CheckboxField`。
 - 契约文件是 `src/design/slots/contract.ts`：`SLOT_KINDS` 与 `SlotOwnerProps` 必须同名同步（`check:ui` 会对比）。
 
@@ -52,7 +53,7 @@ register(
 
 ```ts
 // list 槽位：id 必填且同槽唯一；order 升序，缺省 100，同 order 按注册顺序
-register({name: 'settings.sections', id: 'x', order: 500}, Component);
+register({name: 'settings.sections', id: 'x', order: 500, meta: {titleKey: 'page.setting.x'}}, Component);
 
 // single 槽位（root）：不接受 id/order
 register({name: 'root', children: ['shell.overlays', 'shell.titlebar.actions', 'settings.sections']}, App);

@@ -17,7 +17,7 @@ tldr: 样式元数据只有 theme.config.json / presets.json / app.config.ts 三
 
 | 文件 | 内容 | 生效时机 |
 |---|---|---|
-| `src/config/theme/theme.config.json` | 全部**样式元数据**：palette / scheme / typography / radius / spacing / shadow / motion / zIndex + 18 个组件组度量 | 运行时（注入 CSS 变量） |
+| `src/config/theme/theme.config.json` | 全部**样式元数据**：palette / scheme / typography / radius / spacing / shadow / motion / zIndex + 31 个组件组度量 | 运行时（注入 CSS 变量） |
 | `src/config/theme/presets.json` | 主题市场预设：可覆盖 palette / scheme / **components**（密度与布局） | 运行时（切换预设立即生效） |
 | `src/config/app.config.ts` | **行为与规模**：窗口、播放器步长、列表条数、下载引擎、mock 规模与延迟 | 构建期 |
 
@@ -29,11 +29,11 @@ theme.config.json          presets.json                app.config.ts
    ├── radius / spacing       └── swatches（预览色块）      ├── download / lyrics
    ├── shadow / motion                                     ├── mock（数据规模）
    ├── zIndex                                              └── latency
-   └── components（24 组）
-        ↓  resolveTheme(config, presetId)      ← 按组浅合并，未声明字段继承
+   └── components（31 组）
+        ↓  resolveAppearance({mode, scheme, presetId, customSkins})  ← 唯一解析入口（按组浅合并，未声明字段继承）
         ↓  buildCssVars(config, scheme)
-   CSS 变量（--table-row-min-height、--lyrics-font-size、--mini-player-cover-size …）
-        ↓  ThemeProvider / applyInitialTheme()
+   CSS 变量（--table-row-min-height、--lyrics-font-size、--desktop-lyrics-line-font-size …）
+        ↓  ThemeProvider / applyInitialTheme() / 独立歌词窗口桥接
    <html style="--…"> + data-theme + data-preset + color-scheme
 ```
 
@@ -44,6 +44,7 @@ theme.config.json          presets.json                app.config.ts
 - 组件 token 支持 `{text.primary}` / `{brand.soft}` / `{status.danger}` / `{scrim}` 形式的语义引用，由 `resolveTokenRef` 解析。
 - 深浅色不写 `@media (prefers-color-scheme)`，由 provider 换 scheme 并重写变量。
 - **外壳读取解析后的主题**（`useTheme().config`），因此密度预设能改变标题栏 / 侧边栏 / 播放条尺寸。
+- 主题解析只走 `resolveAppearance`：ThemeProvider、首屏初始注入与独立歌词窗口拿到同一份 scheme/config；导入预设时同步核心激活标记，切换皮肤时背景由 `App` 的全局 `useSkinBackground` 统一应用。
 
 ### 两个入口，职责不重叠
 
@@ -53,12 +54,15 @@ theme.config.json          presets.json                app.config.ts
 | 主题市场 | 调色板 → `/theme` | 选择配色预设（品牌色 + 可选配色板） | `ui.themePresetId` |
 
 `ui.themeMode` 与 `ui.themePresetId` 通过 `store/persist.ts` 落到 localStorage，
-`applyInitialTheme()` 在 React 挂载前读取并注入，避免首屏闪烁。
+`applyInitialTheme()` 在 React 挂载前读取并注入，避免首屏闪烁。设置页的主题区与 `/theme` 共用同一份 `useTheme` 状态，设置页也可直接切换预设；工具栏仍保留灯泡与调色板两个入口。
 
 ### 动态背景与「玻璃化」外壳
 
 `components/background` 把 `src/assets/bgc.mp4` 以 `object-fit: cover` 铺满整个视图，
-并挂载时在 `<html>` 上打 `data-video-bg="on"`。外壳组件统一消费 `--surface-chrome`：
+并在**首帧就绪后**才在 `<html>` 上打 `data-video-bg="on"`（失败时保持不透明）。
+背景读取统一走 `services/backgroundMedia.service.ts`：按 id 缓存 Blob/HTML、合并 in-flight 读取、
+用展示租约保护在用条目并做有界 LRU；主窗口 `main.tsx` 启动时预取当前素材，同 id 写入/删除会失效缓存。
+外壳组件统一消费 `--surface-chrome`：
 
 ```css
 :root {
@@ -180,7 +184,7 @@ views/
   download/{downloading,downloaded}/index.tsx   子路由页面
 ```
 
-- **UI 扩展点统一走 `src/design` 的 Slot 注册表**：主窗口根元素渲染 `root`，内置贡献（如 `ConfirmHost`）与新增扩展都通过 `register()` 填槽；当前槽位 `shell.overlays` / `shell.titlebar.actions` / `settings.sections`。`children` 声明即授权，裸交互 HTML 与直连内部组件会被 `pnpm check:ui` 拦截。规则和迁移边界见 [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)。
+- **UI 扩展点统一走 `src/design` 的 Slot 注册表**：主窗口根元素渲染 `root`，内置贡献（如 `ConfirmHost`）与新增扩展都通过 `register()` 填槽；当前槽位 `shell.overlays` / `shell.titlebar.actions` / `settings.sections`。`children` 声明即授权，设置页锚点由注册项的 `meta.titleKey` 生成；裸交互 HTML 与直连内部组件会被 `pnpm check:ui` 拦截。规则和迁移边界见 [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)。
 - 通用组件不含业务数据，数据与文案由调用方注入。
 - 列表列定义集中在 `src/config/table.config.tsx`，视图只做组合。
 - **空间不足的兜底是组件级能力**（R146）：`DataTable` 用容器实测宽度（`useElementWidth`）+ 纯函数
