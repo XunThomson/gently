@@ -77,6 +77,8 @@ pub async fn web_login(
             .title(format!("登录 · {title}"))
             .inner_size(1040.0, 780.0)
             .center()
+            // WebView2 要求同进程所有窗口的 browser args 一致（G99）。
+            .additional_browser_args(crate::WEBVIEW_BROWSER_ARGS)
             .build()
             .map_err(|err| format!("打开登录窗口失败：{err}"))?;
 

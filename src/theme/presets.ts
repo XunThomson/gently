@@ -25,11 +25,29 @@ export const builtinSkins: ThemeSkin[] = (rawSkins.skins as ThemeSkin[]).map((sk
 /** 兼容旧命名 */
 export const themePresets = builtinSkins;
 
+/** 内置 id 是保留命名空间：用户皮肤不能复用（core 的导入校验也会拒绝）。 */
+export const builtinSkinIds: ReadonlySet<string> = new Set(builtinSkins.map((skin) => skin.id));
+
 export const DEFAULT_PRESET_ID = builtinSkins[0]?.id ?? 'violet';
 
-/** 内置 + 用户导入的皮肤 */
+/**
+ * 清洗用户皮肤目录（兼容旧版本已经写进 localStorage / 核心的同 id 数据）。
+ * 跳过内置 id 与重复 id；不会删除核心里的原始文件，只是不让它们进入 UI 与解析。
+ */
+export function normalizeCustomSkins(customSkins: readonly ThemeSkin[] = []): ThemeSkin[] {
+    const seen = new Set<string>();
+    const out: ThemeSkin[] = [];
+    for (const skin of customSkins) {
+        if (builtinSkinIds.has(skin.id) || seen.has(skin.id)) continue;
+        seen.add(skin.id);
+        out.push(skin);
+    }
+    return out;
+}
+
+/** 内置 + 用户导入的皮肤（内置 id 优先、全局唯一） */
 export function allSkins(customSkins: readonly ThemeSkin[] = []): ThemeSkin[] {
-    return [...builtinSkins, ...customSkins];
+    return [...builtinSkins, ...normalizeCustomSkins(customSkins)];
 }
 
 export function getThemeSkin(id: string, customSkins: readonly ThemeSkin[] = []): ThemeSkin {
@@ -162,6 +180,9 @@ export function parseSkin(input: string): SkinParseResult {
         if (typeof candidate[field] !== 'string' || !candidate[field]) {
             return {ok: false, reason: `field:${field}`};
         }
+    }
+    if (builtinSkinIds.has(candidate.id as string)) {
+        return {ok: false, reason: 'builtin-id'};
     }
 
     if (candidate.swatches && !Array.isArray(candidate.swatches)) {

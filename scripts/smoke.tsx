@@ -61,6 +61,7 @@ import {playbackFailureText} from '../src/utils/playbackFailure';
 import {isStalled, STALL_THRESHOLD_MS} from '../src/utils/playbackStall';
 import {parseLastPlayback} from '../src/utils/lastPlayback';
 import {readLastRoute, readRecentRoute, rememberLastRoute} from '../src/utils/lastRoute';
+import {isKnownAppPath, restorePathOrFallback} from '../src/router/knownPath';
 import {nowPlayingDragOpacity, shouldDismissNowPlaying} from '../src/utils/nowPlayingGesture';
 import {createPlayerSlice} from '../src/store/slices/player.slice';
 import {
@@ -133,7 +134,7 @@ import {
     syncPlaybackBanner,
 } from '../src/services';
 import {lyricsScrollStep, lyricsScrollTarget} from '../src/utils/lyricsScroll';
-import {getThemeSkin, parseSkin, resolveTheme as resolveSkin, serializeSkin} from '../src/theme';
+import {allSkins, getThemeSkin, parseSkin, resolveTheme as resolveSkin, serializeSkin} from '../src/theme';
 import type {ThemeSkin} from '../src/theme';
 
 import {TitleBar, Toolbar} from '../src/components/shell/title-bar';
@@ -2935,7 +2936,16 @@ async function main(): Promise<void> {
     check('skin: 合法皮肤可解析', parsedSkin.ok && parsedSkin.skin?.palette?.brand === '#123456');
     check('skin: 非 JSON 被拒绝', parseSkin('{').ok === false);
     check('skin: 缺少必填字段被拒绝', parseSkin(JSON.stringify({name: 'x'})).ok === false);
-    check('skin: 导出结果可再次导入', parseSkin(serializeSkin(getThemeSkin('round'))).ok === true);
+    check('skin: 内置预设 id 不能导出后再作为用户皮肤导入', parseSkin(serializeSkin(getThemeSkin('round'))).ok === false);
+    const roundCopy = serializeSkin({...getThemeSkin('round'), id: 'round-copy', builtin: false});
+    check('skin: 自定义 id 的导出结果仍可再次导入', parseSkin(roundCopy).ok === true);
+    const customCollision = {...getThemeSkin('round'), name: '手工同名', builtin: false};
+    const mergedWithCollision = allSkins([customCollision, {...customCollision, name: '重复同名'}]);
+    check(
+        'skin: 内置 id 的旧用户皮肤与重复项不进入合并目录',
+        mergedWithCollision.filter((skin) => skin.id === customCollision.id).length === 1 &&
+            mergedWithCollision.some((skin) => skin.id === customCollision.id && skin.builtin === true),
+    );
 
     actions.ui.installSkin({
         id: 'smoke-skin',
@@ -3310,6 +3320,35 @@ async function main(): Promise<void> {
                     /\.value\s*\{[^}]*max-width:\s*100%;/.test(fieldCss) &&
                     shellSrc.includes('element.scrollLeft = 0') &&
                     shellSrc.includes('scrollTo({top: 0, left: 0})'),
+            );
+        }
+
+        /* 下拉浮层被遮挡（搜索建议 / 播放顺序）：先不在祖先上裁剪，再让 z-index 真正处在
+           路由内容之上。z-index 不能单独解 clipping；这里钉住两类根因，避免回归。 */
+        {
+            const titleCss = readFileSync(
+                'src/components/shell/title-bar/title-bar.module.css',
+                'utf8',
+            );
+            const playerCss = readFileSync(
+                'src/components/shell/player-bar/PlayerBar.module.css',
+                'utf8',
+            );
+            check(
+                '下拉浮层：标题栏不裁剪搜索面板',
+                !/\.titleBar\s*\{[^}]*overflow:\s*(?:hidden|clip|auto|scroll)\s*;/.test(titleCss),
+            );
+            check(
+                '下拉浮层：播放条自身建立高于路由内容的层级',
+                /\.player\s*\{[^}]*position:\s*relative;/.test(playerCss) &&
+                    /\.player\s*\{[^}]*z-index:\s*var\(--z-dropdown\);/.test(playerCss),
+            );
+            check(
+                '下拉浮层：播放条右栏与选择器不裁剪弹出菜单',
+                !/\.right\s*\{[^}]*overflow:\s*(?:hidden|clip|auto|scroll)\s*;/.test(playerCss) &&
+                    !/\.pickers\s*\{[^}]*overflow:\s*(?:hidden|clip|auto|scroll)\s*;/.test(
+                        playerCss,
+                    ),
             );
         }
 
@@ -4494,6 +4533,40 @@ async function main(): Promise<void> {
         else globalScope.sessionStorage = backupSession;
     }
 
+    /* 路由恢复护栏：历史快照可能来自旧版本/开发构建，未知路径必须回退而不是白页 */
+    {
+        const fallback = '/ranking';
+        check(
+            '路由校验：已知页面、嵌套页面与参数路由通过',
+            isKnownAppPath(appRoutes, '/ranking') &&
+                isKnownAppPath(appRoutes, '/download') &&
+                isKnownAppPath(appRoutes, '/download/downloading') &&
+                isKnownAppPath(appRoutes, '/playlist/42') &&
+                isKnownAppPath(appRoutes, '/collection/album/demo/abc'),
+        );
+        check(
+            '路由校验：未知页面与未知子路径拒绝',
+            !isKnownAppPath(appRoutes, '/not-a-route') &&
+                !isKnownAppPath(appRoutes, '/download/unknown') &&
+                !isKnownAppPath(appRoutes, ''),
+        );
+        check(
+            '路由恢复：未知/根路径回退，合法路径保留查询串',
+            restorePathOrFallback('/search?q=x', fallback, appRoutes) === '/search?q=x' &&
+                restorePathOrFallback('/playlist/42?from=row', fallback, appRoutes) ===
+                    '/playlist/42?from=row' &&
+                restorePathOrFallback('/not-a-route', fallback, appRoutes) === fallback &&
+                restorePathOrFallback('/', fallback, appRoutes) === fallback,
+        );
+        const hotRegistered = appRoutes.some((route) => route.path === 'hot');
+        const immersionRegistered = appRoutes.some((route) => route.path === 'immersion');
+        check(
+            '路由校验：开发页是否可用跟随当前构建的路由表',
+            isKnownAppPath(appRoutes, '/hot') === hotRegistered &&
+                isKnownAppPath(appRoutes, '/immersion') === immersionRegistered,
+        );
+    }
+
     /* 通知栏歌词（P4）：只取「当前唱到的那一句」，没有就空串（通知第二行退回歌手） */
     {
         const lines = [
@@ -4913,6 +4986,15 @@ async function main(): Promise<void> {
                 s().ui.background.options.playbackRate === 1 &&
                 s().ui.background.playWhenReducedMotion === false &&
                 s().ui.background.presets.length === expectedPresets,
+        );
+        const countBeforeImport = s().ui.background.presets.length;
+        const importedPreset = createBackgroundPreset('导入重复', s().ui.background.options);
+        actions.ui.addBackgroundPreset(importedPreset);
+        actions.ui.addBackgroundPreset({...importedPreset, id: `${importedPreset.id}-copy`});
+        check(
+            'background: 内容相同的预设重复导入不会产生多项',
+            s().ui.background.presets.length === countBeforeImport + 1 &&
+                s().ui.background.presets.filter((preset) => preset.name === '导入重复').length === 1,
         );
     }
 

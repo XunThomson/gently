@@ -3,7 +3,7 @@ import {useTranslation} from 'react-i18next';
 import type {CoreError, WebLoginPlan} from '../../../api';
 import {Button} from '../../../components/ui/button';
 import {errorText} from '../../../i18n/errors';
-import {catalogService} from '../../../services';
+import {catalogService, isHost} from '../../../services';
 import styles from './plugin-qr-login.module.css';
 
 interface Props {
@@ -24,6 +24,7 @@ interface Props {
  */
 export function PluginWebLogin({pluginId, onConfirmed}: Props) {
     const {t} = useTranslation();
+    const desktopHost = isHost();
     const [plan, setPlan] = useState<WebLoginPlan | null>(null);
     const [busy, setBusy] = useState(false);
     const [done, setDone] = useState(false);
@@ -85,6 +86,9 @@ export function PluginWebLogin({pluginId, onConfirmed}: Props) {
         <div className={styles.wrap}>
             <span className={styles.title}>{t('page.plugin.webLoginTitle')}</span>
             <p className={styles.hint}>{t('page.plugin.webLoginHint')}</p>
+            {!desktopHost && (
+                <p className={styles.error}>{t('page.plugin.webLoginNeedsDesktop')}</p>
+            )}
             {plan && (
                 <p className={styles.hint}>
                     {t('page.plugin.webLoginHost', {host: hostOf(plan.url)})}
@@ -92,7 +96,7 @@ export function PluginWebLogin({pluginId, onConfirmed}: Props) {
             )}
 
             <div className={styles.actions}>
-                <Button size="sm" disabled={busy || !plan} onClick={() => void start()}>
+                <Button size="sm" disabled={busy || !plan || !desktopHost} onClick={() => void start()}>
                     {t('page.plugin.webLoginStart')}
                 </Button>
                 {status && <span className={styles.status}>{status}</span>}

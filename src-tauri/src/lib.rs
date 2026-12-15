@@ -121,13 +121,16 @@ fn envelope_to_json<T: serde::Serialize>(result: gently_core::CoreResult<T>) -> 
     .map_err(|err| err.to_string())
 }
 
-/// 开发面板窗口的 WebView2 参数。
+/// 运行时创建窗口的 WebView2 参数。
 ///
 /// **必须与 `tauri.conf.json` 里各窗口的 `additionalBrowserArgs` 逐字节一致**：
 /// Windows WebView2 要求同一进程内窗口的这组参数相同，不一致时新建窗口会直接报
 /// `HRESULT(0x8007139F)`，而且没有任何可用日志。R150 实测踩过（见 gotchas G99）。
-#[cfg(debug_assertions)]
-const PET_DEV_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding";
+///
+/// 所有会动态创建的窗口（宠物开发面板、插件浏览器登录窗口）都必须使用这一份，
+/// 不能各自复制字符串；下面的测试会读取 `tauri.conf.json` 与 `tauri.pet.conf.json`
+/// 校验它们仍与配置一致。
+pub(crate) const WEBVIEW_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding";
 
 /// debug 构建：在 setup 阶段创建隐藏的开发面板窗口。
 ///
@@ -151,7 +154,7 @@ fn install_pet_dev_panel(app: &tauri::AppHandle) {
     .decorations(true)
     .visible(false)
     .position(40.0, 80.0)
-    .additional_browser_args(PET_DEV_BROWSER_ARGS)
+    .additional_browser_args(WEBVIEW_BROWSER_ARGS)
     .build();
     if let Err(err) = result {
         tracing::warn!(%err, "宠物开发面板窗口创建失败（开发工具不可用）");
@@ -415,6 +418,53 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod window_config_tests {
+    use super::WEBVIEW_BROWSER_ARGS;
+
+    fn configured_windows(config: &serde_json::Value) -> &[serde_json::Value] {
+        config["app"]["windows"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    #[test]
+    fn all_tauri_windows_use_the_same_browser_args() {
+        for (name, text) in [
+            ("tauri.conf.json", include_str!("../tauri.conf.json")),
+            ("tauri.pet.conf.json", include_str!("../tauri.pet.conf.json")),
+        ] {
+            let config: serde_json::Value = serde_json::from_str(text).expect("配置是合法 JSON");
+            let windows = configured_windows(&config);
+            assert!(!windows.is_empty(), "{name} 没有窗口配置");
+            for window in windows {
+                assert_eq!(
+                    window.get("additionalBrowserArgs").and_then(|value| value.as_str()),
+                    Some(WEBVIEW_BROWSER_ARGS),
+                    "{name} 的窗口 {:?} 与运行时窗口的 WebView2 参数不一致；改参数时两侧必须同步（G99）",
+                    window.get("label").and_then(|value| value.as_str())
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn plugin_login_window_is_in_the_default_capability() {
+        let capability: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json"))
+                .expect("capability 是合法 JSON");
+        let windows = capability["windows"].as_array().expect("capability.windows 是数组");
+        assert!(
+            windows
+                .iter()
+                .filter_map(|value| value.as_str())
+                .any(|label| label == "plugin-web-login"),
+            "plugin-web-login 必须出现在 capabilities/default.json 中（G30）"
+        );
+    }
 }
 
 

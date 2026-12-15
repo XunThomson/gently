@@ -2,8 +2,9 @@ import {appConfig} from '../../config/app.config';
 import {skinService} from '../../services';
 import {activeUserSkinId, resolveActivePreset} from '../../theme';
 import {themeConfig} from '../../theme/tokens';
-import {DEFAULT_PRESET_ID, themePresets} from '../../theme/presets';
+import {DEFAULT_PRESET_ID, normalizeCustomSkins, themePresets} from '../../theme/presets';
 import {
+    backgroundPresetFingerprint,
     createBackgroundPreset,
     defaultBackgroundSettings,
     normalizeBackgroundOptions,
@@ -18,7 +19,7 @@ import {normalizeMobileHomePath} from '../../config/mobileNav';
  * 主题与音源偏好的实际解析由 ThemeProvider / 视图完成，这里只保存用户选择（并持久化）。
  */
 export function createUiSlice(ctx: StoreCtx, persisted: PersistedUi = {}) {
-    const customSkins = persisted.customSkins ?? [];
+    const customSkins = normalizeCustomSkins(persisted.customSkins ?? []);
     const validPreset = [...themePresets, ...customSkins].some(
         (preset) => preset.id === persisted.themePresetId,
     );
@@ -243,13 +244,40 @@ export function createUiSlice(ctx: StoreCtx, persisted: PersistedUi = {}) {
         addBackgroundPreset(preset) {
             const background = ctx.getState().ui.background;
             const existing = background.presets.some((item) => item.id === preset.id);
-            const presets = existing
-                ? background.presets.map((item) => (item.id === preset.id ? preset : item))
-                : [...background.presets, preset].slice(0, 30);
+            if (existing) {
+                patch({
+                    background: {
+                        ...background,
+                        presets: background.presets.map((item) =>
+                            item.id === preset.id ? preset : item,
+                        ),
+                    },
+                });
+                return;
+            }
+            /* 外部 JSON 每次导入都会拿到新的随机 id；内容相同的「导出 → 再导入」应该覆盖
+               已有预设而不是叠加成多项。比较内容指纹，保留原 id/createdAt。 */
+            const fingerprint = backgroundPresetFingerprint(preset);
+            const sameContent = background.presets.find(
+                (item) => backgroundPresetFingerprint(item) === fingerprint,
+            );
+            if (sameContent) {
+                patch({
+                    background: {
+                        ...background,
+                        presets: background.presets.map((item) =>
+                            item.id === sameContent.id
+                                ? {...preset, id: sameContent.id, createdAt: sameContent.createdAt}
+                                : item,
+                        ),
+                    },
+                });
+                return;
+            }
             patch({
                 background: {
                     ...background,
-                    presets,
+                    presets: [...background.presets, preset].slice(0, 30),
                 },
             });
         },
@@ -299,14 +327,17 @@ export function createUiSlice(ctx: StoreCtx, persisted: PersistedUi = {}) {
         async loadSkins() {
             const viaCore = await skinService.load();
             if (!viaCore) return;
+            /* 旧版本可能已经导入过内置 id 的用户皮肤；core 的单测/导入校验现在会拒绝新数据，
+               这里对已存在的碰撞数据只跳过显示，不删除用户目录里的文件。 */
+            const customSkins = normalizeCustomSkins(viaCore);
 
             const {themePresetId} = ctx.getState().ui;
             patch({
-                customSkins: viaCore,
+                customSkins,
                 themePresetId: resolveActivePreset(
-                    activeUserSkinId(viaCore),
+                    activeUserSkinId(customSkins),
                     themePresetId,
-                    viaCore,
+                    customSkins,
                 ),
             });
         },

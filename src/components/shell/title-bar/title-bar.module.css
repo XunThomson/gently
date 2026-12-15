@@ -8,8 +8,8 @@
     height: var(--title-bar-height);
     padding: 0 var(--title-bar-padding-x);
     box-sizing: border-box;
-    /* 固定高度的外壳：任何子项都不许把标题栏撑出视口/压到工具栏上 */
-    overflow: hidden;
+    /* 固定高度的外壳：子项不靠裁剪来防止撑高——搜索建议面板绝对定位在标题栏内部，
+       必须能溢出标题栏显示。不要在这里加 overflow 裁剪，否则 z-index 再高也会被切掉。 */
     /* backdrop-filter 已经创建了独立 stacking context；不显式抬高层级时，
        搜索建议面板（z-index: dropdown）会被后绘制的路由内容盖住。 */
     position: relative;

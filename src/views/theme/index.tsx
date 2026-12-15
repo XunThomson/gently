@@ -115,6 +115,10 @@ export default function ThemeView() {
             setImporting(false);
             return;
         }
+        if (outcome.conflict === 'builtin') {
+            setStatus(t('skin.builtinIdConflict'));
+            return;
+        }
         setStatus(
             outcome.rejectedKeys && outcome.rejectedKeys.length > 0
                 ? t('skin.importRejected', {keys: outcome.rejectedKeys.join(', ')})

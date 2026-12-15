@@ -151,7 +151,7 @@ export function PluginSettings({plugin}: {plugin: PluginInfo}) {
     return (
         <div className={styles.settings}>
             {/* 登录：OAuth2 / 内置浏览器 Cookie / 二维码 收成一张卡（R149） */}
-            <PluginLogin plugin={plugin} onConfirmed={() => void load()}/>
+            <PluginLogin key={plugin.id} plugin={plugin} onConfirmed={() => void load()}/>
 
             {/* 手填凭据是「没有登录声明」时的兜底，不再与登录方式抢主位 */}
             <details className={styles.advanced}>

@@ -424,15 +424,19 @@ while (true) { Math.sqrt(12345.6789); }
 
 #[test]
 fn real_musicfree_sample_with_aes_is_probed_when_present() {
-    // examples/wangyiyun.js 是用户提供的真实 MusicFree 插件（不入库）。
-    // 它顶层 require axios / crypto-js / qs / big-integer / dayjs / cheerio，
-    // 以前会因为 crypto-js 缺 AES 而在探测期失败；现在应能读出元数据。
+    // examples/wangyiyun.js 是用户提供的本地样本（不入库）：可能仍是 MusicFree 原始插件，
+    // 也可能已被替换为「单文件 ABI」移植版。只有前者才适用 MusicFree 元数据断言；
+    // 后者顶部是 `// @id/...` 清单，探测期不再走 module.exports，这里明确跳过而不是误判回归。
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
     let sample = root.join("examples").join("wangyiyun.js");
     let Ok(text) = std::fs::read_to_string(&sample) else {
         println!("跳过：本地没有 examples/wangyiyun.js");
         return;
     };
+    if text.lines().any(|line| line.trim_start().starts_with("// @id ")) {
+        println!("跳过：examples/wangyiyun.js 当前是 ABI 插件，不是 MusicFree 原始样本");
+        return;
+    }
     let result = probe_source(&text).expect("真实 MusicFree 样本应能通过探测");
     assert!(
         result.metadata.get("platform").is_some() || result.metadata.get("name").is_some(),

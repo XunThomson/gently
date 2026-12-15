@@ -76,6 +76,20 @@ export interface BackgroundPreset {
     createdAt: number;
 }
 
+/**
+ * 预设的稳定内容指纹（忽略 id / createdAt）。
+ * 导入同一个 JSON 会生成新的随机 id；用这个指纹判断内容是否已经存在，避免同一套参数出现多项。
+ */
+export function backgroundPresetFingerprint(
+    preset: Pick<BackgroundPreset, 'name' | 'options' | 'unmapped'>,
+): string {
+    return JSON.stringify({
+        name: preset.name.trim(),
+        options: normalizeBackgroundOptions(preset.options),
+        unmapped: [...preset.unmapped].sort(),
+    });
+}
+
 export interface BackgroundSettings {
     enabled: boolean;
     /**

@@ -2,6 +2,9 @@
 
 .player {
     position: relative;
+    /* backdrop-filter 会建立独立 stacking context；不抬高层级时，菜单和队列抽屉
+       （z-index: dropdown）会被同一内容层里 z-index 更高的路由内容盖住。 */
+    z-index: var(--z-dropdown);
     flex-shrink: 0;
     height: var(--player-bar-height);
     background: var(--surface-chrome);
@@ -275,9 +278,9 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-2);
-    /* 弹性列必须允许收缩：否则右栏的 min-content 会向左溢出压住传输按钮 */
+    /* 弹性列必须允许收缩：否则右栏的 min-content 会向左溢出压住传输按钮。
+       不能靠 overflow 裁剪——音源/音质/播放顺序菜单从按钮向上展开，会被切掉。 */
     min-width: 0;
-    overflow: hidden;
 }
 
 .iconBtn {
@@ -370,7 +373,6 @@
     align-items: center;
     gap: var(--space-1);
     min-width: 0;
-    overflow: hidden;
 }
 
 /* 右栏先收「音源 / 音质」这两个最宽的选择器；它们在功能抽屉里仍有入口

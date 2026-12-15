@@ -32,9 +32,15 @@ export function PluginLogin({plugin, onConfirmed}: {plugin: PluginInfo; onConfir
     }, [plugin.manifest]);
 
     /* OAuth2 优先；没有 OAuth 就用内置浏览器（统一策略），最后才是二维码。 */
-    const [method, setMethod] = useState<LoginMethod>(
-        methods.includes('oauth') ? 'oauth' : methods.includes('web') ? 'web' : 'qr',
-    );
+    const preferred: LoginMethod = methods.includes('oauth')
+        ? 'oauth'
+        : methods.includes('web')
+          ? 'web'
+          : 'qr';
+    const [method, setMethod] = useState<LoginMethod>(preferred);
+    /* 插件清单可能在重载后改变支持的方式；选中的方式失效时立即回落到当前首选，
+       不渲染上一份清单留下的登录组件。父级另用 key 确保切换插件时整卡重置。 */
+    const activeMethod = methods.includes(method) ? method : preferred;
 
     if (methods.length === 0) return null;
 
@@ -55,9 +61,9 @@ export function PluginLogin({plugin, onConfirmed}: {plugin: PluginInfo; onConfir
             <header className={styles.head}>
                 <span className={styles.title}>{t('page.plugin.loginTitle')}</span>
                 <p className={styles.hint}>
-                    {method === 'oauth'
+                    {activeMethod === 'oauth'
                         ? t('page.plugin.loginOauthHint')
-                        : method === 'web'
+                        : activeMethod === 'web'
                           ? t('page.plugin.loginWebHint')
                           : t('page.plugin.loginQrHint')}
                 </p>
@@ -69,9 +75,9 @@ export function PluginLogin({plugin, onConfirmed}: {plugin: PluginInfo; onConfir
                         <Button
                             key={value}
                             size="sm"
-                            variant={value === method ? 'primary' : 'ghost'}
+                            variant={value === activeMethod ? 'primary' : 'ghost'}
                             role="tab"
-                            aria-selected={value === method}
+                            aria-selected={value === activeMethod}
                             onClick={() => setMethod(value)}
                         >
                             {labelOf(value)}
@@ -80,11 +86,11 @@ export function PluginLogin({plugin, onConfirmed}: {plugin: PluginInfo; onConfir
                 </div>
             )}
 
-            {method === 'oauth' && <PluginAuth plugin={plugin}/>}
-            {method === 'web' && (
+            {activeMethod === 'oauth' && <PluginAuth plugin={plugin}/>}
+            {activeMethod === 'web' && (
                 <PluginWebLogin pluginId={plugin.id} onConfirmed={onConfirmed}/>
             )}
-            {method === 'qr' && (
+            {activeMethod === 'qr' && (
                 <PluginQrLogin pluginId={plugin.id} onConfirmed={onConfirmed}/>
             )}
         </section>

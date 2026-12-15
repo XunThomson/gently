@@ -1,6 +1,8 @@
 export {themeConfig, buildCssVars, applyCssVars, resolveTokenRef} from './tokens';
 export {
     builtinSkins,
+    builtinSkinIds,
+    normalizeCustomSkins,
     themePresets,
     allSkins,
     getThemeSkin,

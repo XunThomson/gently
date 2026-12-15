@@ -30,6 +30,8 @@ use crate::contract::{CoreError, ErrorCode, Fallible};
 /// 跨目录 `include_str!`：核心与前端共用同一份配置，构建时把它编进二进制，
 /// 因此**不需要在 Rust 里再维护一份令牌名清单**。
 const THEME_CONFIG: &str = include_str!("../../src/config/theme/theme.config.json");
+/// 内置主题预设（它们随前端包发布，但用户皮肤 id 必须避开）。
+const BUILTIN_SKINS: &str = include_str!("../../src/config/theme/presets.json");
 
 /// 皮肤能覆盖的令牌组（与前端 `SkinOverrides` 一致）。
 const OVERRIDE_GROUPS: [&str; 9] = [
@@ -58,6 +60,24 @@ const META_FIELDS: [&str; 9] = [
 fn theme_config() -> &'static Value {
     static CONFIG: OnceLock<Value> = OnceLock::new();
     CONFIG.get_or_init(|| serde_json::from_str(THEME_CONFIG).unwrap_or(Value::Null))
+}
+
+fn builtin_skin_ids() -> &'static [String] {
+    static IDS: OnceLock<Vec<String>> = OnceLock::new();
+    IDS.get_or_init(|| {
+        serde_json::from_str::<Value>(BUILTIN_SKINS)
+            .ok()
+            .and_then(|value| value.get("skins").and_then(Value::as_array).cloned())
+            .map(|skins| {
+                skins
+                    .into_iter()
+                    .filter_map(|skin| {
+                        skin.get("id").and_then(Value::as_str).map(str::to_string)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -307,6 +327,12 @@ pub fn validate(document: &Value) -> Fallible<(Value, Vec<String>)> {
     if !is_valid_skin_id(&id) {
         return Err(invalid("皮肤 id 不合法（小写字母/数字/`.`/`-`/`_`，2~64 位，不能含路径分隔符）")
             .with_details(json!({ "field": "id", "value": id })));
+    }
+    if builtin_skin_ids().iter().any(|builtin| builtin == &id) {
+        /* 内置预设和用户皮肤共用一个 id 命名空间；允许同名会让「导出 → 导入」在主题市场
+           生成两张同 id 卡片（React key 冲突，当前选择也会歧义）。内置 id 保留给随包预设。 */
+        return Err(invalid("皮肤 id 与内置主题预设冲突（请修改 id 后再导入）")
+            .with_details(json!({ "field": "id", "id": id, "conflict": "builtin" })));
     }
     let name = object.get("name").and_then(Value::as_str).unwrap_or_default().trim().to_string();
     if name.is_empty() {
@@ -667,5 +693,15 @@ mod tests {
         let (normalized, warnings) = validate(&skin).unwrap();
         assert_eq!(normalized["builtin"], json!(false));
         assert!(warnings.iter().any(|warning| warning.contains("builtin")), "{warnings:?}");
+    }
+
+    #[test]
+    fn builtin_ids_are_reserved_for_shipped_presets() {
+        assert!(builtin_skin_ids().iter().any(|id| id == "violet"), "{:?}", builtin_skin_ids());
+        let skin = json!({"id": "violet", "name": "同名内置"});
+        let error = validate(&skin).unwrap_err();
+        assert_eq!(error.code, ErrorCode::SkinInvalidDocument);
+        assert!(error.message.contains("内置"), "{}", error.message);
+        assert_eq!(error.details.unwrap()["conflict"], json!("builtin"));
     }
 }

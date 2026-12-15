@@ -25,6 +25,8 @@ export interface SkinImportOutcome {
     reason?: string;
     /** 被拒的令牌键名：`skin.token_rejected` 时逐条列出，界面要能说清「哪里不允许」 */
     rejectedKeys?: string[];
+    /** 内置预设 id 冲突：界面要给「改 id 后再导入」的明确说明，而不是笼统的格式错误 */
+    conflict?: 'builtin';
     code?: CoreErrorCode;
 }
 
@@ -33,6 +35,11 @@ function rejectedKeysOf(details: unknown): string[] | undefined {
     if (!details || typeof details !== 'object') return undefined;
     const value = (details as {rejected?: unknown}).rejected;
     return Array.isArray(value) ? value.map(String) : undefined;
+}
+
+function conflictOf(details: unknown): 'builtin' | undefined {
+    if (!details || typeof details !== 'object') return undefined;
+    return (details as {conflict?: unknown}).conflict === 'builtin' ? 'builtin' : undefined;
 }
 
 /**
@@ -73,6 +80,7 @@ export const skinService = {
                     warnings: [],
                     reason: preview.error.message,
                     rejectedKeys: rejectedKeysOf(preview.error.details),
+                    conflict: conflictOf(preview.error.details),
                     code: preview.error.code,
                 };
             }
@@ -83,6 +91,7 @@ export const skinService = {
                     ok: false,
                     warnings: preview.data?.warnings ?? [],
                     reason: installed.ok ? '核心未返回皮肤' : installed.error.message,
+                    conflict: installed.ok ? undefined : conflictOf(installed.error.details),
                     code: installed.ok ? undefined : installed.error.code,
                 };
             }
@@ -93,7 +102,12 @@ export const skinService = {
         // 浏览器预览：本地解析（宽松版，只保证形状可用）
         const parsed = parseSkin(content);
         if (parsed.ok && parsed.skin) return {ok: true, skin: parsed.skin, warnings: []};
-        return {ok: false, warnings: [], reason: parsed.reason};
+        return {
+            ok: false,
+            warnings: [],
+            reason: parsed.reason,
+            conflict: parsed.reason === 'builtin-id' ? 'builtin' : undefined,
+        };
     },
 
     /**
@@ -117,6 +131,7 @@ export const skinService = {
                 warnings: [],
                 reason: preview.error.message,
                 rejectedKeys: rejectedKeysOf(preview.error.details),
+                conflict: conflictOf(preview.error.details),
                 code: preview.error.code,
             };
         }
@@ -126,6 +141,7 @@ export const skinService = {
                 ok: false,
                 warnings: preview.data?.warnings ?? [],
                 reason: installed.ok ? '核心未返回皮肤' : installed.error.message,
+                conflict: installed.ok ? undefined : conflictOf(installed.error.details),
                 code: installed.ok ? undefined : installed.error.code,
             };
         }

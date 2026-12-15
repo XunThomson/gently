@@ -6,6 +6,7 @@ import {readPersistedUi} from '../store/persist'
 import {isSessionResume, readLastRoute, readRecentRoute} from '../utils/lastRoute'
 import {isMobilePlatform} from '../utils/platform'
 import {appRoutes} from './meta'
+import {restorePathOrFallback} from './knownPath'
 import type {AppRoute} from './routes.types'
 
 /**
@@ -26,10 +27,14 @@ function mobileHomePath(): string {
  * - **进程被杀后重新启动**（R145）→ 30 分钟内的最近页面也恢复，避免「后台回来
  *   从头加载」；超过时限才真正回首页。
  */
+function defaultHomePath(): string {
+    return isMobilePlatform() ? mobileHomePath() : '/ranking'
+}
+
 function bootPath(): string {
-    const fallback = isMobilePlatform() ? mobileHomePath() : '/ranking'
-    if (!isSessionResume()) return readRecentRoute() ?? fallback
-    return readLastRoute() ?? fallback
+    const fallback = defaultHomePath()
+    const restored = isSessionResume() ? readLastRoute() : readRecentRoute()
+    return restorePathOrFallback(restored, fallback, appRoutes)
 }
 
 export const router = createBrowserRouter([
@@ -45,6 +50,9 @@ export const router = createBrowserRouter([
             // 手机端 home 默认是搜索页（可在设置里改），桌面端仍是排行榜。
             {index: true, element: <Navigate to={bootPath()} replace/>},
             ...toRouteObjects(appRoutes),
+            /* 未知/已移除的页面（例如生产构建里不再存在的开发页）不能留成空页面：
+               重定向回当前平台的默认首页。 */
+            {path: '*', element: <Navigate to={defaultHomePath()} replace/>},
         ],
     },
 ])
@@ -56,7 +64,13 @@ function toRouteObjects(routes: AppRoute[]): RouteObject[] {
             lazy: r.lazy
                 ? async () => ({Component: (await r.lazy!()).default})
                 : undefined,
-            children: r.children ? toRouteObjects(r.children) : undefined,
+            /* 嵌套父路由也兜一层：直接打开 /download/unknown 时不能只渲染父级空 Outlet */
+            children: r.children
+                ? [
+                      ...toRouteObjects(r.children),
+                      {path: '*', element: <Navigate to={defaultHomePath()} replace/>},
+                  ]
+                : undefined,
         }
 
         if (r.index) {
