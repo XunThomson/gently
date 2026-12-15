@@ -70,3 +70,4 @@ export * from '../components/ui/range-field';
 export * from '../components/ui/checkbox-field';
 export * from '../components/ui/toggle-field';
 export * from '../components/ui/choice-field';
+export * from '../components/ui/lyrics-window-settings';

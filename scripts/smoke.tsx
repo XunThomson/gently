@@ -12,7 +12,7 @@ import type {ReactNode} from 'react';
 
 import i18n from '../src/i18n';
 import {ThemeProvider} from '../src/theme';
-import {resolveAppearance, resolveTheme, themePresets} from '../src/theme';
+import {desktopLyricsThemeVars, resolveAppearance, resolveTheme, themePresets} from '../src/theme';
 import {activeUserSkinId, resolveActivePreset} from '../src/theme';
 import {DEFAULT_PRESET_ID} from '../src/theme';
 import {store, useActions} from '../src/store';
@@ -1137,6 +1137,33 @@ async function main(): Promise<void> {
             'desktop lyrics: 设置里的背景与逐字展开会进载荷',
             swept.background === 'transparent' && swept.sweep === true && swept.themeMode === 'dark',
             JSON.stringify({bg: swept.background, sweep: swept.sweep}),
+        );
+        const themed = desktopLyricsPayload(
+            base,
+            'dark',
+            {background: 'transparent', sweep: true},
+            {
+                presetId: 'ocean',
+                scheme: 'dark',
+                vars: {'--desktop-lyrics-line-font-size': '30px', '--brand': '#2563eb'},
+            },
+        );
+        check(
+            'desktop lyrics: 解析后的主题快照随载荷同步到独立窗口',
+            themed.themePresetId === 'ocean' &&
+                themed.themeScheme === 'dark' &&
+                themed.themeVars?.['--desktop-lyrics-line-font-size'] === '30px' &&
+                themed.themeVars?.['--brand'] === '#2563eb',
+            JSON.stringify({themePresetId: themed.themePresetId, themeVars: themed.themeVars}),
+        );
+        const lyricsLight = desktopLyricsThemeVars(themeConfig, 'light');
+        const lyricsDark = desktopLyricsThemeVars(themeConfig, 'dark');
+        check(
+            'desktop lyrics: 专属主题变量按明暗方案生成，且只带歌词窗口用到的键',
+            lyricsLight['--desktop-lyrics-line-font-size'] === '30px' &&
+                lyricsLight['--desktop-lyrics-inactive-opacity'] === '0.75' &&
+                lyricsLight['--bg-surface'] !== lyricsDark['--bg-surface'],
+            JSON.stringify({line: lyricsLight['--desktop-lyrics-line-font-size']}),
         );
         check(
             'desktop lyrics: 最后一行没有下一行时给一个兜底收尾时间',

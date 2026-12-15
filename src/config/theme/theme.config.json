@@ -342,6 +342,20 @@
       "translationGap": 4
     },
 
+    "desktopLyrics": {
+      "lineFontSize": 30,
+      "translationFontSize": 16,
+      "nextFontSize": 14,
+      "hintFontSize": 16,
+      "metaFontSize": 12,
+      "inactiveOpacity": 0.75,
+      "controlsOpacity": 0.55,
+      "controlMinWidth": 26,
+      "controlHeight": 22,
+      "nextMaxWidth": "90%",
+      "sourceMaxWidth": "45%"
+    },
+
     "menu": {
       "width": 232,
       "maxHeight": 300,

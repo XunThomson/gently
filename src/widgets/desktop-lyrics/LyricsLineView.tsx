@@ -25,7 +25,7 @@ export function LyricsLineView({line, translation, progress, sweep, scale}: Lyri
     return (
         <>
             {sweep ? (
-                <p className={styles.line} style={scaleStyle('--font-size-3xl', scale)}>
+                <p className={styles.line} style={scaleStyle('--desktop-lyrics-line-font-size', scale)}>
                     <span className={styles.lineIdle}>{line}</span>
                     <span
                         className={styles.lineSweep}
@@ -36,12 +36,15 @@ export function LyricsLineView({line, translation, progress, sweep, scale}: Lyri
                     </span>
                 </p>
             ) : (
-                <p className={styles.line} style={scaleStyle('--font-size-3xl', scale)}>
+                <p className={styles.line} style={scaleStyle('--desktop-lyrics-line-font-size', scale)}>
                     {line}
                 </p>
             )}
             {translation && (
-                <p className={styles.translation} style={scaleStyle('--font-size-base', scale)}>
+                <p
+                    className={styles.translation}
+                    style={scaleStyle('--desktop-lyrics-translation-font-size', scale)}
+                >
                     {translation}
                 </p>
             )}

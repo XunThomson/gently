@@ -1,0 +1,1 @@
+export {LyricsWindowAppearanceFields} from './LyricsWindowAppearanceFields';

@@ -1,6 +1,7 @@
 export {themeConfig, buildCssVars, applyCssVars, resolveTokenRef} from './tokens';
 export {resolveAppearance} from './appearance';
 export type {AppearanceInput, AppearanceSnapshot} from './appearance';
+export {desktopLyricsThemeVars} from './desktopLyrics';
 export {
     builtinSkins,
     builtinSkinIds,

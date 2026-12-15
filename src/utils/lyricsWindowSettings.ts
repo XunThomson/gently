@@ -62,6 +62,18 @@ export function readLyricsWindowSettings(): LyricsWindowSettings {
 
 type Listener = (settings: LyricsWindowSettings) => void;
 const listeners = new Set<Listener>();
+let storageBound = false;
+
+function bindStorage() {
+    if (storageBound || typeof window === 'undefined') return;
+    if (typeof window.addEventListener !== 'function') return;
+    window.addEventListener('storage', (event) => {
+        if (event.key !== null && event.key !== LYRICS_SETTINGS_KEY) return;
+        const next = readLyricsWindowSettings();
+        for (const listener of listeners) listener(next);
+    });
+    storageBound = true;
+}
 
 /** 写设置并通知订阅者（主窗口的桥据此立刻把新观感推给歌词窗口） */
 export function writeLyricsWindowSettings(patch: Partial<LyricsWindowSettings>): LyricsWindowSettings {
@@ -76,8 +88,12 @@ export function writeLyricsWindowSettings(patch: Partial<LyricsWindowSettings>):
     return next;
 }
 
-/** 订阅设置变化；返回退订函数（桥用它把变化即时推过去，不必等 1s 心跳） */
+/**
+ * 订阅设置变化；返回退订函数（桥用它把变化即时推过去，不必等 1s 心跳）。
+ * 同时监听 storage 事件，让另一个窗口（未来的 pet 面板）写入后也能即时生效。
+ */
 export function subscribeLyricsWindowSettings(listener: Listener): () => void {
     listeners.add(listener);
+    bindStorage();
     return () => listeners.delete(listener);
 }

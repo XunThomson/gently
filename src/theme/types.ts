@@ -299,6 +299,22 @@ export interface ComponentTokens {
         translationFontSize: number;
         translationGap: number;
     };
+    /** 独立桌面歌词窗口的专属观感（与主窗口歌词页分开，但属于同一套主题令牌） */
+    desktopLyrics: {
+        lineFontSize: number;
+        translationFontSize: number;
+        nextFontSize: number;
+        hintFontSize: number;
+        metaFontSize: number;
+        /** 逐字展开时未唱到部分的透明度 */
+        inactiveOpacity: number;
+        /** 右上角控制按钮的默认透明度 */
+        controlsOpacity: number;
+        controlMinWidth: number;
+        controlHeight: number;
+        nextMaxWidth: string;
+        sourceMaxWidth: string;
+    };
     /** 迷你播放器（窗口小于断点后替换整个外壳） */
     miniPlayer: {
         padding: number;

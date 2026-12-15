@@ -1,9 +1,8 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, type CSSProperties} from 'react';
 import {useTranslation} from 'react-i18next';
 import {IconClose} from '../../components/ui/icon';
 import {DESKTOP_LYRICS_EVENTS, isHost, windowService} from '../../services';
 import {emitHostEvent, listenHostEvent} from '../../services/host';
-import {useTheme} from '../../theme';
 import {lyricLineProgress} from '../../utils/lyrics';
 import type {DesktopLyricsPayload} from './types';
 import {LyricsLineView, scaleStyle} from './LyricsLineView';
@@ -36,18 +35,12 @@ function readScale(): number {
  */
 export function DesktopLyricsApp() {
     const {t} = useTranslation();
-    const {mode, setMode} = useTheme();
     const [payload, setPayload] = useState<DesktopLyricsPayload | null>(null);
     const [scale, setScale] = useState(readScale);
     /** 当前行唱到的比例（0~1），只在开启逐字展开时用 */
     const [progress, setProgress] = useState(0);
     /** 收到载荷的本地时刻：用来按墙钟插值（不依赖主窗口再推） */
     const baseRef = useRef<{elapsed: number; at: number}>({elapsed: 0, at: 0});
-
-    /* 独立 WebView 不会自动跟随主窗口的主题：跟着同步过来的 mode 切换 */
-    useEffect(() => {
-        if (payload?.themeMode && payload.themeMode !== mode) setMode(payload.themeMode);
-    }, [payload?.themeMode, mode, setMode]);
 
     useEffect(() => {
         if (!isHost()) return;
@@ -120,6 +113,14 @@ export function DesktopLyricsApp() {
             className={styles.window}
             data-bg={payload?.background ?? 'solid'}
             data-tauri-drag-region="deep"
+            style={
+                payload
+                    ? ({
+                          ...payload.themeVars,
+                          colorScheme: payload.themeScheme,
+                      } as CSSProperties)
+                    : undefined
+            }
         >
             <div className={styles.controls}>
                 <button
@@ -153,11 +154,11 @@ export function DesktopLyricsApp() {
 
             <div className={styles.body}>
                 {!payload || (!payload.playing && !payload.title) ? (
-                    <p className={styles.hint} style={scaleStyle('--font-size-base', scale)}>
+                    <p className={styles.hint} style={scaleStyle('--desktop-lyrics-hint-font-size', scale)}>
                         {t('desktopLyrics.notPlaying')}
                     </p>
                 ) : empty ? (
-                    <p className={styles.hint} style={scaleStyle('--font-size-base', scale)}>
+                    <p className={styles.hint} style={scaleStyle('--desktop-lyrics-hint-font-size', scale)}>
                         {t('desktopLyrics.noLyrics')}
                     </p>
                 ) : (
@@ -170,7 +171,7 @@ export function DesktopLyricsApp() {
                             scale={scale}
                         />
                         {nextLine && (
-                            <p className={styles.next} style={scaleStyle('--font-size-sm', scale)}>
+                            <p className={styles.next} style={scaleStyle('--desktop-lyrics-next-font-size', scale)}>
                                 {nextLine}
                             </p>
                         )}

@@ -303,6 +303,19 @@ export function buildCssVars(config: ThemeConfig, scheme: ColorScheme): CssVarMa
         '--lyrics-translation-font-size': px(c.lyrics.translationFontSize),
         '--lyrics-translation-gap': px(c.lyrics.translationGap),
 
+        /* ---------- 组件：桌面歌词窗口 ---------- */
+        '--desktop-lyrics-line-font-size': px(c.desktopLyrics.lineFontSize),
+        '--desktop-lyrics-translation-font-size': px(c.desktopLyrics.translationFontSize),
+        '--desktop-lyrics-next-font-size': px(c.desktopLyrics.nextFontSize),
+        '--desktop-lyrics-hint-font-size': px(c.desktopLyrics.hintFontSize),
+        '--desktop-lyrics-meta-font-size': px(c.desktopLyrics.metaFontSize),
+        '--desktop-lyrics-inactive-opacity': String(c.desktopLyrics.inactiveOpacity),
+        '--desktop-lyrics-controls-opacity': String(c.desktopLyrics.controlsOpacity),
+        '--desktop-lyrics-control-min-width': px(c.desktopLyrics.controlMinWidth),
+        '--desktop-lyrics-control-height': px(c.desktopLyrics.controlHeight),
+        '--desktop-lyrics-next-max-width': c.desktopLyrics.nextMaxWidth,
+        '--desktop-lyrics-source-max-width': c.desktopLyrics.sourceMaxWidth,
+
         /* ---------- 组件：迷你播放器 ---------- */
         '--mini-player-padding': px(c.miniPlayer.padding),
         '--mini-player-header-height': px(c.miniPlayer.headerHeight),

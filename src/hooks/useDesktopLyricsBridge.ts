@@ -1,12 +1,13 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useMemo, useRef} from 'react';
 import {activeLyricIndex} from '../utils/lyrics';
 import {isMobilePlatform} from '../utils/platform';
 import {DESKTOP_LYRICS_EVENTS, isHost} from '../services';
 import {emitHostEvent, listenHostEvent} from '../services/host';
 import {useActions, usePlayerState, useSelect} from '../store';
 import type {PlayerState} from '../store/types';
+import {desktopLyricsThemeVars, useTheme} from '../theme';
 import type {ThemeMode} from '../theme';
-import type {DesktopLyricsPayload} from '../widgets/desktop-lyrics/types';
+import type {DesktopLyricsPayload, DesktopLyricsTheme} from '../widgets/desktop-lyrics/types';
 import {
     DEFAULT_LYRICS_WINDOW_SETTINGS,
     readLyricsWindowSettings,
@@ -22,6 +23,7 @@ export function desktopLyricsPayload(
     player: PlayerState,
     themeMode: ThemeMode = 'light',
     settings: LyricsWindowSettings = DEFAULT_LYRICS_WINDOW_SETTINGS,
+    theme?: DesktopLyricsTheme,
 ): DesktopLyricsPayload {
     const elapsed = player.elapsed + player.lyricsOffset;
     const active = activeLyricIndex(player.lyrics, elapsed);
@@ -40,6 +42,13 @@ export function desktopLyricsPayload(
         empty: player.lyrics.length === 0,
         source: player.lyricsSource?.sourceName ?? '',
         themeMode,
+        ...(theme
+            ? {
+                  themePresetId: theme.presetId,
+                  themeScheme: theme.scheme,
+                  themeVars: theme.vars,
+              }
+            : {}),
         elapsed,
         lineStart,
         lineEnd,
@@ -59,10 +68,18 @@ export function useDesktopLyricsBridge(): void {
     const player = usePlayerState();
     const {setDesktopLyricsOpen} = useActions().ui;
     const themeMode = useSelect((state) => state.ui.themeMode);
+    const {config, scheme, presetId} = useTheme();
+    const themeVars = useMemo(() => desktopLyricsThemeVars(config, scheme), [config, scheme]);
+    const theme = useMemo<DesktopLyricsTheme>(
+        () => ({presetId, scheme, vars: themeVars}),
+        [presetId, scheme, themeVars],
+    );
 
     const settings = readLyricsWindowSettings();
-    const payloadRef = useRef<DesktopLyricsPayload>(desktopLyricsPayload(player, themeMode, settings));
-    payloadRef.current = desktopLyricsPayload(player, themeMode, settings);
+    const payloadRef = useRef<DesktopLyricsPayload>(
+        desktopLyricsPayload(player, themeMode, settings, theme),
+    );
+    payloadRef.current = desktopLyricsPayload(player, themeMode, settings, theme);
 
     const currentId = player.current?.id ?? '';
     const active = activeLyricIndex(player.lyrics, player.elapsed + player.lyricsOffset);
@@ -117,5 +134,6 @@ export function useDesktopLyricsBridge(): void {
         player.lyricsOffset,
         source,
         themeMode,
+        theme,
     ]);
 }

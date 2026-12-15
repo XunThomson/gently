@@ -49,7 +49,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    opacity: 0.55;
+    opacity: var(--desktop-lyrics-controls-opacity);
     transition: opacity var(--motion-fast);
 }
 
@@ -61,8 +61,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 26px;
-    height: 22px;
+    min-width: var(--desktop-lyrics-control-min-width);
+    height: var(--desktop-lyrics-control-height);
     padding: 0 var(--space-1);
     border: 0;
     border-radius: var(--radius-md);
@@ -93,7 +93,7 @@
 .line {
     position: relative;
     margin: 0;
-    font-size: var(--font-size-3xl);
+    font-size: var(--desktop-lyrics-line-font-size);
     font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-tight);
     color: var(--text-primary);
@@ -106,7 +106,7 @@
 /* 逐字展开：底层「未唱到」用弱化色，上层按进度裁出来用主文字色 */
 .lineIdle {
     color: var(--lyrics-inactive-color);
-    opacity: 0.75;
+    opacity: var(--desktop-lyrics-inactive-opacity);
 }
 
 .lineSweep {
@@ -120,24 +120,24 @@
 .translation {
     display: block;
     margin-top: var(--space-1);
-    font-size: var(--font-size-base);
+    font-size: var(--desktop-lyrics-translation-font-size);
     font-weight: var(--font-weight-normal);
     color: var(--text-secondary);
 }
 
 .next {
     margin: 0;
-    max-width: 90%;
+    max-width: var(--desktop-lyrics-next-max-width);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--font-size-sm);
+    font-size: var(--desktop-lyrics-next-font-size);
     color: var(--text-tertiary);
 }
 
 .hint {
     margin: 0;
-    font-size: var(--font-size-base);
+    font-size: var(--desktop-lyrics-hint-font-size);
     color: var(--text-tertiary);
 }
 
@@ -147,7 +147,7 @@
     justify-content: space-between;
     gap: var(--space-3);
     min-height: 1.2em;
-    font-size: var(--font-size-xs);
+    font-size: var(--desktop-lyrics-meta-font-size);
     color: var(--text-tertiary);
 }
 
@@ -159,7 +159,7 @@
 
 .source {
     flex: none;
-    max-width: 45%;
+    max-width: var(--desktop-lyrics-source-max-width);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
