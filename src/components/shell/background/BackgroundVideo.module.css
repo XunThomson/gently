@@ -10,7 +10,10 @@
 }
 
 .visible {
-    animation: layerIn var(--motion-slow) var(--ease) both;
+    /* 先给最终的 opacity，再由动画做 0 → 1 的过渡；动画声明失败时背景也不会永久隐身。
+       `--motion-slow` 自带 timing function，不能再叠加 `--ease`，否则整个 animation 非法。 */
+    opacity: 1;
+    animation: layerIn var(--motion-slow) both;
 }
 
 @keyframes layerIn {

@@ -12,20 +12,23 @@ import {
     TextArea,
     TextInput,
     ToggleField,
-} from '..';
-import {appConfig} from '../../config/app.config';
-import {useConfirm} from '../../hooks/useConfirm';
-import {backgroundService} from '../../services';
-import {useActions, useSelect} from '../../store';
-import {useTheme} from '../../theme';
-import {createBackgroundPreset} from '../../utils/backgroundSettings';
-import {parseExternalBackgroundPreset, exportExternalBackgroundPreset} from '../../utils/backgroundPreset';
-import {formatBytes} from '../../utils/helpers';
-import {isMobilePlatform} from '../../utils/platform';
+} from '../../../design';
+import {appConfig} from '../../../config/app.config';
+import {useConfirm} from '../../../hooks/useConfirm';
+import {backgroundService} from '../../../services';
+import {useActions, useSelect} from '../../../store';
+import {useTheme} from '../../../theme';
+import {createBackgroundPreset} from '../../../utils/backgroundSettings';
+import {parseExternalBackgroundPreset, exportExternalBackgroundPreset} from '../../../utils/backgroundPreset';
+import {formatBytes} from '../../../utils/helpers';
+import {isMobilePlatform} from '../../../utils/platform';
 import styles from './background.module.css';
 
 /**
- * 设置页「动态背景」卡片（P1：本地视频 / 静态单文件网页 + 展示参数预设）。
+ * 主题页「动态背景」面板（P1：本地视频 / 静态单文件网页 + 展示参数预设）。
+ *
+ * 从设置页迁出：背景的素材、构图、透明度和展示预设属于主题系统；
+ * 只有「减少动态效果时是否仍然播放」这类系统行为留在设置页。
  *
  * 素材不经过核心：用户通过 WebView 的文件选择器选本地文件，服务层校验后
  * 存 IndexedDB；localStorage 只保存元数据/参数/预设。这样不需要新增文件系统权限、
@@ -34,14 +37,13 @@ import styles from './background.module.css';
  * 网页只接受静态 HTML/CSS：脚本和外链在 iframe sandbox + CSP 下不会执行，
  * 带 JS / 多文件的 Web 壁纸需要独立 WebView + 导航拦截，见 docs/GOTCHAS.md #14。
  */
-export function BackgroundCard() {
+export function ThemeBackgroundPanel() {
     const {t} = useTranslation();
     const {config} = useTheme();
     const background = useSelect((state) => state.ui.background);
     const {
         setBackgroundEnabled,
         setBackgroundKind,
-        setBackgroundPlayWhenReducedMotion,
         setBackgroundAsset,
         setBackgroundWeb,
         setBackgroundOptions,
@@ -322,20 +324,6 @@ export function BackgroundCard() {
                 checked={background.enabled}
                 onChange={setBackgroundEnabled}
             />
-
-            <ChoiceField
-                label={t('page.background.reducedMotionSetting')}
-                value={background.playWhenReducedMotion ? 'play' : 'respect'}
-                onChange={(value) => setBackgroundPlayWhenReducedMotion(value === 'play')}
-                options={[
-                    {
-                        value: 'respect',
-                        label: t('page.background.reducedMotionRespect'),
-                    },
-                    {value: 'play', label: t('page.background.reducedMotionPlay')},
-                ]}
-            />
-            <Hint>{t('page.background.reducedMotionHint')}</Hint>
 
             <Field label={t('page.background.current')}>
                 {background.kind === 'web' ? (
@@ -656,4 +644,4 @@ export function BackgroundCard() {
     );
 }
 
-export default BackgroundCard;
+export default ThemeBackgroundPanel;

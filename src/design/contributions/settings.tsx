@@ -1,6 +1,5 @@
 import {useCallback, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {useNavigate} from 'react-router';
 import {
     ActionRow,
     BadgeCell,
@@ -8,7 +7,6 @@ import {
     ChoiceField,
     Field,
     Hint,
-    LyricsWindowAppearanceFields,
     PathField,
     RangeField,
     Section,
@@ -24,34 +22,30 @@ import {catalogService, isTauriHost, windowService} from '../../services';
 import {useActions, usePluginState, useSelect} from '../../store';
 import {resetPersistedUi} from '../../store/persist';
 import {useTheme} from '../../theme';
-import type {ThemeMode} from '../../theme';
 import type {DownloadQualityFallback, SourceDisplayMode, SourceFilterStyle, TrackQuality} from '../../types';
 import {QUALITIES_DESC, qualityLabelKey} from '../../utils/quality';
-import {BackgroundCard} from './background-card';
 import {HomePageCard} from './home-page-card';
-import {WallpaperAssistant} from './wallpaper-assistant';
 import {BackupCard} from './backup-card';
 import {CacheSettings} from './cache-settings';
 import {DataDirCard} from './data-dir-card';
 import {DiagnosticsCard} from './diagnostics-card';
-import backgroundStyles from './background.module.css';
 import sectionPartStyles from './section-parts.module.css';
 
-const THEME_MODES: ThemeMode[] = ['light', 'dark', 'system'];
 const DISPLAY_MODES: SourceDisplayMode[] = ['aggregate', 'perSource'];
 const FILTER_STYLES: SourceFilterStyle[] = ['tabs', 'drawer'];
 
 /**
  * 设置页内置分区的槽位贡献。
  *
- * 9 个内置分区全部通过 settings.sections 渲染，分区内部统一使用设计系统的
+ * 10 个内置分区全部通过 settings.sections 渲染，分区内部统一使用设计系统的
  * Section / Field / Hint / ActionRow 等控件。
+ *
+ * 主题、背景外观与歌词窗口观感已迁到主题页；这里只保留与主题无关的行为、
+ * 数据与交互偏好，避免两个入口都能改同一套主题状态。
  */
 
-function AppearanceSection({mobile}: {mobile: boolean}) {
+function GeneralSection({mobile}: {mobile: boolean}) {
     const {t, i18n} = useTranslation();
-    const navigate = useNavigate();
-    const {mode, setMode, presetId, skins, setPreset} = useTheme();
     const confirmDestructive = useSelect((s) => s.ui.confirmDestructive);
     const screenDim = useSelect((s) => s.ui.screenDim);
     const discoverAutoPreview = useSelect((s) => s.ui.discoverAutoPreview);
@@ -60,35 +54,10 @@ function AppearanceSection({mobile}: {mobile: boolean}) {
 
     return (
         <Section
-            id="appearance"
-            title={t('page.setting.appearanceGroup')}
-            description={t('page.setting.appearanceGroupHint')}
+            id="general"
+            title={t('page.setting.generalGroup')}
+            description={t('page.setting.generalGroupHint')}
         >
-            <ChoiceField
-                label={t('page.setting.themeMode')}
-                value={mode}
-                onChange={(value) => setMode(value as ThemeMode)}
-                options={THEME_MODES.map((value) => ({
-                    value,
-                    label: t(`page.setting.theme${value[0].toUpperCase()}${value.slice(1)}`),
-                }))}
-            />
-
-            {/* 主题市场与这里共用 useTheme 的 skins/当前预设；设置页直接切预设，
-                不再只能看一个只读名字再去另一个页面选择。 */}
-            <ChoiceField
-                label={t('page.setting.themePreset')}
-                value={presetId}
-                onChange={setPreset}
-                options={skins.map((skin) => ({value: skin.id, label: skin.name}))}
-            />
-
-            <ActionRow>
-                <Button size="sm" variant="ghost" onClick={() => navigate('/theme')}>
-                    {t('page.setting.openThemeMarket')}
-                </Button>
-            </ActionRow>
-
             <ChoiceField
                 label={t('page.setting.language')}
                 value={currentLang}
@@ -152,9 +121,10 @@ function LyricsSection() {
 }
 
 /**
- * 桌面歌词窗口的设置项（锁定 / 背景 / 逐字展开）。
- * 锁定（点击穿透）的状态持久化在 localStorage，解锁只能在这里——
+ * 桌面歌词窗口的锁定行为（点击穿透）。
+ * 锁定状态持久化在 localStorage，解锁只能在这里——
  * 锁定后歌词窗口自己收不到点击，靠它自己的按钮解锁是死路。
+ * 背景/逐字展开等观感已迁到主题页，由共享的 LyricsWindowAppearanceFields 管理。
  */
 function LyricsSettingsFields() {
     const {t} = useTranslation();
@@ -168,21 +138,17 @@ function LyricsSettingsFields() {
     }, []);
 
     return (
-        <>
-            <Field label={t('page.setting.lyricsLock')} hint={t('page.setting.lyricsLockHint')}>
-                <UnderlineRadioGroup
-                    name="lyrics-lock"
-                    value={lyricsLocked ? 'lock' : 'free'}
-                    onChange={(value) => void setLyricsLocked(value === 'lock')}
-                    options={[
-                        {value: 'free', label: t('page.setting.lyricsLockOff')},
-                        {value: 'lock', label: t('page.setting.lyricsLockOn')},
-                    ]}
-                />
-            </Field>
-            {/* 歌词窗口观感字段抽成了公共控件，未来 pet 控制面板可直接复用 */}
-            <LyricsWindowAppearanceFields/>
-        </>
+        <Field label={t('page.setting.lyricsLock')} hint={t('page.setting.lyricsLockHint')}>
+            <UnderlineRadioGroup
+                name="lyrics-lock"
+                value={lyricsLocked ? 'lock' : 'free'}
+                onChange={(value) => void setLyricsLocked(value === 'lock')}
+                options={[
+                    {value: 'free', label: t('page.setting.lyricsLockOff')},
+                    {value: 'lock', label: t('page.setting.lyricsLockOn')},
+                ]}
+            />
+        </Field>
     );
 }
 
@@ -414,6 +380,30 @@ function PetSection({mobile}: {mobile: boolean}) {
     );
 }
 
+/**
+ * 背景的系统行为：是否跟随系统减少动态效果。背景素材、构图与展示参数在主题页。
+ */
+function BackgroundBehaviorFields() {
+    const {t} = useTranslation();
+    const playWhenReducedMotion = useSelect((s) => s.ui.background.playWhenReducedMotion);
+    const {setBackgroundPlayWhenReducedMotion} = useActions().ui;
+
+    return (
+        <>
+            <ChoiceField
+                label={t('page.background.reducedMotionSetting')}
+                value={playWhenReducedMotion ? 'play' : 'respect'}
+                onChange={(value) => setBackgroundPlayWhenReducedMotion(value === 'play')}
+                options={[
+                    {value: 'respect', label: t('page.background.reducedMotionRespect')},
+                    {value: 'play', label: t('page.background.reducedMotionPlay')},
+                ]}
+            />
+            <Hint>{t('page.background.reducedMotionHint')}</Hint>
+        </>
+    );
+}
+
 function BackgroundSection({mobile}: {mobile: boolean}) {
     const {t} = useTranslation();
     return (
@@ -422,9 +412,13 @@ function BackgroundSection({mobile}: {mobile: boolean}) {
             title={t('page.setting.backgroundGroup')}
             description={t('page.setting.backgroundGroupHint')}
         >
-            <BackgroundCard/>
-            <div className={backgroundStyles.blockDivider}/>
-            {mobile ? <HomePageCard/> : <WallpaperAssistant/>}
+            <BackgroundBehaviorFields/>
+            {mobile && (
+                <>
+                    <div className={sectionPartStyles.blockDivider}/>
+                    <HomePageCard/>
+                </>
+            )}
         </Section>
     );
 }
@@ -527,11 +521,11 @@ export function registerSettingsContributions(): () => void {
         register(
             {
                 name: 'settings.sections',
-                id: 'appearance',
+                id: 'general',
                 order: 10,
-                meta: {titleKey: 'page.setting.appearanceGroup'},
+                meta: {titleKey: 'page.setting.generalGroup'},
             },
-            AppearanceSection,
+            GeneralSection,
         ),
         register(
             {

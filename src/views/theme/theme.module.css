@@ -1,5 +1,23 @@
-/* 主题市场：工具条 + 标签筛选 + 卡片网格 + 皮肤预览。
+/* 主题与外观中心：模式、预设、背景与歌词窗口外观统一放在分区卡里。
    尺寸 / 颜色 / 动效均来自主题 token，色块颜色来自皮肤数据。 */
+
+.sections {
+    display: flex;
+    flex-direction: column;
+    gap: var(--view-gap);
+}
+
+.skinToolbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+}
+
+.divider {
+    height: 1px;
+    background: var(--border-subtle);
+}
 
 .search {
     height: var(--search-box-height);

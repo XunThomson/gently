@@ -1,10 +1,13 @@
 import {
     Button,
+    ChoiceField,
     EmptyState,
     IconTrash,
     Input,
+    LyricsWindowAppearanceFields,
     Page,
     Pressable,
+    Section,
     TextArea,
     UnderlineRadioGroup,
 } from '../../design';
@@ -16,27 +19,41 @@ import {useSkinBackground} from '../../hooks/useSkinBackground';
 import {errorText} from '../../i18n/errors';
 import {coreSystem, isHost, skinService} from '../../services';
 import {useTheme} from '../../theme';
-import type {ThemeSkin} from '../../theme';
+import type {ThemeMode, ThemeSkin} from '../../theme';
 import {copyText} from '../../utils/clipboard';
 import {downloadTextFile} from '../../utils/downloadFile';
 import {matchesQuery} from '../../utils/helpers';
 import {backgroundKindOfFile, pickSkinPackageFiles} from '../../utils/skinPackage';
 import {isMobilePlatform} from '../../utils/platform';
+import {ThemeBackgroundPanel} from './components/background-panel';
+import {WallpaperAssistant} from './components/wallpaper-assistant';
 import styles from './theme.module.css';
 
 /** 导入 / 删除后的提示停留时长 */
 const STATUS_TIMEOUT = 2500;
 
+const THEME_MODES: ThemeMode[] = ['light', 'dark', 'system'];
+
 /**
- * 主题市场（皮肤市场）：浏览 / 搜索 / 标签筛选内置与自定义皮肤，
- * 并支持导入、导出、删除皮肤。
+ * 主题与外观中心：明暗模式、主题预设（导入/导出/删除）、动态背景、
+ * 网页壁纸准备助手与桌面歌词窗口外观。
  *
- * 皮肤状态集中在 `ThemeProvider`（store 的 ui 切片），本视图只保留
- * 搜索词 / 选中标签 / 临时提示三类局部交互状态。
+ * 设置页只保留语言、系统行为和交互偏好；所有主题状态仍集中在
+ * `ThemeProvider`（store 的 ui 切片），本视图只保留搜索词 / 标签 / 临时提示。
  */
 export default function ThemeView() {
     const {t} = useTranslation();
-    const {presetId, setPreset, skins, skin, installSkin, removeSkin, exportSkin} = useTheme();
+    const {
+        mode,
+        setMode,
+        presetId,
+        setPreset,
+        skins,
+        skin,
+        installSkin,
+        removeSkin,
+        exportSkin,
+    } = useTheme();
     const confirm = useConfirm();
 
     const [query, setQuery] = useState('');
@@ -260,38 +277,56 @@ export default function ThemeView() {
     };
 
     return (
-        <Page
-            title={t('page.theme.title')}
-            subtitle={t('page.theme.subtitle')}
-            toolbar={
-                <>
-                    <Input
-                        className={styles.search}
-                        type="search"
-                        value={query}
-                        placeholder={t('skin.searchPlaceholder')}
-                        aria-label={t('skin.searchPlaceholder')}
-                        onChange={(event) => setQuery(event.target.value)}
+        <Page title={t('page.theme.title')} subtitle={t('page.theme.subtitle')}>
+            <div className={styles.sections}>
+                <Section
+                    id="theme-mode"
+                    title={t('page.theme.modeTitle')}
+                    description={t('page.theme.modeHint')}
+                >
+                    <ChoiceField
+                        label={t('page.theme.modeLabel')}
+                        value={mode}
+                        onChange={(value) => setMode(value as ThemeMode)}
+                        options={THEME_MODES.map((value) => ({
+                            value,
+                            label: t(`page.theme.mode${value[0].toUpperCase()}${value.slice(1)}`),
+                        }))}
                     />
-                    <Button size="sm" onClick={() => setImporting((prev) => !prev)}>
-                        {importing ? t('skin.close') : t('skin.import')}
-                    </Button>
-                    <Button size="sm" onClick={handleExport}>
-                        {t('skin.export')}
-                    </Button>
-                    <Input
-                        ref={fileRef}
-                        className={styles.fileInput}
-                        type="file"
-                        /* 主题包：一个 JSON（必需）+ 一个背景素材（可选，视频或单文件网页） */
-                        multiple
-                        accept=".json,application/json,.mp4,.webm,.m4v,.ogg,.html,.htm"
-                        onChange={handleImport}
-                    />
-                </>
-            }
-        >
-            {status && <p className={styles.status}>{status}</p>}
+                </Section>
+
+                <Section
+                    id="theme-presets"
+                    title={t('page.theme.presetsTitle')}
+                    description={t('page.theme.presetsHint')}
+                >
+                    <div className={styles.skinToolbar}>
+                        <Input
+                            className={styles.search}
+                            type="search"
+                            value={query}
+                            placeholder={t('skin.searchPlaceholder')}
+                            aria-label={t('skin.searchPlaceholder')}
+                            onChange={(event) => setQuery(event.target.value)}
+                        />
+                        <Button size="sm" onClick={() => setImporting((prev) => !prev)}>
+                            {importing ? t('skin.close') : t('skin.import')}
+                        </Button>
+                        <Button size="sm" onClick={handleExport}>
+                            {t('skin.export')}
+                        </Button>
+                        <Input
+                            ref={fileRef}
+                            className={styles.fileInput}
+                            type="file"
+                            /* 主题包：一个 JSON（必需）+ 一个背景素材（可选，视频或单文件网页） */
+                            multiple
+                            accept=".json,application/json,.mp4,.webm,.m4v,.ogg,.html,.htm"
+                            onChange={handleImport}
+                        />
+                    </div>
+
+                    {status && <p className={styles.status}>{status}</p>}
 
             {/* ---------- 导入面板：粘贴 JSON / 粘贴路径 / 原生选择器 ---------- */}
             {importing && (
@@ -451,6 +486,32 @@ export default function ThemeView() {
                     })}
                 </div>
             )}
+                </Section>
+
+                <Section
+                    id="theme-background"
+                    title={t('page.theme.backgroundTitle')}
+                    description={t('page.theme.backgroundHint')}
+                >
+                    <ThemeBackgroundPanel/>
+                    {!mobile && (
+                        <>
+                            <div className={styles.divider}/>
+                            <WallpaperAssistant/>
+                        </>
+                    )}
+                </Section>
+
+                {!mobile && (
+                    <Section
+                        id="theme-lyrics"
+                        title={t('page.theme.lyricsTitle')}
+                        description={t('page.theme.lyricsHint')}
+                    >
+                        <LyricsWindowAppearanceFields/>
+                    </Section>
+                )}
+            </div>
         </Page>
     );
 }

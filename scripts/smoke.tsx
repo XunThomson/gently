@@ -478,7 +478,7 @@ function render(name: string, node: ReactNode, initialPath?: string): void {
 /** 这些前缀下的键由模板字符串拼接而成，无法按字面量检索 */
 const DYNAMIC_PREFIXES = [
     'page.download.status.',
-    'page.setting.theme',
+    'page.theme.mode',
     'language.',
     // utils/quality.ts 的 qualityLabelKey() 按档位拼接
     'quality.',
@@ -635,6 +635,19 @@ async function main(): Promise<void> {
 
     /* ---------------- CSS token ---------------- */
     checkCssTokens();
+    {
+        const backgroundLayerCss = readFileSync(
+            path.join('src', 'components', 'shell', 'background', 'BackgroundVideo.module.css'),
+            'utf8',
+        );
+        const visibleBlock = backgroundLayerCss.match(/\.visible\s*\{([^}]*)\}/)?.[1] ?? '';
+        check(
+            'background: 可见层同时有 opacity 兜底，淡入动画不叠加两个 timing function',
+            /opacity:\s*1\s*;/.test(visibleBlock) &&
+                !/animation:[^;]*var\(--motion-slow\)[^;]*var\(--ease\)/.test(backgroundLayerCss),
+            visibleBlock,
+        );
+    }
 
     /* ---------------- 主题 ---------------- */
     const light = buildCssVars(themeConfig, 'light');    const dark = buildCssVars(themeConfig, 'dark');
@@ -4016,8 +4029,10 @@ async function main(): Promise<void> {
             settingHtml.includes('id="lyrics"') &&
                 settingHtml.includes(i18n.t('page.setting.lyricsAutoSearch')) &&
                 settingHtml.includes(i18n.t('nav.ranking')) &&
-                settingHtml.includes(i18n.t('page.setting.themePreset')) &&
-                settingHtml.indexOf('id="appearance"') < settingHtml.indexOf('id="lyrics"') &&
+                settingHtml.includes(i18n.t('page.setting.generalGroup')) &&
+                settingHtml.includes(i18n.t('page.background.reducedMotionSetting')) &&
+                !settingHtml.includes(i18n.t('page.theme.modeTitle')) &&
+                settingHtml.indexOf('id="general"') < settingHtml.indexOf('id="lyrics"') &&
                 settingHtml.indexOf('id="lyrics"') < settingHtml.indexOf('id="playback"') &&
                 settingHtml.indexOf('id="playback"') < settingHtml.indexOf('id="source"') &&
                 settingHtml.indexOf('id="source"') < settingHtml.indexOf('id="download"') &&
@@ -4142,6 +4157,33 @@ async function main(): Promise<void> {
         check('slots: 未注册 root 时宿主渲染失败', missingRootError.includes('root'));
     }
     render('ThemeView', <ThemeView/>);
+    {
+        const themeHtml = renderToString(
+            <MemoryRouter initialEntries={['/theme']}>
+                <ThemeProvider>
+                    <SlotScope allowed={ALL_SLOT_NAMES}>
+                        <ThemeView/>
+                    </SlotScope>
+                </ThemeProvider>
+            </MemoryRouter>,
+        );
+        check(
+            '主题页：模式/预设/背景/歌词窗口外观统一渲染，设置页只留系统行为',
+            themeHtml.includes('id="theme-mode"') &&
+                themeHtml.includes('id="theme-presets"') &&
+                themeHtml.includes('id="theme-background"') &&
+                themeHtml.includes('id="theme-lyrics"') &&
+                themeHtml.includes(i18n.t('page.theme.modeTitle')) &&
+                themeHtml.includes(i18n.t('page.theme.presetsTitle')) &&
+                themeHtml.includes(i18n.t('page.theme.backgroundTitle')) &&
+                themeHtml.includes(i18n.t('page.theme.lyricsTitle')) &&
+                themeHtml.includes(i18n.t('page.background.kind')) &&
+                themeHtml.includes(i18n.t('page.background.enabled')) &&
+                themeHtml.includes(i18n.t('page.setting.lyricsBackground')) &&
+                themeHtml.includes(i18n.t('page.setting.lyricsSweep')) &&
+                !themeHtml.includes(i18n.t('page.background.reducedMotionSetting')),
+        );
+    }
     render('FavoritesView', <FavoritesView/>);
     /* 源收藏：浏览器里没有核心 → 不出现任何源，只给一句说明（不拿演示数据冒充收藏夹） */
     render('SourceFavorites（浏览器模式）', <SourceFavorites/>);

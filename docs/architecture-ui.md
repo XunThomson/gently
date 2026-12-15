@@ -51,10 +51,10 @@ theme.config.json          presets.json                app.config.ts
 | 入口 | 图标 | 作用 | 状态 |
 |---|---|---|---|
 | 明暗背景 | 灯泡 | light ⇄ dark 一键切换 | `ui.themeMode` |
-| 主题市场 | 调色板 → `/theme` | 选择配色预设（品牌色 + 可选配色板） | `ui.themePresetId` |
+| 主题与外观 | 调色板 → `/theme` | 模式、预设、背景、歌词窗口外观 | `ui.themePresetId` |
 
 `ui.themeMode` 与 `ui.themePresetId` 通过 `store/persist.ts` 落到 localStorage，
-`applyInitialTheme()` 在 React 挂载前读取并注入，避免首屏闪烁。设置页的主题区与 `/theme` 共用同一份 `useTheme` 状态，设置页也可直接切换预设；工具栏仍保留灯泡与调色板两个入口。
+`applyInitialTheme()` 在 React 挂载前读取并注入，避免首屏闪烁。主题相关内容统一放在主题页（模式/预设/背景/歌词窗口外观），设置页只保留与主题无关的行为、数据与系统设置；工具栏仍保留灯泡与调色板两个入口。
 
 ### 动态背景与「玻璃化」外壳
 
@@ -82,10 +82,10 @@ html[data-video-bg='on'] { --surface-chrome: var(--bg-surface-translucent); }
 并在 `prefers-reduced-motion: reduce` 下自动关闭视频。
 内容表面（搜索框、标签、主题卡片及卡片标签）走 `--surface-content*`；
 抽屉/浮层（SourcePicker / SourceFilter 菜单、播放队列/功能 Panel、搜索建议、收藏夹选择器、
-歌词工具抽屉）走独立的 `--surface-drawer` 与 `--surface-drawer-blur`，两者可在设置页分别调整。
+歌词工具抽屉）走独立的 `--surface-drawer` 与 `--surface-drawer-blur`，两者可在主题页背景面板分别调整。
 只有表面背景变化，文字/图标保持清晰。
 
-**用户视频 / 静态网页（P1）**：设置页 `BackgroundCard` 让用户通过 WebView 文件选择器导入
+**用户视频 / 静态网页（P1）**：主题页 `ThemeBackgroundPanel` 让用户通过 WebView 文件选择器导入
 mp4 / webm / m4v / ogg；`backgroundService` 校验类型与大小后把 Blob 存 IndexedDB，
 localStorage 只保存元数据、展示参数和预设。`kind` 选择视频或网页：视频缺省回退内置 `bgc.mp4`，
 网页只接受**单文件静态 HTML/CSS**，同样存 IndexedDB 的 `pages` store。
@@ -100,7 +100,7 @@ localStorage 只保存元数据、展示参数和预设。`kind` 选择视频或
 iframe 沙箱挡不住脚本自我导航到外网，需要独立 WebView + 导航拦截；
 `.pkg/.tex` 解析、RePKG 等外部工具同样不做。
 
-**壁纸准备助手（R86）**：`src/design/contributions/wallpaper-assistant.tsx` 让用户通过
+**壁纸准备助手（R86）**：`src/views/theme/components/wallpaper-assistant.tsx` 让用户通过
 `<input webkitdirectory>` 选择静态网页目录，`utils/wallpaperInline.ts` 在浏览器内
 把本机 CSS/图片/字体内联成 data URI；脚本、iframe/object/embed/form、`meta`/`base`、
 外部资源、`srcset`、`@import` 全部移除。结果可直接交给 `backgroundService.saveWeb`
@@ -215,7 +215,7 @@ views/
 | `/search?q=` | 搜索结果 | 顶栏搜索提交（URL 即状态，可分享 / 刷新） |
 | `/now-playing` | 歌词页（桌面：居中歌词 + 右上角图标栏；手机：全屏歌词 + 底部操作/进度/传输） | 播放条封面 / 曲名 / 手机播放条主体 |
 | `/immersion` | 沉浸页（整页 Three.js 舞台 + 歌词叠层 + 左下触发钮唤起的 3D SAO 系统窗口） | 歌词页右上角黑胶图标 |
-| `/theme` | 主题市场 | 工具栏调色板按钮、设置页 |
+| `/theme` | 主题与外观 | 工具栏调色板按钮 |
 | `/setting` | 设置 | **仅**工具栏齿轮（侧边栏不再重复提供） |
 
 `hideInMenu: true` 的路由不会进入主菜单；冒烟测试对此有断言守护。

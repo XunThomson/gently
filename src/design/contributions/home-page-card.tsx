@@ -2,7 +2,7 @@ import {useTranslation} from 'react-i18next';
 import {ChoiceField, Hint} from '..';
 import {MOBILE_NAV_ENTRIES} from '../../config/mobileNav';
 import {useActions, useSelect} from '../../store';
-import styles from './background.module.css';
+import styles from './section-parts.module.css';
 
 /**
  * 移动端「主页」配置（仅手机形态展示）。

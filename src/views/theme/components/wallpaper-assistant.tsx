@@ -1,19 +1,19 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {ActionRow, Button, Field, FileInput, Hint, Select} from '..';
-import {appConfig} from '../../config/app.config';
-import {useConfirm} from '../../hooks/useConfirm';
-import {backgroundService} from '../../services';
-import {useActions} from '../../store';
-import {downloadTextFile} from '../../utils/downloadFile';
-import {formatBytes} from '../../utils/helpers';
+import {ActionRow, Button, Field, FileInput, Hint, Select} from '../../../design';
+import {appConfig} from '../../../config/app.config';
+import {useConfirm} from '../../../hooks/useConfirm';
+import {backgroundService} from '../../../services';
+import {useActions} from '../../../store';
+import {downloadTextFile} from '../../../utils/downloadFile';
+import {formatBytes} from '../../../utils/helpers';
 import {
     inlineWebWallpaper,
     MAX_INLINE_FILES,
     MAX_INLINE_INPUT_BYTES,
     normalizeWebPath,
     type InlineWebResult,
-} from '../../utils/wallpaperInline';
+} from '../../../utils/wallpaperInline';
 import styles from './background.module.css';
 
 /**
