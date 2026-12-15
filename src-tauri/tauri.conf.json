@@ -41,41 +41,6 @@
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "transparent": true
-      },
-      {
-        "label": "pet",
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding",
-        "url": "index.html?window=pet",
-        "transparent": true,
-        "title": "gently 宠物",
-        "width": 200,
-        "height": 160,
-        "visible": false,
-        "focus": false,
-        "resizable": false,
-        "decorations": false,
-        "shadow": false,
-        "alwaysOnTop": true,
-        "skipTaskbar": true
-      },
-      {
-        "label": "pet-panel",
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding",
-        "url": "index.html?window=pet-panel",
-        "transparent": true,
-        "title": "gently 宠物面板",
-        "width": 360,
-        "height": 520,
-        "minWidth": 320,
-        "minHeight": 360,
-        "center": true,
-        "visible": false,
-        "focus": true,
-        "resizable": true,
-        "decorations": false,
-        "shadow": false,
-        "alwaysOnTop": true,
-        "skipTaskbar": false
       }
     ],
     "security": {

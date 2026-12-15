@@ -239,9 +239,12 @@ function main(): void {
 
     app.whenReady().then(() => {
         installAppProtocol();
+        /* Pet 2.0 是开发态功能；生产 Vite 构建不产生宠物入口，Electron 宿主也不预建宠物窗口。 */
+        const includePetWindows = devServerUrl !== null;
         manager = new WindowManager({
             preload: preloadFile,
             devServerUrl,
+            includePetWindows,
             /* 主窗口关掉 = 退出应用：歌词/宠物是独立窗口，不能让进程变成退不掉的幽灵 */
             onMainClosed: () => app.quit(),
         });
@@ -250,7 +253,7 @@ function main(): void {
         registerIpc();
         manager.createAll();
         startCore();
-        petWatcher.start();
+        if (includePetWindows) petWatcher.start();
     });
 
     app.on('window-all-closed', () => app.quit());

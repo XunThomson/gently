@@ -1,5 +1,5 @@
 /**
- * Electron 窗口注册表：与 `src-tauri/tauri.conf.json` 的四个窗口一一对应。
+ * Electron 窗口注册表：开发态与 Tauri 的四个窗口对应；生产只创建 main / desktop-lyrics。
  *
  * 坐标约定：Electron 全程用 **DIP/CSS 像素**；`services/host/window.ts` 的 Electron
  * 适配层把 `scaleFactor()` 固定回报 1，因此前端「CSS 像素 × scaleFactor」的数学
@@ -77,6 +77,8 @@ export interface WindowManagerOptions {
     /** `null` = 生产形态，加载 `gently://app/`（自定义协议） */
     devServerUrl: string | null;
     onMainClosed: () => void;
+    /** 开发态宠物窗口（默认创建；生产构建由 entry 传 false，避免预置 Pet 2.0 窗口）。 */
+    includePetWindows?: boolean;
 }
 
 export class WindowManager {
@@ -85,7 +87,9 @@ export class WindowManager {
     constructor(private readonly options: WindowManagerOptions) {}
 
     createAll(): void {
+        const includePetWindows = this.options.includePetWindows !== false;
         for (const label of WINDOW_LABELS) {
+            if (!includePetWindows && (label === 'pet' || label === 'pet-panel')) continue;
             this.create(label);
         }
     }

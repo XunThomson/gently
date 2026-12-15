@@ -127,10 +127,67 @@ fn envelope_to_json<T: serde::Serialize>(result: gently_core::CoreResult<T>) -> 
 /// Windows WebView2 要求同一进程内窗口的这组参数相同，不一致时新建窗口会直接报
 /// `HRESULT(0x8007139F)`，而且没有任何可用日志。R150 实测踩过（见 gotchas G99）。
 ///
-/// 所有会动态创建的窗口（宠物开发面板、插件浏览器登录窗口）都必须使用这一份，
+/// 所有会动态创建的窗口（宠物、宠物设置、开发面板、插件浏览器登录窗口）都必须使用这一份，
 /// 不能各自复制字符串；下面的测试会读取 `tauri.conf.json` 与 `tauri.pet.conf.json`
 /// 校验它们仍与配置一致。
 pub(crate) const WEBVIEW_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding";
+
+/// debug 构建：在 setup 阶段创建宠物与宠物设置窗口。
+///
+/// 宠物 2.0 是开发态功能，生产构建的 `tauri.conf.json` 不再预置这两个窗口；
+/// 普通宠物窗口改由 debug 构建在运行时创建（`pet:dev` 的独立配置若已带窗口则跳过）。
+/// 生产构建因此不会在启动时创建宠物窗口；宿主二进制中的 pet-core 仍由 Cargo 依赖携带，
+/// 彻底从二进制剔除需要单独的 Cargo feature（不在本轮范围内）。
+#[cfg(debug_assertions)]
+fn install_pet_windows(app: &tauri::AppHandle) {
+    if app.get_webview_window("pet").is_none() {
+        let result = tauri::WebviewWindowBuilder::new(
+            app,
+            "pet",
+            tauri::WebviewUrl::App("index.html?window=pet".into()),
+        )
+        .title("gently 宠物")
+        .inner_size(200.0, 160.0)
+        .transparent(true)
+        .visible(false)
+        .focused(false)
+        .resizable(false)
+        .decorations(false)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .additional_browser_args(WEBVIEW_BROWSER_ARGS)
+        .build();
+        if let Err(err) = result {
+            tracing::warn!(%err, "宠物窗口创建失败（开发态功能不可用）");
+        }
+    }
+
+    if app.get_webview_window("pet-panel").is_none() {
+        let result = tauri::WebviewWindowBuilder::new(
+            app,
+            "pet-panel",
+            tauri::WebviewUrl::App("index.html?window=pet-panel".into()),
+        )
+        .title("gently 宠物面板")
+        .inner_size(360.0, 520.0)
+        .min_inner_size(320.0, 360.0)
+        .transparent(true)
+        .center()
+        .visible(false)
+        .focused(true)
+        .resizable(true)
+        .decorations(false)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(false)
+        .additional_browser_args(WEBVIEW_BROWSER_ARGS)
+        .build();
+        if let Err(err) = result {
+            tracing::warn!(%err, "宠物设置窗口创建失败（开发态功能不可用）");
+        }
+    }
+}
 
 /// debug 构建：在 setup 阶段创建隐藏的开发面板窗口。
 ///
@@ -359,6 +416,10 @@ pub fn run() {
 
             /* 宠物「看向鼠标」：宿主轮询全局光标（Windows），方向变了才发事件给宠物窗口。
                非 Windows 平台这里什么都不做（宠物退化成像素动画，不报错）。 */
+            #[cfg(debug_assertions)]
+            install_pet_windows(app.handle());
+            /* 宠物「看向鼠标」只服务开发态宠物窗口；生产没有宠物窗口，不必轮询全局光标。 */
+            #[cfg(debug_assertions)]
             pet_watch::install(app.handle().clone());
             /* 开发面板：debug 构建在 setup 阶段建好隐藏窗口（主线程建窗才可靠）。 */
             #[cfg(debug_assertions)]
@@ -449,6 +510,21 @@ mod window_config_tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn production_window_table_excludes_pet_windows() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("配置是合法 JSON");
+        let labels: Vec<&str> = configured_windows(&config)
+            .iter()
+            .filter_map(|window| window.get("label").and_then(|value| value.as_str()))
+            .collect();
+        assert!(labels.contains(&"main"), "主窗口必须在生产窗口表里");
+        assert!(
+            !labels.contains(&"pet") && !labels.contains(&"pet-panel"),
+            "宠物 2.0 是开发态功能；生产配置不应预置宠物窗口"
+        );
     }
 
     #[test]
