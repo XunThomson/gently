@@ -22,7 +22,7 @@ tldr: 桌面端与安卓均已落地；当前在 Electron 宿主分支收口，�
 - **登录与设置页**：登录收成一张卡（OAuth2 优先 / 内置浏览器 Cookie / 二维码）；主题/背景/歌词窗口外观统一在主题页，其余主题无关设置留在设置页；开发者模式默认关闭，诊断收进开发者分区。
 - **UI 组合**：`src/design` Slot 注册表；标题栏默认动作、设置 10 个分区已迁入，导航由注册项 `meta.titleKey` 生成（pet 仅开发态）；`pnpm check:ui` 已入 verify；旧视图裸 HTML 基线已清空。
 - **调试与观测**：`utils/debugLog.ts` 记录 boot/DOM/Profiler/focus/命令与宿主事件（脱敏 + 耗时 + traceId），诊断日志在设置页「开发者」分区（`developerMode` 默认关闭）复制/下载；核心侧 `GENTLY_DEBUG=1` 打开 tracing。
-- **验证口径**：`pnpm verify` 全绿（含 `check:ui`；冒烟 686）；生产构建无 Studio/Pet 前端 chunk。
+- **验证口径**：`pnpm verify` 全绿（含 `check:ui`；冒烟 687）；生产构建无 Studio/Pet 前端 chunk。
 - **文档治理门禁**：`pnpm verify:docs`（基线已清空，新增即失败）已并入 `pnpm verify`；债务与移除条件见 [`HANDOFF.md`](HANDOFF.md) §3。
 - **未完成**：①后台唤醒重载仍未定位（Tauri #8304，用 Web Lock + 路由/播放快照 + 隐藏启动屏降低影响，见 G81）；②MusicFree 垫片缺 AES/SHA1/Hmac 与 `webdav`，cheerio 只做子集；③LX 标准源没有 search，「外部平台曲目 id」入口未做。
 

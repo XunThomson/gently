@@ -647,6 +647,18 @@ async function main(): Promise<void> {
                 !/animation:[^;]*var\(--motion-slow\)[^;]*var\(--ease\)/.test(backgroundLayerCss),
             visibleBlock,
         );
+        const settingNavCss = readFileSync(
+            path.join('src', 'views', 'setting', 'setting.module.css'),
+            'utf8',
+        );
+        const settingNavBlock = settingNavCss.match(/\.nav\s*\{([^}]*)\}/)?.[1] ?? '';
+        check(
+            'settings: 桌面锚点导航在矮窗口内可滚动，末尾分组不会被裁掉',
+            settingNavBlock.includes('overflow-y: auto') &&
+                settingNavBlock.includes('max-height: calc(') &&
+                settingNavCss.includes('flex: none'),
+            settingNavBlock,
+        );
     }
 
     /* ---------------- 主题 ---------------- */

@@ -41,8 +41,15 @@
     min-width: 0;
     max-width: var(--setting-nav-width);
     padding: var(--space-2);
-    /* 菜单项自身省略，容器不产生滚动条 */
-    overflow: hidden;
+    /* 分区变多或窗口变矮时，sticky 导航必须自身可滚动；以前 overflow:hidden
+       会把最后的「关于 / 开发者」直接裁掉，导致永远点不到。 */
+    max-height: calc(
+        100vh - var(--title-bar-height) - var(--player-bar-height) - var(--view-padding-y) -
+            var(--space-6)
+    );
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     background: var(--surface-chrome);
@@ -51,6 +58,7 @@
 
 .navItem {
     display: flex;
+    flex: none;
     align-items: center;
     height: var(--sidebar-item-height);
     padding: 0 var(--sidebar-item-padding-x);
@@ -101,6 +109,7 @@
         flex-wrap: wrap;
         align-items: center;
         max-width: 100%;
+        max-height: none;
         padding: var(--space-1);
         /* 放不下就换行，不产生横向滚动条 */
         overflow: visible;
