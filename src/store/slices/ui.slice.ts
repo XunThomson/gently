@@ -67,6 +67,8 @@ export function createUiSlice(ctx: StoreCtx, persisted: PersistedUi = {}) {
         background: normalizeBackgroundSettings(persisted.background),
         /* 发现页聚焦即试听：默认开启（显式默认项，设置页可关） */
         discoverAutoPreview: persisted.discoverAutoPreview !== false,
+        /* 运行时开发者模式：默认关；只控制设置页是否展示诊断 / 日志内容 */
+        developerMode: persisted.developerMode === true,
         /* 宠物是 2.x 的形态：默认关（1.x 用户看不到任何宠物入口） */
         petEnabled: persisted.petEnabled === true,
         petRevision: 0,
@@ -160,6 +162,9 @@ export function createUiSlice(ctx: StoreCtx, persisted: PersistedUi = {}) {
         },
         setDiscoverAutoPreview(enabled) {
             patch({discoverAutoPreview: enabled});
+        },
+        setDeveloperMode(enabled) {
+            patch({developerMode: enabled});
         },
         setPetEnabled(enabled) {
             patch({petEnabled: enabled});

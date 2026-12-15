@@ -40,6 +40,8 @@ export interface PersistedUi {
      * 显式可关：有人不希望鼠标划过一首歌就出声。
      */
     discoverAutoPreview?: boolean;
+    /** 运行时开发者模式（默认关；只控制设置页的诊断 / 日志展示） */
+    developerMode?: boolean;
     /** 宠物实验开关（默认关；2.x 形态，1.x 阶段只用于预开发验证） */
     petEnabled?: boolean;
     /** 移动端「主页」路径（启动后根路径重定向到这里） */

@@ -42,7 +42,7 @@ const petWindowMode = petProductEnabled && windowMode === 'pet';
 const petPanelMode = petProductEnabled && windowMode === 'pet-panel';
 const petDevPanelMode = petDevToolsEnabled && windowMode === 'pet-dev-panel';
 
-/* 宠物窗口按产品/开发开关懒加载：生产构建里 Studio 动态导入是死代码。 */
+/* 宠物窗口按 `pet` 开发开关懒加载：生产构建里运行时、普通设置与 Studio 的导入都成为死代码。 */
 const PetWindowApp = petProductEnabled
     ? lazy(() => import('./widgets/pet-window').then((module) => ({default: module.PetWindowApp})))
     : null;

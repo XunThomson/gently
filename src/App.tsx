@@ -30,8 +30,8 @@ import {useTheme} from "./theme";
 import './App.css';
 
 /**
- * 宠物宿主是产品能力（普通设置 + 宠物运行时随包发布）；
- * 开发工具（Studio）不在这里，见 main.tsx 的 petDevToolsEnabled。
+ * 宠物 2.0 是开发态功能（`pet` dev feature）：生产构建里 `petProductEnabled` 为 false，
+ * 这里不会产出宠物宿主 chunk；Studio 的开发窗口仍由 main.tsx 单独懒加载。
  */
 const PetHost = petProductEnabled
     ? lazy(() => import('./pet/PetHost').then((module) => ({default: module.PetHost})))

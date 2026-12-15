@@ -39,6 +39,7 @@ export default function SettingView() {
             {id: 'background', label: t('page.setting.backgroundGroup')},
             {id: 'storage', label: t('page.setting.storageGroup')},
             {id: 'about', label: t('page.setting.aboutGroup')},
+            {id: 'developer', label: t('page.setting.developerGroup')},
         );
         return list;
     }, [mobile, t]);

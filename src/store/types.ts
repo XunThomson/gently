@@ -86,6 +86,13 @@ export interface UiState {
      */
     discoverAutoPreview: boolean;
     /**
+     * 运行时开发者模式（默认关）。
+     *
+     * 只控制设置页是否展示本机诊断 / 运行日志等调试内容；它不是构建开关，
+     * 不会把 `devFeatures` 裁掉的开发页面或宠物重新带回生产包。
+     */
+    developerMode: boolean;
+    /**
      * 宠物（实验，默认关）。
      *
      * 宠物是 2.x 的形态，音乐软件现在还在 1.x：默认不注册任何宠物（`PetHost` 渲染 null）。
@@ -357,6 +364,8 @@ export interface UiActions {
     setBackgroundEnabled: (enabled: boolean) => void;
     /** 「发现」视图聚焦时自动试听（默认开，可关） */
     setDiscoverAutoPreview: (enabled: boolean) => void;
+    /** 运行时开发者模式（默认关；只控制设置页调试内容） */
+    setDeveloperMode: (enabled: boolean) => void;
     /** 宠物实验开关（默认关；打开后注册内置宠物） */
     setPetEnabled: (enabled: boolean) => void;
     /** 宠物集合变了（安装/切换/卸载）：让渲染器重新挂一次 */

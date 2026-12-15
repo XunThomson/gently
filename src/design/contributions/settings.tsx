@@ -395,7 +395,7 @@ function PetSection({mobile}: {mobile: boolean}) {
     const enabled = useSelect((state) => state.ui.petEnabled);
     const {setPetEnabled} = useActions().ui;
 
-    /* 手机还没有宠物渲染器；产品开关关闭时也不给假入口 */
+    /* 手机还没有宠物渲染器；构建关闭时也不给假入口 */
     if (mobile || !petProductEnabled) return null;
 
     return (
@@ -420,7 +420,7 @@ function PetSection({mobile}: {mobile: boolean}) {
                 >
                     {t('page.setting.petOpenPanel')}
                 </Button>
-                {/* 开发面板只在 Tauri dev 构建里存在；普通宠物设置是产品能力。 */}
+                {/* 开发面板与普通宠物运行时同属 `pet` 开发态，生产构建不注册本分区。 */}
                 {petDevToolsEnabled && isTauriHost() && (
                     <Button
                         size="sm"
@@ -468,7 +468,7 @@ function StorageSection({mobile}: {mobile: boolean}) {
     );
 }
 
-function AboutSection({mobile}: {mobile: boolean}) {
+function AboutSection() {
     const {t} = useTranslation();
     const {config} = useTheme();
     const {requestConfirm} = useActions().dialog;
@@ -490,13 +490,6 @@ function AboutSection({mobile}: {mobile: boolean}) {
                     {t('page.setting.version', {version: config.meta.version})}
                 </TextCell>
             </Field>
-
-            {!mobile && (
-                <>
-                    <div className={sectionPartStyles.blockDivider}/>
-                    <DiagnosticsCard/>
-                </>
-            )}
 
             <div className={sectionPartStyles.blockDivider}/>
             <h3 className={sectionPartStyles.subTitle}>{t('page.setting.resetSection')}</h3>
@@ -524,6 +517,33 @@ function AboutSection({mobile}: {mobile: boolean}) {
     );
 }
 
+function DeveloperSection() {
+    const {t} = useTranslation();
+    const developerMode = useSelect((state) => state.ui.developerMode);
+    const {setDeveloperMode} = useActions().ui;
+
+    return (
+        <Section
+            id="developer"
+            title={t('page.setting.developerGroup')}
+            description={t('page.setting.developerGroupHint')}
+        >
+            <ToggleField
+                label={t('page.setting.developerMode')}
+                hint={t('page.setting.developerModeHint')}
+                checked={developerMode}
+                onChange={setDeveloperMode}
+            />
+            {developerMode && (
+                <>
+                    <div className={sectionPartStyles.blockDivider}/>
+                    <DiagnosticsCard/>
+                </>
+            )}
+        </Section>
+    );
+}
+
 export function registerSettingsContributions(): () => void {
     const disposers = [
         register({name: 'settings.sections', id: 'appearance', order: 10}, AppearanceSection),
@@ -531,10 +551,13 @@ export function registerSettingsContributions(): () => void {
         register({name: 'settings.sections', id: 'playback', order: 30}, PlaybackSection),
         register({name: 'settings.sections', id: 'source', order: 40}, SourceSection),
         register({name: 'settings.sections', id: 'download', order: 50}, DownloadSection),
-        register({name: 'settings.sections', id: 'pet', order: 60}, PetSection),
+        ...(petProductEnabled
+            ? [register({name: 'settings.sections', id: 'pet', order: 60}, PetSection)]
+            : []),
         register({name: 'settings.sections', id: 'background', order: 70}, BackgroundSection),
         register({name: 'settings.sections', id: 'storage', order: 80}, StorageSection),
         register({name: 'settings.sections', id: 'about', order: 90}, AboutSection),
+        register({name: 'settings.sections', id: 'developer', order: 100}, DeveloperSection),
     ];
     return () => {
         for (const dispose of disposers.reverse()) dispose();

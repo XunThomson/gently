@@ -89,6 +89,7 @@ store.subscribe(() => {
         customSkins,
         background,
         discoverAutoPreview,
+        developerMode,
         petEnabled,
         homePath,
     } = store.getState().ui;
@@ -110,6 +111,7 @@ store.subscribe(() => {
         customSkins.map((skin) => `${skin.id}:${skin.name}`).join(','),
         JSON.stringify(background),
         String(discoverAutoPreview),
+        String(developerMode),
         String(petEnabled),
         homePath,
     ].join('|');
@@ -133,6 +135,7 @@ store.subscribe(() => {
         customSkins,
         background,
         discoverAutoPreview,
+        developerMode,
         petEnabled,
         homePath,
     });

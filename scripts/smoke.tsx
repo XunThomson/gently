@@ -86,6 +86,7 @@ import {
 import {canPreview, mediaKindOf, previewWindow, PREVIEW_SECONDS} from '../src/utils/discoverMedia';
 import {appConfig} from '../src/config/app.config';
 import {devPagesEnabled} from '../src/config/devPages';
+import {DEV_FEATURES, petDevToolsEnabled, petProductEnabled} from '../src/config/devFeatures';
 import {resolveShellMode, resolveStableShellMode} from '../src/utils/shellMode';
 import {
     activeNavKey,
@@ -3828,6 +3829,12 @@ async function main(): Promise<void> {
                       appRoutes.some((route) => route.path === 'immersion')
                 : !appRoutes.some((route) => route.path === 'hot' || route.path === 'immersion'),
         );
+        check(
+            '开发内容：pet 已并入开发名单，宠物运行时与 Studio 共用同一个构建门',
+            DEV_FEATURES.includes('pet') &&
+                !(DEV_FEATURES as readonly string[]).includes('petDev') &&
+                petProductEnabled === petDevToolsEnabled,
+        );
 
         /* 舞台：沉浸页不显示图片背板、不显示演示文案；发现页仍然要 */
         const stageImmersion = renderToString(
@@ -3927,7 +3934,9 @@ async function main(): Promise<void> {
                 settingHtml.indexOf('id="source"') < settingHtml.indexOf('id="download"') &&
                 settingHtml.indexOf('id="download"') < settingHtml.indexOf('id="background"') &&
                 settingHtml.indexOf('id="background"') < settingHtml.indexOf('id="storage"') &&
-                settingHtml.indexOf('id="storage"') < settingHtml.indexOf('id="about"'),
+                settingHtml.indexOf('id="storage"') < settingHtml.indexOf('id="about"') &&
+                settingHtml.indexOf('id="about"') < settingHtml.indexOf('id="developer"') &&
+                !settingHtml.includes(i18n.t('page.setting.debugLog')),
         );
     }
 
@@ -4989,6 +4998,10 @@ async function main(): Promise<void> {
         actions.ui.setDiscoverAutoPreview(false);
         check('store: 发现页自动试听可关闭', s().ui.discoverAutoPreview === false);
         actions.ui.setDiscoverAutoPreview(true);
+        check('store: 开发者模式默认关闭', s().ui.developerMode === false);
+        actions.ui.setDeveloperMode(true);
+        check('store: 开发者模式可打开', s().ui.developerMode === true);
+        actions.ui.setDeveloperMode(false);
 
         const before = s().ui.background;
         const expectedPresets = before.presets.length + 1;

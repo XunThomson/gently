@@ -12,17 +12,18 @@
  * 当前名单：
  * - `hot`       发现页（Three.js 黑胶舞台）
  * - `immersion` 沉浸页（整页 3D 唱机）
- * - `petDev`    宠物开发工具（pet-dev Studio / 开发入口；普通宠物设置已转入产品能力）
+ * - `pet`       宠物 2.0（运行时 / 普通设置 / Pet Studio / 开发窗口）
  *
  * 打开方式：
  * - 开发服务器（`pnpm dev` / `tauri dev` / `electron:dev`）默认全开；
- * - 给评审打预览包：`VITE_DEV_FEATURES=hot,immersion,petDev pnpm build`；
- * - 兼容旧开关：`VITE_DEV_PAGES=1` 等价于 hot+immersion。
+ * - 给评审打预览包：`VITE_DEV_FEATURES=hot,immersion,pet pnpm build`；
+ * - 兼容旧开关：`VITE_DEV_PAGES=1` 等价于 hot+immersion；
+ *   `VITE_DEV_PET=1` 或旧的 `VITE_DEV_FEATURES=petDev` 仍等价于 `pet`。
  */
-export type DevFeatureId = 'hot' | 'immersion' | 'petDev';
+export type DevFeatureId = 'hot' | 'immersion' | 'pet';
 
 /** 全部登记项（生产环境**一个都不启用**）。 */
-export const DEV_FEATURES: readonly DevFeatureId[] = ['hot', 'immersion', 'petDev'];
+export const DEV_FEATURES: readonly DevFeatureId[] = ['hot', 'immersion', 'pet'];
 
 /**
  * 发现页 / 沉浸页（旧名字保留，调用方不需要改）。
@@ -36,31 +37,26 @@ const devPagesBuild =
 export const devPagesEnabled = import.meta.env.DEV || devPagesBuild;
 
 /**
- * 宠物**产品能力**：普通设置面板 + 宠物运行时随包发布。
+ * 宠物 2.0 是**开发态**功能：运行时、设置、Pet Studio、开发窗口共用同一道构建门。
  *
- * 注意它与 `petDev` 是两件事：
- * - 产品能力不再进 `DEV_FEATURES`，生产构建包含；
- * - 用户级 `ui.petEnabled` 仍默认关闭（Beta 灰度）；
- * - 开发工具（Studio / 开发入口）只在 dev 构建出现。
- */
-export const petProductEnabled = true;
-
-/**
- * 宠物**开发工具**：Pet Studio / 开发面板 / 开发入口。
- *
- * `__GENTLY_DEV_PET__` 是构建期常量（`vite.config.ts` 注入）；生产构建为
- * 字面量 `false`，Rollup 因此把 Studio 的动态导入与入口一起摇掉。
+ * 旧代码用 `petProductEnabled` 表示产品能力；现在它与 `petDevToolsEnabled` 相同，
+ * 生产构建为 `false`（`__GENTLY_DEV_PET__` 由 `vite.config.ts` 注入字面量），
+ * 因此所有宠物动态导入 / 窗口入口 / chunk 都可以被 Rollup 摇掉。
+ * 用户级 `ui.petEnabled` 仍只是开发态裡的开关，默认关闭。
  */
 const devPetBuild = typeof __GENTLY_DEV_PET__ !== 'undefined' ? __GENTLY_DEV_PET__ : false;
 
-export const petDevToolsEnabled = import.meta.env.DEV || devPetBuild;
+export const petProductEnabled = import.meta.env.DEV || devPetBuild;
 
-/** 兼容旧调用：产品能力（不是开发工具）。 */
+/** 宠物开发工具（Studio / 开发面板）与宠物运行时同属 `pet` 开发阶段。 */
+export const petDevToolsEnabled = petProductEnabled;
+
+/** 兼容旧调用。 */
 export const petFeatureEnabled = petProductEnabled;
 
 /** 这个开发内容是否允许出现在当前构建里（新条目在这里登记并接入构建常量）。 */
 export function devFeatureEnabled(id: DevFeatureId): boolean {
     if (!DEV_FEATURES.includes(id)) return false;
-    if (id === 'petDev') return petDevToolsEnabled;
+    if (id === 'pet') return petProductEnabled;
     return devPagesEnabled;
 }
