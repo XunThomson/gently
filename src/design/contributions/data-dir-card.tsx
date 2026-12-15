@@ -21,7 +21,7 @@ import styles from './section-parts.module.css';
  * 3. **便携版默认跟着 exe 走**（exe 同目录放一个 `portable.txt` 即可），
  *    因此这里如实显示「数据目录是怎么定下来的」，而不是只说一个路径。
  */
-export function DataDirCard({mobile = false}: {mobile?: boolean}) {
+export function DataDirCard({mobile = false}: { mobile?: boolean }) {
     const {t} = useTranslation();
     const confirm = useConfirm();
     const available = coreAvailable();
@@ -156,7 +156,7 @@ export function DataDirCard({mobile = false}: {mobile?: boolean}) {
                 />
             </Field>
 
-            <ActionRow>
+            <ActionRow justify={"end"}>
                 <Button size="sm" variant="primary" disabled={busy} onClick={move}>
                     {busy ? t('page.setting.dataDirMoving') : t('page.setting.dataDirMove')}
                 </Button>

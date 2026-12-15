@@ -24,8 +24,8 @@ export function BackupCard() {
     const [importPath, setImportPath] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [exported, setExported] = useState<{path: string; files: number; bytes: number} | null>(null);
-    const [imported, setImported] = useState<{target: string; requiresRestart: boolean} | null>(null);
+    const [exported, setExported] = useState<{ path: string; files: number; bytes: number } | null>(null);
+    const [imported, setImported] = useState<{ target: string; requiresRestart: boolean } | null>(null);
 
     if (!available) {
         return (
@@ -122,7 +122,7 @@ export function BackupCard() {
                     disabled={busy}
                 />
             </Field>
-            <ActionRow>
+            <ActionRow justify={"end"}>
                 <Button size="sm" variant="primary" disabled={busy} onClick={() => void doExport()}>
                     {busy ? t('page.setting.backupExporting') : t('page.setting.backupExport')}
                 </Button>
@@ -155,7 +155,7 @@ export function BackupCard() {
                     }}
                 />
             </Field>
-            <ActionRow>
+            <ActionRow justify={"end"}>
                 <Button size="sm" variant="default" disabled={busy} onClick={doImport}>
                     {busy ? t('page.setting.backupImporting') : t('page.setting.backupImport')}
                 </Button>

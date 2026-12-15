@@ -268,9 +268,9 @@ export function BackgroundCard() {
        未显式设置时默认 35%，比桌面主题的 66% 更透。 */
     const effectiveContentOpacity = mobile
         ? Math.min(
-              background.options.contentOpacity === null ? 0.35 : contentOpacity,
-              0.5,
-          )
+            background.options.contentOpacity === null ? 0.35 : contentOpacity,
+            0.5,
+        )
         : contentOpacity;
     const contentBlurPx =
         background.options.contentBlurPx ?? backgroundConfig.surfaceBlurPx;
@@ -359,6 +359,7 @@ export function BackgroundCard() {
                     </Button>
                 )}
             </Field>
+
             {missing && <p className={styles.notice}>{t('page.background.missing')}</p>}
             {(background.kind === 'web' ? background.web : background.asset) &&
                 reduceMotion &&
@@ -382,10 +383,10 @@ export function BackgroundCard() {
                                     value === 'contain'
                                         ? 'contain'
                                         : value === 'fill'
-                                          ? 'fill'
-                                          : value === 'free'
-                                            ? 'free'
-                                            : 'cover',
+                                            ? 'fill'
+                                            : value === 'free'
+                                                ? 'free'
+                                                : 'cover',
                             })
                         }
                         options={[
@@ -536,7 +537,9 @@ export function BackgroundCard() {
                     {t('page.background.presetExport')}
                 </Button>
             </Field>
-            <Hint>{t('page.background.presetExportHint')}</Hint>
+            <Field label={""}>
+                <Hint>{t('page.background.presetExportHint')}</Hint>
+            </Field>
 
             {background.presets.length === 0 ? (
                 <Hint>{t('page.background.presetEmpty')}</Hint>
