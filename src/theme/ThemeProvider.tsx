@@ -1,8 +1,8 @@
 import {skinService} from '../services';
 import {useActions, useSelect} from '../store';
 import {readPersistedUi} from '../store/persist';
-import {applyCssVars, buildCssVars, themeConfig} from './tokens';
-import {allSkins, getThemeSkin, resolveTheme} from './presets';
+import {applyCssVars, themeConfig} from './tokens';
+import {resolveAppearance} from './appearance';
 import type {ColorScheme, ThemeConfig, ThemeMode, ThemeSkin} from './types';
 
 import {
@@ -87,10 +87,10 @@ export function ThemeProvider({children}: { children: ReactNode }) {
 
     const resolved: ColorScheme = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
 
-    /* 皮肤叠加后的主题配置 */
-    const activeConfig = useMemo(
-        () => resolveTheme(themeConfig, presetId, customSkins),
-        [presetId, customSkins],
+    /* 一次解析：皮肤叠加 + 语义引用 + CSS 变量；注入与 context 共用同一份快照 */
+    const appearance = useMemo(
+        () => resolveAppearance({mode, scheme: resolved, presetId, customSkins}),
+        [mode, resolved, presetId, customSkins],
     );
 
     /* 解析结果回写 store，供业务代码读取（歌词 / 封面配色等） */
@@ -100,25 +100,24 @@ export function ThemeProvider({children}: { children: ReactNode }) {
 
     /* 注入 CSS 变量 */
     useEffect(() => {
-        applyCssVars(buildCssVars(activeConfig, resolved));
+        applyCssVars(appearance.vars);
         const root = document.documentElement;
         root.dataset.theme = resolved;
-        root.dataset.preset = presetId;
+        root.dataset.preset = appearance.presetId;
         // 让原生控件（滚动条、输入框）跟随主题
         root.style.colorScheme = resolved;
-    }, [activeConfig, resolved, presetId]);
+    }, [appearance, resolved]);
 
     const value = useMemo<ThemeContextValue>(() => {
-        const skins = allSkins(customSkins);
-        const skin = getThemeSkin(presetId, customSkins);
+        const {config, skins, skin} = appearance;
 
         return {
-            config: activeConfig,
+            config,
             mode,
             scheme,
             setMode: setThemeMode,
             toggleScheme: () => setThemeMode(scheme === 'dark' ? 'light' : 'dark'),
-            presetId,
+            presetId: appearance.presetId,
             setPreset: setThemePreset,
             skins,
             customSkins,
@@ -128,16 +127,14 @@ export function ThemeProvider({children}: { children: ReactNode }) {
             exportSkin: () => skinService.exportSkin(skin),
         };
     }, [
-        activeConfig,
+        appearance,
         mode,
         scheme,
         setThemeMode,
         setThemePreset,
-        presetId,
         customSkins,
         installSkin,
         removeSkin,
-        loadSkins,
     ]);
 
     return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -157,11 +154,15 @@ export function applyInitialTheme(): void {
     const {themeMode, themePresetId, customSkins} = readPersistedUi();
     const mode = themeMode ?? themeConfig.mode;
     const scheme = resolveScheme(mode);
-    applyCssVars(
-        buildCssVars(resolveTheme(themeConfig, themePresetId ?? '', customSkins ?? []), scheme),
-    );
+    const appearance = resolveAppearance({
+        mode,
+        scheme,
+        presetId: themePresetId ?? '',
+        customSkins: customSkins ?? [],
+    });
+    applyCssVars(appearance.vars);
     const root = document.documentElement;
     root.dataset.theme = scheme;
-    root.dataset.preset = themePresetId ?? '';
+    root.dataset.preset = appearance.presetId;
     root.style.colorScheme = scheme;
 }

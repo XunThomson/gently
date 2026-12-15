@@ -12,7 +12,7 @@ import type {ReactNode} from 'react';
 
 import i18n from '../src/i18n';
 import {ThemeProvider} from '../src/theme';
-import {resolveTheme, themePresets} from '../src/theme';
+import {resolveAppearance, resolveTheme, themePresets} from '../src/theme';
 import {activeUserSkinId, resolveActivePreset} from '../src/theme';
 import {DEFAULT_PRESET_ID} from '../src/theme';
 import {store, useActions} from '../src/store';
@@ -662,6 +662,39 @@ async function main(): Promise<void> {
 
     const presetVars = buildCssVars(ocean, 'light');
     check('theme: 预设会改变注入的 --brand', presetVars['--brand'] === ocean.palette.brand);
+
+    /* 组件度量里的 `{text.primary}` / `{brand}` 等语义引用必须读取**当前预设**，
+       而不是模块加载时的基础主题配置；否则换皮肤时只有直接色值变化，组件仍停在旧配色。 */
+    const refSkin: ThemeSkin = {
+        ...themePresets[0],
+        id: 'smoke-ref-skin',
+        builtin: false,
+        palette: {...themePresets[0].palette, brand: '#123456'},
+        scheme: {light: {textPrimary: '#010203'}},
+    };
+    const refAppearance = resolveAppearance({
+        mode: 'light',
+        scheme: 'light',
+        presetId: 'smoke-ref-skin',
+        customSkins: [refSkin],
+    });
+    check(
+        'theme: 组件语义引用跟随当前预设的 scheme/palette',
+        refAppearance.vars['--logo-color'] === '#010203' &&
+            refAppearance.vars['--brand'] === '#123456' &&
+            refAppearance.skin.id === 'smoke-ref-skin',
+    );
+    const fallbackAppearance = resolveAppearance({
+        mode: 'light',
+        scheme: 'light',
+        presetId: 'not-a-skin',
+        customSkins: [],
+    });
+    check(
+        'theme: 单一 appearance 解析在未知预设时回到默认皮肤',
+        fallbackAppearance.skin.id === DEFAULT_PRESET_ID &&
+            fallbackAppearance.presetId === DEFAULT_PRESET_ID,
+    );
 
     /* 密度类预设：可以覆盖组件度量（行高 / 间距 / 侧边栏宽度） */
     const compact = resolveTheme(themeConfig, 'compact');

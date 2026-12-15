@@ -1,4 +1,6 @@
 export {themeConfig, buildCssVars, applyCssVars, resolveTokenRef} from './tokens';
+export {resolveAppearance} from './appearance';
+export type {AppearanceInput, AppearanceSnapshot} from './appearance';
 export {
     builtinSkins,
     builtinSkinIds,

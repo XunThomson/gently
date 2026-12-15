@@ -306,6 +306,9 @@ export function createUiSlice(ctx: StoreCtx, persisted: PersistedUi = {}) {
                 // 导入后立即应用，符合「导入即预览」的直觉
                 themePresetId: skin.id,
             });
+            /* 核心的 active 标记也要同步，否则重启时会被旧 active 覆盖回上一套皮肤。
+               浏览器预览下该调用会安全失败，不影响本地状态。 */
+            void skinService.setActive(skin.id);
         },
         removeSkin(skinId) {
             const {customSkins, themePresetId} = ctx.getState().ui;

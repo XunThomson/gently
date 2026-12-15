@@ -55,25 +55,9 @@ export default function ThemeView() {
     const [sourceText, setSourceText] = useState('');
     const [busy, setBusy] = useState(false);
 
-    /* 主题包背景：导入时绑定素材，切主题时自动应用（见 hooks/useSkinBackground） */
+    /* 主题包背景：这里负责把素材绑定到皮肤；切换皮肤时由 App 的全局外观效果应用，
+       导入主题包绑定好素材后仍需立即补一次（此时全局效果可能已先跑过）。 */
     const {bindSkinBackground, applySkinBackground} = useSkinBackground();
-
-    /**
-     * 切到另一套皮肤时**自动应用它的背景**。
-     *
-     * 首次挂载刻意跳过：`ui.background` 里是用户上次的微调结果，
-     * 启动时拿皮肤的默认值把它盖掉，等于每次开应用都把用户的调整抹掉一次。
-     */
-    const lastSkinId = useRef<string | null>(null);
-    useEffect(() => {
-        if (lastSkinId.current === null) {
-            lastSkinId.current = skin.id;
-            return;
-        }
-        if (lastSkinId.current === skin.id) return;
-        lastSkinId.current = skin.id;
-        void applySkinBackground(skin);
-    }, [skin, applySkinBackground]);
 
     /* 提示自动消失：定时器只在 effect 内注册，SSR 下不会执行 */
     useEffect(() => {

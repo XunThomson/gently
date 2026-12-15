@@ -13,14 +13,15 @@ const px = (v: number | string): string => (typeof v === 'number' ? `${v}px` : v
 export function resolveTokenRef(
     value: number | string,
     scheme: ColorScheme,
+    config: ThemeConfig = themeConfig,
 ): string {
     if (typeof value === 'number') return `${value}px`;
 
     const matched = /^\{(.+)\}$/.exec(value);
     if (!matched) return value;
 
-    const s = themeConfig.scheme[scheme];
-    const p = themeConfig.palette;
+    const s = config.scheme[scheme];
+    const p = config.palette;
 
     const table: Record<string, string> = {
         'text.primary': s.textPrimary,
@@ -58,7 +59,7 @@ export function resolveTokenRef(
 
 /** 把主题配置拍平成 CSS 变量表。纯函数，便于测试与快照。 */
 export function buildCssVars(config: ThemeConfig, scheme: ColorScheme): CssVarMap {
-    const t = (v: number | string) => resolveTokenRef(v, scheme);
+    const t = (v: number | string) => resolveTokenRef(v, scheme, config);
     const s = config.scheme[scheme];
     const c = config.components;
 

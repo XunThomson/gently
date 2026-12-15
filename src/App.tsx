@@ -1,4 +1,4 @@
-import {lazy, Suspense, useEffect, useState} from "react";
+import {lazy, Suspense, useEffect, useRef, useState} from "react";
 import {Outlet, useLocation} from "react-router";
 import {LMRLayout, TMBLayout} from "./components/layout";
 import {BackgroundVideo} from "./components/shell/background";
@@ -14,6 +14,7 @@ import {devPagesEnabled, petProductEnabled} from "./config/devFeatures";
 import {usePlayerEngine} from "./hooks/usePlayerEngine";
 import {useAudioEngine} from "./hooks/useAudioEngine";
 import {useDownloadEngine} from "./hooks/useDownloadEngine";
+import {useSkinBackground} from "./hooks/useSkinBackground";
 import {useDesktopLyricsBridge} from "./hooks/useDesktopLyricsBridge";
 import {usePetWindowBridge} from "./hooks/usePetWindowBridge";
 import {useSleepTimer} from "./hooks/useSleepTimer";
@@ -47,8 +48,10 @@ const PetHost = petProductEnabled
  *   用一个本地开关回到完整界面（形态再次变化时重新按断点判定）。
  */
 export default function App() {
-    const {config} = useTheme();
+    const {config, skin: activeSkin} = useTheme();
     const {titleBar, sidebar, playerBar} = config.components;
+    const {applySkinBackground} = useSkinBackground();
+    const lastSkinId = useRef<string | null>(null);
     const {load: loadCollection} = useActions().collection;
     const {load: loadPlugins} = useActions().plugin;
     /* 下载任务也要在启动时加载：业务列表的「已下载」标记依赖它，不能等用户先点开下载页 */
@@ -134,6 +137,18 @@ export default function App() {
 
     /* 外壳本身永远不该被滚动：被浏览器滚走就是「白屏 + 回不来」（R137，见 hook 注释） */
     const shellRef = useClampedShell();
+
+    /* 皮肤切换时自动应用主题包自带的背景。首屏跳过，避免把用户上次微调好的背景
+       参数覆盖成皮肤默认值；之后从设置、主题市场或核心恢复触发的切换都走同一条路。 */
+    useEffect(() => {
+        if (lastSkinId.current === null) {
+            lastSkinId.current = activeSkin.id;
+            return;
+        }
+        if (lastSkinId.current === activeSkin.id) return;
+        lastSkinId.current = activeSkin.id;
+        void applySkinBackground(activeSkin);
+    }, [activeSkin, applySkinBackground]);
 
     /* 首次成功挂载后打标记（R139）：白屏看门狗据此区分「启动中」与「真的白屏」。
        之前看门狗在启动空档里也可能判定，退后台回来时更容易误报。 */
