@@ -10,14 +10,14 @@
     display: grid;
     /* 固定标签列 + 弹性控件列：标签不再被推到一个极端、值不再飘到另一个极端 */
     grid-template-columns: minmax(0, var(--setting-label-width)) minmax(0, 1fr);
-    align-items: start;
+    /* 统一以中线对齐：左右字体大小不同、右侧是否被 <p> 包裹都能对齐 */
+    align-items: center;
     gap: var(--space-5);
     min-width: 0;
     max-width: 100%;
 }
 
 .label {
-    padding-top: var(--space-1);
     font-size: var(--font-size-sm);
     color: var(--text-secondary);
     min-width: 0;
@@ -37,11 +37,13 @@
     overflow-x: clip;
 }
 
-/* 值区里的每一块（文本 / 按钮 / 输入）都必须能收缩；长路径按任意位置换行 */
+/* 值区里的每一块（文本 / 按钮 / 输入）都必须能收缩；
+   同时重置 <p> 等元素的浏览器默认 margin，避免把行高撑乱造成上下错位 */
 .value > * {
     min-width: 0;
     max-width: 100%;
     overflow-wrap: anywhere;
+    margin: 0;
 }
 
 /* 少数行需要控件从值列左端开始排（例如复选框） */
@@ -62,10 +64,6 @@
     .field {
         grid-template-columns: minmax(0, 1fr);
         gap: var(--space-2);
-    }
-
-    .label {
-        padding-top: 0;
     }
 
     .value {
