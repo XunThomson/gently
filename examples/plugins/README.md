@@ -42,14 +42,36 @@
 
 插件运行在**空白全局对象**上，只有这些能力，没有 `fs` / `process`：
 
-- `fetch(url, options)`：**只允许 HTTPS，且域名必须命中 `@hosts`**；有超时与体积上限。
-  它是同步宿主调用，但对外是 Promise，可以自由 `await`。
+- `fetch(url, options)`：**只允许 HTTPS，且域名必须命中 `@hosts`**；响应体有体积上限。
+  对外是 Promise（内部是同步宿主调用），可以自由 `await`；**非 2xx 不会自动抛错**，
+  需要自己检查 `ok` / `status`。返回形状：
+
+  ```js
+  {
+    ok, status,
+    text: () => Promise<string>,
+    json: () => Promise<any>,
+    headers: { ... } // 小写键对象；同名头多次出现时是数组；另有 get(name) 取第一条
+  }
+  ```
+
+  `headers` 是**小写键对象**（当前 ABI 不再返回旧式的 `[[name, value]]` 数组）：
+  读单个值用 `headers['content-type']` 或 `headers.get('content-type')`；
+  同名的多条响应头（例如 `set-cookie`）是**数组**，需要逐条处理——
+  `headers.get('set-cookie')` 只会返回第一条，读全部要用 `headers['set-cookie']`，
+  并兼容它可能是字符串或数组。
+
 - `console.log/info/warn/error`：转发到核心日志（带插件 id）
 - `storage.get/set/delete`：插件私有键值（卸载时清理）
 - `credentials.get(key)`：读取用户填写的凭据（需声明 `@credentials` 与 `credentials` 权限）
 
 超出白名单的域名 → `plugin.permission_denied`；抛错或超时 → `plugin.runtime_error`。
-单次调用默认 8 秒、内存上限 64 MiB，死循环会被强制中断。
+
+**超时**：宿主对**每次插件调用**（不是每个 `fetch`）固定 8 秒截止，超时后本次调用被中断。
+沙箱**没有 `AbortController`**；`setTimeout` / `clearTimeout` 只是兼容 CommonJS 插件的垫片，
+会忽略延时、在微任务里立即执行，**不能用来做超时**。因此不要在插件里写 `AbortController`
+分支或 15s 之类的超时常数（`typeof` 守卫永远走降级分支，定时器也不会按预期触发）；
+一次调用里的请求是串行的，请自己控制数量。单次调用内存上限 64 MiB，死循环会被强制中断。
 
 > 另有一条**默认关闭**的兼容轨道，用于 MusicFree / LX 生态的 CommonJS 插件（`module.exports` +
 > 受限 `require`：只内置 `he` / `axios` / `dayjs` / `crypto-js` 子集，且域名策略更宽松）。
