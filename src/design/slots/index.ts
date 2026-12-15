@@ -5,6 +5,7 @@ export {
     type SlotComponent,
     type SlotKind,
     type SlotKindOf,
+    type SlotMeta,
     type SlotName,
     type SlotOwnerProps,
     type SlotPropsOf,

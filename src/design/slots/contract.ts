@@ -38,6 +38,20 @@ export type SlotPropsOf<K extends SlotName> = SlotOwnerProps[K];
 export type SlotComponent<K extends SlotName> = ComponentType<SlotPropsOf<K>>;
 
 /**
+ * 供 owner 生成导航 / 分组标题的静态元数据。
+ *
+ * 它是「界面扩展点」的声明信息，不是渲染状态：例如 settings.sections 的 titleKey
+ * 让设置页不用再手写一份与注册项平行的锚点表。`desktopOnly` 只表示导航可用性，
+ * 真正的构建期隔离仍由 `devFeatures` + 条件注册负责。
+ */
+export interface SlotMeta {
+    /** i18n key（设置页锚点标签） */
+    titleKey?: string;
+    /** 移动端不显示该入口（对应组件也可能直接返回 null） */
+    desktopOnly?: boolean;
+}
+
+/**
  * 唯一注册入口的选项。
  *
  * - `name`：要填的槽位（list 必填唯一 `id`，可选 `order`）；
@@ -56,9 +70,13 @@ export type RegisterOptions<K extends SlotName = SlotName> =
               order?: number;
               /** 该组件获授权渲染的子槽位。 */
               children?: readonly ChildSlotName[];
+              /** owner 用来生成导航 / 标题的静态元数据。 */
+              meta?: SlotMeta;
           }
         : {
               name: K;
               /** 该组件获授权渲染的子槽位。 */
               children?: readonly ChildSlotName[];
+              /** owner 用来生成导航 / 标题的静态元数据。 */
+              meta?: SlotMeta;
           };

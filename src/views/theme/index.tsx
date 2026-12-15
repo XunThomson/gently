@@ -1,12 +1,16 @@
-import {Input, Pressable, TextArea} from '../../design';
+import {
+    Button,
+    EmptyState,
+    IconTrash,
+    Input,
+    Page,
+    Pressable,
+    TextArea,
+    UnderlineRadioGroup,
+} from '../../design';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {ChangeEvent} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Page} from '../../components/ui/page';
-import {Button} from '../../components/ui/button';
-import {UnderlineRadioGroup} from '../../components/ui/radio-group';
-import {EmptyState} from '../../components/ui/empty-state';
-import {IconTrash} from '../../components/ui/icon';
 import {useConfirm} from '../../hooks/useConfirm';
 import {useSkinBackground} from '../../hooks/useSkinBackground';
 import {errorText} from '../../i18n/errors';

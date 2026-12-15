@@ -24,6 +24,7 @@ export type {
     SlotEntry,
     SlotKind,
     SlotKindOf,
+    SlotMeta,
     SlotName,
     SlotOwnerProps,
     SlotPropsOf,
@@ -49,6 +50,7 @@ export * from '../components/ui/row-actions';
 export * from '../components/ui/data-table';
 export * from '../components/ui/directory-picker';
 export * from '../components/ui/overflow-menu';
+export * from '../components/ui/icon-button';
 export * from '../components/ui/path-field';
 export * from '../components/ui/segmented-header';
 export * from '../components/ui/menu-bar';

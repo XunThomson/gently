@@ -16,8 +16,8 @@
 .dialog {
     display: flex;
     flex-direction: column;
-    width: min(880px, 100%);
-    height: min(620px, 100%);
+    width: min(var(--directory-picker-dialog-width), 100%);
+    height: min(var(--directory-picker-dialog-height), 100%);
     min-height: 0;
     overflow: hidden;
     border: 1px solid var(--border-subtle);
@@ -48,25 +48,6 @@
     white-space: nowrap;
 }
 
-.iconButton {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: var(--space-8);
-    height: var(--space-8);
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-}
-
-.iconButton:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-}
-
 .body {
     display: flex;
     flex: 1;
@@ -77,7 +58,7 @@
 
 .rail {
     flex: none;
-    width: 200px;
+    width: var(--directory-picker-rail-width);
     padding: var(--space-3);
     overflow-y: auto;
     border-right: 1px solid var(--border-subtle);
@@ -110,25 +91,6 @@
     align-items: center;
     gap: var(--space-1);
     min-width: 0;
-}
-
-.treeToggle {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: var(--space-6);
-    height: var(--space-6);
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--text-tertiary);
-    cursor: pointer;
-}
-
-.treeToggle:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
 }
 
 .treeRow .railItem {
@@ -231,30 +193,6 @@
     min-width: 0;
 }
 
-.upButton {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: var(--space-8);
-    height: var(--space-8);
-    padding: 0;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    background: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-}
-
-.upButton:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-}
-
-.upButton:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-
 /* 面包屑：**不横向滚动**——过长的中间层已经折叠进 ⋯，
    每一段自己省略号截断，当前层永远完整可见 */
 .breadcrumb {
@@ -274,9 +212,9 @@
 }
 
 .crumb {
-    max-width: 180px;
+    max-width: var(--directory-picker-crumb-max-width);
     overflow: hidden;
-    padding: 2px var(--space-2);
+    padding: calc(var(--space-1) / 2) var(--space-2);
     border: 0;
     border-radius: var(--radius-sm);
     background: none;
@@ -361,7 +299,7 @@
 
 .entries {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(var(--directory-picker-entry-grid-min-width), 1fr));
     gap: var(--space-1);
     margin: 0;
     padding: 0;
@@ -511,7 +449,7 @@
     }
 
     .railText {
-        max-width: 120px;
+        max-width: var(--directory-picker-mobile-rail-label-max-width);
     }
 
     .entries {
@@ -519,6 +457,6 @@
     }
 
     .crumb {
-        max-width: 110px;
+        max-width: var(--directory-picker-mobile-crumb-max-width);
     }
 }

@@ -70,6 +70,11 @@ import {
     normalizeBackgroundSettings,
 } from '../src/utils/backgroundSettings';
 import {parseExternalBackgroundPreset, exportExternalBackgroundPreset} from '../src/utils/backgroundPreset';
+import {
+    backgroundPreloadTarget,
+    createBackgroundMediaCache,
+    resolveBackgroundSource,
+} from '../src/services/backgroundMedia.service';
 import {wrapWebWallpaper} from '../src/utils/backgroundWeb';
 import {
     normalizeWebPath,
@@ -241,7 +246,7 @@ import NowPlayingView from '../src/views/now-playing';
 import ImmersionView from '../src/views/immersion';
 import {VinylStage} from '../src/components/vinyl/VinylStage';
 import {appRoutes} from '../src/router/meta';
-import {SLOT_KINDS, Slot, SlotRegistry, SlotRoot, register} from '../src/design';
+import {IconButton, SLOT_KINDS, Slot, SlotRegistry, SlotRoot, register} from '../src/design';
 import type {SlotName} from '../src/design';
 import {SlotScope} from '../src/design/slots/react';
 import {registerShellContributions} from '../src/design/contributions/shell';
@@ -644,6 +649,45 @@ async function main(): Promise<void> {
     check('theme: 未解析的语义引用已全部展开', !Object.values(light).some((v) => v.startsWith('{')), 'still has {ref}');
     check('theme: 搜索框高度由配置驱动', light['--search-box-height'] === `${themeConfig.components.searchBox.height}px`);
     check('theme: 间距 token 已生成', light['--space-4'] === '16px');
+
+    const pickerVarExpectations = [
+        ['--directory-picker-dialog-width', 'dialogWidth'],
+        ['--directory-picker-dialog-height', 'dialogHeight'],
+        ['--directory-picker-rail-width', 'railWidth'],
+        ['--directory-picker-entry-grid-min-width', 'entryGridMinWidth'],
+        ['--directory-picker-crumb-max-width', 'crumbMaxWidth'],
+        ['--directory-picker-mobile-crumb-max-width', 'mobileCrumbMaxWidth'],
+        ['--directory-picker-mobile-rail-label-max-width', 'mobileRailLabelMaxWidth'],
+    ] as const;
+    check(
+        'theme: 目录选择器尺寸由配置驱动',
+        pickerVarExpectations.every(
+            ([variable, key]) =>
+                light[variable] === `${themeConfig.components.directoryPicker[key]}px`,
+        ),
+        pickerVarExpectations
+            .filter(([variable, key]) => light[variable] !== `${themeConfig.components.directoryPicker[key]}px`)
+            .map(([variable]) => variable)
+            .join(', '),
+    );
+
+    const iconButtonHtml = renderToString(
+        <IconButton
+            label="关闭目录选择器"
+            icon={<span aria-hidden="true">×</span>}
+            size="sm"
+            variant="outline"
+            aria-expanded={false}
+        />,
+    );
+    check(
+        'icon-button: aria-label / title / aria 状态透传',
+        iconButtonHtml.includes('type="button"') &&
+            iconButtonHtml.includes('aria-label="关闭目录选择器"') &&
+            iconButtonHtml.includes('title="关闭目录选择器"') &&
+            iconButtonHtml.includes('aria-expanded="false"'),
+        iconButtonHtml,
+    );
 
     /* ---------------- 主题市场预设 ---------------- */
     check('theme: 主题市场至少提供 2 套预设', themePresets.length >= 2);
@@ -3942,19 +3986,37 @@ async function main(): Promise<void> {
     render('RecentView', <RecentView/>);
     render('SettingView', <SettingView/>);
     {
-        const settingHtml = renderToString(
-            <MemoryRouter initialEntries={['/setting']}>
-                <ThemeProvider>
-                    <SlotScope allowed={ALL_SLOT_NAMES}>
-                        <SettingView/>
-                    </SlotScope>
-                </ThemeProvider>
-            </MemoryRouter>,
+        /* 用一个临时注册项验证：设置页锚点确实从 slots 注册表的 meta.titleKey 生成，
+           而不是页面内另一份手写清单。 */
+        const disposeProbe = register(
+            {
+                name: 'settings.sections',
+                id: 'probe-nav',
+                order: 999,
+                meta: {titleKey: 'nav.ranking'},
+            },
+            () => null,
         );
+        let settingHtml = '';
+        try {
+            settingHtml = renderToString(
+                <MemoryRouter initialEntries={['/setting']}>
+                    <ThemeProvider>
+                        <SlotScope allowed={ALL_SLOT_NAMES}>
+                            <SettingView/>
+                        </SlotScope>
+                    </ThemeProvider>
+                </MemoryRouter>,
+            );
+        } finally {
+            disposeProbe();
+        }
         check(
             '设置页：已迁移分区按锚点顺序经槽位渲染',
             settingHtml.includes('id="lyrics"') &&
                 settingHtml.includes(i18n.t('page.setting.lyricsAutoSearch')) &&
+                settingHtml.includes(i18n.t('nav.ranking')) &&
+                settingHtml.includes(i18n.t('page.setting.themePreset')) &&
                 settingHtml.indexOf('id="appearance"') < settingHtml.indexOf('id="lyrics"') &&
                 settingHtml.indexOf('id="lyrics"') < settingHtml.indexOf('id="playback"') &&
                 settingHtml.indexOf('id="playback"') < settingHtml.indexOf('id="source"') &&
@@ -5068,6 +5130,82 @@ async function main(): Promise<void> {
             'background: 内容相同的预设重复导入不会产生多项',
             s().ui.background.presets.length === countBeforeImport + 1 &&
                 s().ui.background.presets.filter((preset) => preset.name === '导入重复').length === 1,
+        );
+    }
+
+    /* 背景来源 / 预加载决策是纯函数：桌面默认内置视频、手机没有默认、减少动态效果只拦视频/网页。 */
+    {
+        const asset = {
+            id: 'video:1',
+            name: 'bg.mp4',
+            size: 2,
+            type: 'video/mp4',
+            importedAt: 1,
+        };
+        const web = {id: 'web:1', name: 'bg.html', size: 12};
+        const empty = {
+            enabled: true,
+            playWhenReducedMotion: false,
+            kind: 'video' as const,
+            asset: null,
+            web: null,
+        };
+        check(
+            'background: 来源解析——桌面默认内置视频，手机没有默认',
+            resolveBackgroundSource(empty, {mobile: false}).kind === 'bundled' &&
+                resolveBackgroundSource(empty, {mobile: true}).kind === 'none',
+        );
+        check(
+            'background: 网页壁纸在桌面只认网页素材；手机没有素材时不回退内置视频',
+            resolveBackgroundSource({...empty, kind: 'web'}, {mobile: false}).kind === 'none' &&
+                resolveBackgroundSource({...empty, kind: 'web'}, {mobile: true}).kind === 'none',
+        );
+        check(
+            'background: 预加载计划尊重开关、减少动态效果和图片例外',
+            backgroundPreloadTarget({...empty, enabled: false}, {mobile: false, reduceMotion: false}) ===
+                null &&
+                backgroundPreloadTarget({...empty, asset}, {mobile: false, reduceMotion: false})
+                    ?.kind === 'video' &&
+                backgroundPreloadTarget({...empty, asset}, {mobile: false, reduceMotion: true}) ===
+                    null &&
+                backgroundPreloadTarget(
+                    {...empty, asset: {...asset, id: 'image:1', name: 'bg.png', type: 'image/png'}},
+                    {mobile: false, reduceMotion: true},
+                )?.kind === 'video' &&
+                backgroundPreloadTarget({...empty, web}, {mobile: false, reduceMotion: true}) ===
+                    null,
+        );
+
+        /* 共享媒体缓存：并发同 id 只读一次；失效中的租约等归还后才 revoke；
+           有界缓存释放前先归还租约。 */
+        let loads = 0;
+        const revoked: string[] = [];
+        let urlSeq = 0;
+        const cache = createBackgroundMediaCache({
+            loadVideo: async () => {
+                loads += 1;
+                return new Blob(['video'], {type: 'video/mp4'});
+            },
+            loadWeb: async () => null,
+            createObjectUrl: () => `blob:smoke-${(urlSeq += 1)}`,
+            revokeObjectUrl: (url) => void revoked.push(url),
+        });
+        const [first, second] = await Promise.all([
+            cache.prefetchVideo('same'),
+            cache.prefetchVideo('same'),
+        ]);
+        check(
+            'background cache: 同 id 并发预取只触发一次完整读取',
+            loads === 1 && first !== null && second !== null,
+        );
+        const lease = await cache.retainVideo('lease');
+        const leasedUrl = lease?.url ?? '';
+        cache.invalidateVideo('lease');
+        const revokedWhileLeased = revoked.includes(leasedUrl);
+        lease?.release();
+        check(
+            'background cache: 失效期间被租用的条目只在该租约归还后释放',
+            !!lease && !revokedWhileLeased && revoked.includes(leasedUrl),
         );
     }
 

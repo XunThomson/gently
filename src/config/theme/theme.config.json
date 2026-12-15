@@ -326,6 +326,16 @@
       "fontSizeMd": 14
     },
 
+    "directoryPicker": {
+      "dialogWidth": 880,
+      "dialogHeight": 620,
+      "railWidth": 200,
+      "entryGridMinWidth": 180,
+      "crumbMaxWidth": 180,
+      "mobileCrumbMaxWidth": 110,
+      "mobileRailLabelMaxWidth": 120
+    },
+
     "lyrics": {
       "fontSize": 16,
       "lineGap": 12,

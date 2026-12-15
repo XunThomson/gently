@@ -4,8 +4,12 @@
     z-index: 0;
     overflow: hidden;
     pointer-events: none;
-    /* 背景是「后到」的（视频要等 canplay）：淡入而不是突然出现，
-       否则整屏表面颜色会跳一下，看着像「背景没适配」（用户反馈 #7）。 */
+    /* 媒体元素先隐藏挂载并解码；首帧就绪（loadeddata/canplay、图片/iframe load）
+       后才由 .visible 触发淡入，避免「背景还没出来就先透出白底」。 */
+    opacity: 0;
+}
+
+.visible {
     animation: layerIn var(--motion-slow) var(--ease) both;
 }
 

@@ -266,6 +266,7 @@ for (const file of files) {
                     const childrenNode = objectProp(options, 'children');
                     const idNode = objectProp(options, 'id');
                     const orderNode = objectProp(options, 'order');
+                    const metaNode = objectProp(options, 'meta');
                     if (!nameNode || !ts.isStringLiteralLike(nameNode)) {
                         fail(file, node, 'register() 的 name 必须是字符串字面量');
                     } else {
@@ -300,6 +301,45 @@ for (const file of files) {
                                 fail(file, node, `single 槽位 "${name}" 不接受 id / order`);
                             }
                         }
+                        let meta;
+                        if (metaNode) {
+                            if (!ts.isObjectLiteralExpression(metaNode)) {
+                                fail(file, node, 'register() 的 meta 必须是对象字面量');
+                            } else {
+                                const titleKeyNode = objectProp(metaNode, 'titleKey');
+                                const desktopOnlyNode = objectProp(metaNode, 'desktopOnly');
+                                if (titleKeyNode && !ts.isStringLiteralLike(titleKeyNode)) {
+                                    fail(file, node, 'register() 的 meta.titleKey 必须是字符串字面量');
+                                }
+                                if (desktopOnlyNode) {
+                                    const isBoolean =
+                                        desktopOnlyNode.kind === ts.SyntaxKind.TrueKeyword ||
+                                        desktopOnlyNode.kind === ts.SyntaxKind.FalseKeyword;
+                                    if (!isBoolean) {
+                                        fail(file, node, 'register() 的 meta.desktopOnly 必须是布尔字面量');
+                                    }
+                                }
+                                meta = {
+                                    titleKey:
+                                        titleKeyNode && ts.isStringLiteralLike(titleKeyNode)
+                                            ? titleKeyNode.text
+                                            : undefined,
+                                    desktopOnly:
+                                        desktopOnlyNode?.kind === ts.SyntaxKind.TrueKeyword
+                                            ? true
+                                            : desktopOnlyNode?.kind === ts.SyntaxKind.FalseKeyword
+                                              ? false
+                                              : undefined,
+                                };
+                            }
+                        }
+                        if (name === 'settings.sections' && (!meta || !meta.titleKey)) {
+                            fail(
+                                file,
+                                node,
+                                'settings.sections 的 register() 必须提供 meta.titleKey（设置页导航由注册表生成）',
+                            );
+                        }
                         registrations.push({
                             file,
                             node,
@@ -307,6 +347,7 @@ for (const file of files) {
                             id: idNode && ts.isStringLiteralLike(idNode) ? idNode.text : undefined,
                             order: orderNode && ts.isNumericLiteral(orderNode) ? Number(orderNode.text) : undefined,
                             children,
+                            meta,
                         });
                     }
                 }

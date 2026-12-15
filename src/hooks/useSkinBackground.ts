@@ -1,6 +1,7 @@
 import {useCallback} from 'react';
 import type {ThemeSkin} from '../theme';
 import {backgroundService} from '../services';
+import {backgroundMediaService} from '../services/backgroundMedia.service';
 import {useActions, useSelect} from '../store';
 import type {BackgroundKind} from '../utils/backgroundSettings';
 import {
@@ -53,21 +54,31 @@ export function useSkinBackground() {
             const options = mergeSkinBackgroundOptions(hint, current);
 
             if (hint.kind === 'web') {
-                const html = await backgroundService.loadWeb(id);
-                if (!html) {
+                /* 存在性用轻量的 getKey 探测，不为了判断「在不在」把整份 HTML 读出来；
+                   确认存在后再交给共享缓存读取一次，BackgroundVideo 直接复用。 */
+                if (!(await backgroundService.hasWeb(id))) {
                     // 素材缺失：只把参数套上去，背景类型保持用户当前的选择
                     setBackgroundOptions(options);
                     return 'options-only';
                 }
+                const media = await backgroundMediaService.prefetchWeb(id);
+                if (!media) {
+                    setBackgroundOptions(options);
+                    return 'options-only';
+                }
                 setBackgroundKind('web');
-                setBackgroundWeb({id, name: hint.file ?? `${skin.id}.html`, size: html.length});
+                setBackgroundWeb({id, name: hint.file ?? `${skin.id}.html`, size: media.size});
                 setBackgroundOptions(options);
                 setBackgroundEnabled(true);
                 return 'applied';
             }
 
-            const blob = await backgroundService.load(id);
-            if (!blob) {
+            if (!(await backgroundService.has(id))) {
+                setBackgroundOptions(options);
+                return 'options-only';
+            }
+            const media = await backgroundMediaService.prefetchVideo(id);
+            if (!media) {
                 setBackgroundOptions(options);
                 return 'options-only';
             }
@@ -75,8 +86,8 @@ export function useSkinBackground() {
             setBackgroundAsset({
                 id,
                 name: hint.file ?? `${skin.id}.mp4`,
-                size: blob.size,
-                type: blob.type,
+                size: media.size,
+                type: media.type,
                 importedAt: Date.now(),
             });
             setBackgroundOptions(options);

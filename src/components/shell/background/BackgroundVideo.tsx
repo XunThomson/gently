@@ -1,12 +1,18 @@
-import {useEffect, useRef, useState, type CSSProperties} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState, type CSSProperties} from 'react';
 import {useTranslation} from 'react-i18next';
-import {backgroundService} from '../../../services';
 import {useSelect} from '../../../store';
 import {useTheme} from '../../../theme';
 import {wrapWebWallpaper} from '../../../utils/backgroundWeb';
 import {isMobilePlatform} from '../../../utils/platform';
 import {useShellMode} from '../../../hooks/useShellMode';
 import {debugLog} from '../../../utils/debugLog';
+import {
+    backgroundMediaService,
+    isImageBackgroundAsset,
+    resolveBackgroundSource,
+    type BackgroundVideoLease,
+    type BackgroundWebLease,
+} from '../../../services/backgroundMedia.service';
 import styles from './BackgroundVideo.module.css';
 
 /**
@@ -35,6 +41,10 @@ const bgVideoUrl: string | null = bundledBgUrl;
  *
  * 透明度 / 模糊默认取主题 token；用户预设里的数值覆盖到本层的 CSS 变量上。
  * `prefers-reduced-motion` 默认关闭，但用户可在设置里显式覆盖。
+ *
+ * 可见性门控：媒体元素先在隐藏状态下挂载并解码，**首帧就绪**（视频 loadeddata/canplay、
+ * 图片/iframe load）后才加上淡入动画并让内容表面变半透明；加载失败则不挂载背景层、
+ * 内容表面保持不透明，不会出现「背景没出来但表面已经透出白底」。
  */
 export function BackgroundVideo() {
     const {t} = useTranslation();
@@ -56,79 +66,155 @@ export function BackgroundVideo() {
     const MOBILE_CONTENT_OPACITY = 0.92;
 
     const videoRef = useRef<HTMLVideoElement>(null);
-    const [objectUrl, setObjectUrl] = useState<string | null>(null);
-    const [webHtml, setWebHtml] = useState<string | null>(null);
+    const videoLeaseRef = useRef<BackgroundVideoLease | null>(null);
+    const webLeaseRef = useRef<BackgroundWebLease | null>(null);
+    /* 异步媒体事件可能来自已经被替换的旧元素；用最新的 sourceKey 丢掉过期事件。 */
+    const sourceKeyRef = useRef('');
+    const [media, setMedia] = useState<{key: string; url: string} | null>(null);
+    const [web, setWeb] = useState<{key: string; html: string} | null>(null);
     const [loadFailed, setLoadFailed] = useState(false);
+    /* 首帧就绪只对**当前来源**成立：保存就绪时的 sourceKey，换来源后自然失配。 */
+    const [readyKey, setReadyKey] = useState<string | null>(null);
+    /* 同一 id 被覆盖写入（皮肤包换背景）时递增，强制重新取缓存内容。 */
+    const [reloadSeq, setReloadSeq] = useState(0);
 
+    const asset = background.asset;
+    const webAsset = background.web;
+    const assetId = asset?.id ?? '';
+    const webId = webAsset?.id ?? '';
     const isWeb = background.kind === 'web' && !mobile;
     /* 背景素材既可以是视频，也可以是图片（R139）：两者都存 IndexedDB `videos` store，
        靠 MIME / 扩展名区分渲染成 `<video>` 还是 `<img>`。 */
-    const IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
-    const isImage =
-        !isWeb &&
-        !!background.asset &&
-        (background.asset.type.startsWith('image/') || IMAGE_EXT.test(background.asset.name));
+    const isImage = !isWeb && isImageBackgroundAsset(asset);
+    const source = resolveBackgroundSource(background, {mobile});
     const reduceMotion =
         typeof window !== 'undefined' &&
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    /* 用户视频：按 asset.id 从 IndexedDB 取 Blob，再转成本次会话的 object URL */
-    useEffect(() => {
-        setLoadFailed(false);
-        setObjectUrl(null);
-        if (isWeb || !background.asset) return;
-
-        let cancelled = false;
-        let created: string | null = null;
-        void backgroundService.load(background.asset.id).then((blob) => {
-            if (cancelled) return;
-            if (!blob) {
-                setLoadFailed(true);
-                return;
-            }
-            created = URL.createObjectURL(blob);
-            setObjectUrl(created);
-        });
-
-        return () => {
-            cancelled = true;
-            if (created) URL.revokeObjectURL(created);
-        };
-    }, [background.asset?.id, isWeb]);
-
-    /* 网页壁纸：按 web.id 取 HTML 文本 */
-    useEffect(() => {
-        setLoadFailed(false);
-        setWebHtml(null);
-        if (!isWeb || !background.web) return;
-
-        let cancelled = false;
-        void backgroundService.loadWeb(background.web.id).then((html) => {
-            if (cancelled) return;
-            if (!html) {
-                setLoadFailed(true);
-                return;
-            }
-            setWebHtml(html);
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [background.web?.id, isWeb]);
-
-    /* 手机上下载/导入的素材才算数：**内置的演示视频不上手机**（R122）。
-       它是一段 100 MB+ 的测试素材（`src/assets/README.md` 写的用途），
-       在桌面端当背景没问题，手机上却是「启动就解码一个大文件」——
-       背景迟迟不出现、首屏还更慢（用户反馈 #7「背景适配像加载过慢」）。
-       没有导入素材时干脆不激活背景：外壳保持不透明，列表文字也不会压在彩色视频上（#9）。 */
-    const videoSrc = isWeb ? null : background.asset ? objectUrl : mobile ? null : bgVideoUrl;
-    const mediaReady = isWeb ? !!webHtml : !!videoSrc;
     /* 系统偏好只作默认：用户可以在设置里显式允许「减少动态效果时仍播放」。
        静态图片不受 reduced-motion 影响（它本来就不动）。 */
     const motionAllowed = !reduceMotion || background.playWhenReducedMotion;
-    const active =
-        enabled && background.enabled && (isImage || motionAllowed) && mediaReady && !loadFailed;
+    /* 当前配置下是否允许加载/显示背景（图片不受 reduced-motion 限制）。 */
+    const mediaAllowed = enabled && background.enabled && (isImage || motionAllowed);
+
+    const mediaKey =
+        !isWeb && asset
+            ? `${asset.id}:${asset.importedAt}:${asset.size}:${asset.type}:${reloadSeq}`
+            : '';
+    const webKey =
+        isWeb && webAsset ? `${webAsset.id}:${webAsset.size}:${webAsset.name}:${reloadSeq}` : '';
+
+    /* 只监听当前正在使用的 id：存储层覆盖写入同 id 素材后重新取一份。
+       其它 id（例如保留着的另一类素材）变化不应打断当前画面。 */
+    const watchedVideoId = !isWeb ? assetId : '';
+    const watchedWebId = isWeb ? webId : '';
+    useEffect(() => {
+        return backgroundMediaService.subscribe((change) => {
+            if (change.kind === 'video' && watchedVideoId && change.id === watchedVideoId) {
+                setReloadSeq((seq) => seq + 1);
+            } else if (change.kind === 'web' && watchedWebId && change.id === watchedWebId) {
+                setReloadSeq((seq) => seq + 1);
+            }
+        });
+    }, [watchedVideoId, watchedWebId]);
+
+    /*
+     * 用户素材：通过共享缓存读取 Blob / HTML，组件只借一个 lease，在本 effect 清理时归还。
+     * 缓存负责 in-flight 去重与 ObjectURL revoke；StrictMode 的二次挂载不会产生第二次完整读取。
+     * 内置默认视频不走 IndexedDB，这里不处理；手机形态没有导入素材时也没有来源。
+     */
+    useEffect(() => {
+        setLoadFailed(false);
+        setMedia(null);
+        setWeb(null);
+        setReadyKey(null);
+        if (!mediaAllowed) return;
+
+        if (isWeb) {
+            if (!webAsset) return;
+            let cancelled = false;
+            let lease: BackgroundWebLease | null = null;
+            void backgroundMediaService.retainWeb(webAsset.id).then((next) => {
+                if (cancelled) {
+                    next?.release();
+                    return;
+                }
+                if (!next) {
+                    setLoadFailed(true);
+                    return;
+                }
+                lease = next;
+                webLeaseRef.current = next;
+                setWeb({key: webKey, html: next.html});
+            });
+            return () => {
+                cancelled = true;
+                if (webLeaseRef.current === lease) webLeaseRef.current = null;
+                lease?.release();
+            };
+        }
+
+        if (!asset) return;
+        let cancelled = false;
+        let lease: BackgroundVideoLease | null = null;
+        void backgroundMediaService.retainVideo(asset.id).then((next) => {
+            if (cancelled) {
+                next?.release();
+                return;
+            }
+            if (!next) {
+                setLoadFailed(true);
+                return;
+            }
+            lease = next;
+            videoLeaseRef.current = next;
+            setMedia({key: mediaKey, url: next.url});
+        });
+        return () => {
+            cancelled = true;
+            if (videoLeaseRef.current === lease) videoLeaseRef.current = null;
+            lease?.release();
+        };
+    }, [asset, webAsset, isWeb, mediaAllowed, mediaKey, webKey]);
+
+    const mediaUrl = !isWeb && asset && source.kind === 'video' && media?.key === mediaKey
+        ? media.url
+        : null;
+    const imageSrc = isImage ? mediaUrl : null;
+    const bundledSrc = source.kind === 'bundled' ? bgVideoUrl : null;
+    const videoSrc = isWeb || isImage ? null : (bundledSrc ?? mediaUrl);
+    const webHtml = source.kind === 'web' && web?.key === webKey ? web.html : null;
+    const sourceAvailable = isWeb ? !!webHtml : isImage ? !!imageSrc : !!videoSrc;
+    /* 来源身份：包含素材内容标识（reloadSeq 覆盖同 id 换内容）与 ObjectURL。 */
+    const sourceKey = !mediaAllowed || !sourceAvailable
+        ? ''
+        : isWeb
+          ? `web:${webKey}`
+          : isImage
+            ? `image:${mediaKey}:${imageSrc}`
+            : `video:${source.kind === 'bundled' ? 'bundled' : mediaKey}:${videoSrc}`;
+    const frameReady = sourceKey !== '' && readyKey === sourceKey;
+    const active = mediaAllowed && sourceAvailable && frameReady && !loadFailed;
+    useLayoutEffect(() => {
+        sourceKeyRef.current = sourceKey;
+    }, [sourceKey]);
+
+    /* 首帧就绪：视频 loadeddata/canplay，图片 / iframe load。 */
+    const markReady = (key: string) => {
+        if (key && key === sourceKeyRef.current) setReadyKey(key);
+    };
+    /* 首帧失败：归还租约、停止激活；外壳保持不透明（退回「没有背景」）。 */
+    const markFailed = (key: string) => {
+        if (!key || key !== sourceKeyRef.current) return;
+        const videoLease = videoLeaseRef.current;
+        videoLeaseRef.current = null;
+        videoLease?.release();
+        const webLease = webLeaseRef.current;
+        webLeaseRef.current = null;
+        webLease?.release();
+        setReadyKey(null);
+        setLoadFailed(true);
+    };
 
     /* 构图：`自由` 才启用锚点 / 缩放 / 翻转；其余对齐方式用标准 object-fit，
        避免「选了铺满却还被旧参数拉偏」。 */
@@ -170,7 +256,7 @@ export function BackgroundVideo() {
         const video = videoRef.current;
         if (!video) return;
         video.playbackRate = background.options.playbackRate;
-    }, [objectUrl, background.options.playbackRate]);
+    }, [videoSrc, background.options.playbackRate]);
 
     /*
      * 只在**真正隐藏**（最小化 / 切到其他虚拟桌面）时暂停视频；普通失焦不暂停。
@@ -300,6 +386,7 @@ export function BackgroundVideo() {
             videoSrc: !!videoSrc,
             web: !!webHtml,
             loadFailed,
+            frameReady,
             mini,
         });
 
@@ -308,10 +395,16 @@ export function BackgroundVideo() {
         };
     }, [active]);
 
-    if (!active) return null;
+    /* 没有可用来源 / 不允许显示 / 加载失败：不挂载任何背景层（外壳保持不透明）。
+       来源已就绪但首帧未到时仍挂载隐藏层，让媒体元素能继续解码，就绪后由 .visible 淡入。 */
+    if (!mediaAllowed || !sourceAvailable || loadFailed) return null;
 
     return (
-        <div className={styles.layer} style={layerStyle} aria-hidden="true">
+        <div
+            className={active ? `${styles.layer} ${styles.visible}` : styles.layer}
+            style={layerStyle}
+            aria-hidden="true"
+        >
             {isWeb && webHtml ? (
                 <iframe
                     className={styles.frame}
@@ -320,15 +413,18 @@ export function BackgroundVideo() {
                     tabIndex={-1}
                     referrerPolicy="no-referrer"
                     srcDoc={wrapWebWallpaper(webHtml)}
+                    onLoad={() => markReady(sourceKey)}
+                    onError={() => markFailed(sourceKey)}
                 />
-            ) : isImage && objectUrl ? (
+            ) : isImage && imageSrc ? (
                 <img
-                    key={objectUrl}
+                    key={imageSrc}
                     className={styles.video}
-                    src={objectUrl}
+                    src={imageSrc}
                     alt=""
                     style={mediaStyle}
-                    onError={() => setLoadFailed(true)}
+                    onLoad={() => markReady(sourceKey)}
+                    onError={() => markFailed(sourceKey)}
                 />
             ) : (
                 videoSrc && (
@@ -343,11 +439,15 @@ export function BackgroundVideo() {
                         loop
                         playsInline
                         preload="auto"
+                        onLoadedData={() => {
+                            debugLog('background', '视频首帧就绪');
+                            markReady(sourceKey);
+                        }}
+                        onCanPlay={() => markReady(sourceKey)}
                         onPlaying={() => debugLog('background', '视频开始播放')}
-                        onLoadedData={() => debugLog('background', '视频首帧就绪')}
                         onError={() => {
                             debugLog('background', '视频加载失败', {src: videoSrc});
-                            setLoadFailed(true);
+                            markFailed(sourceKey);
                         }}
                     />
                 )

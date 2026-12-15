@@ -1,0 +1,60 @@
+/* 图标按钮：命中区复用 Button 的 sm/md 高度，颜色与圆角同样来自主题 token。 */
+
+.button {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--button-radius);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color var(--motion-fast), color var(--motion-fast),
+        border-color var(--motion-fast);
+}
+
+.button:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 1px;
+}
+
+.button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.sm {
+    width: var(--button-height-sm);
+    height: var(--button-height-sm);
+}
+
+.md {
+    width: var(--button-height-md);
+    height: var(--button-height-md);
+}
+
+.ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-secondary);
+}
+
+.ghost:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.outline {
+    background: var(--bg-surface);
+    border-color: var(--border-subtle);
+    color: var(--text-secondary);
+}
+
+.outline:hover:not(:disabled) {
+    border-color: var(--border-default);
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}

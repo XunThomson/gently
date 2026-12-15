@@ -13,6 +13,7 @@ import {installBackgroundKeepAlive} from "./utils/backgroundKeepAlive";
 import {debugLog, installDebugHooks, traceRenderFrames} from "./utils/debugLog";
 import {installBuiltinSlots} from "./design/install";
 import {RootError} from "./components/ui/route-error";
+import {preloadMainWindowBackground} from "./components/shell/background/preload";
 
 /* 挂载前先注入主题变量，避免首屏闪烁 */
 applyInitialTheme();
@@ -41,6 +42,12 @@ const desktopLyricsMode = windowMode === 'desktop-lyrics';
 const petWindowMode = petProductEnabled && windowMode === 'pet';
 const petPanelMode = petProductEnabled && windowMode === 'pet-panel';
 const petDevPanelMode = petDevToolsEnabled && windowMode === 'pet-dev-panel';
+
+/* 主窗口尽早预热当前背景素材（IndexedDB → Blob / ObjectURL），与 React 启动并行；
+   歌词 / 宠物 / 开发面板窗口不渲染主背景，不提前读。 */
+if (!desktopLyricsMode && !petWindowMode && !petPanelMode && !petDevPanelMode) {
+    preloadMainWindowBackground();
+}
 
 /* 宠物窗口按 `pet` 开发开关懒加载：生产构建里运行时、普通设置与 Studio 的导入都成为死代码。 */
 const PetWindowApp = petProductEnabled

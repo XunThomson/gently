@@ -1006,6 +1006,7 @@
       "resetConfirmDesc": "All UI settings will be cleared and restored to defaults after reload. Local music, plugins and downloaded files are not deleted. Continue?",
       "openThemeMarket": "Open theme market",
       "themeMode": "Theme mode",
+      "themePreset": "Theme preset",
       "themeLight": "Light",
       "themeDark": "Dark",
       "themeSystem": "System",

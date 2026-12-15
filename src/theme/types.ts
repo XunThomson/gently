@@ -282,6 +282,17 @@ export interface ComponentTokens {
         fontSizeSm: number;
         fontSizeMd: number;
     };
+    /** 应用内目录选择器：窗口尺寸、左栏与面包屑/宫格的伸缩边界 */
+    directoryPicker: {
+        dialogWidth: number;
+        dialogHeight: number;
+        railWidth: number;
+        /** 右侧目录宫格单列最小宽度 */
+        entryGridMinWidth: number;
+        crumbMaxWidth: number;
+        mobileCrumbMaxWidth: number;
+        mobileRailLabelMaxWidth: number;
+    };
     lyrics: {
         fontSize: number;
         lineGap: number;

@@ -23,7 +23,7 @@ import {SUPPORTED_LANGS} from '../../i18n';
 import {catalogService, isTauriHost, windowService} from '../../services';
 import {useActions, usePluginState, useSelect} from '../../store';
 import {resetPersistedUi} from '../../store/persist';
-import {getThemePreset, useTheme} from '../../theme';
+import {useTheme} from '../../theme';
 import type {ThemeMode} from '../../theme';
 import type {DownloadQualityFallback, SourceDisplayMode, SourceFilterStyle, TrackQuality} from '../../types';
 import {QUALITIES_DESC, qualityLabelKey} from '../../utils/quality';
@@ -51,8 +51,7 @@ const FILTER_STYLES: SourceFilterStyle[] = ['tabs', 'drawer'];
 function AppearanceSection({mobile}: {mobile: boolean}) {
     const {t, i18n} = useTranslation();
     const navigate = useNavigate();
-    const {mode, setMode, presetId} = useTheme();
-    const preset = getThemePreset(presetId);
+    const {mode, setMode, presetId, skins, setPreset} = useTheme();
     const confirmDestructive = useSelect((s) => s.ui.confirmDestructive);
     const screenDim = useSelect((s) => s.ui.screenDim);
     const discoverAutoPreview = useSelect((s) => s.ui.discoverAutoPreview);
@@ -75,12 +74,20 @@ function AppearanceSection({mobile}: {mobile: boolean}) {
                 }))}
             />
 
-            <Field label={t('toolbar.themeMarket')}>
-                <TextCell tone="muted">{preset.name}</TextCell>
+            {/* 主题市场与这里共用 useTheme 的 skins/当前预设；设置页直接切预设，
+                不再只能看一个只读名字再去另一个页面选择。 */}
+            <ChoiceField
+                label={t('page.setting.themePreset')}
+                value={presetId}
+                onChange={setPreset}
+                options={skins.map((skin) => ({value: skin.id, label: skin.name}))}
+            />
+
+            <ActionRow>
                 <Button size="sm" variant="ghost" onClick={() => navigate('/theme')}>
                     {t('page.setting.openThemeMarket')}
                 </Button>
-            </Field>
+            </ActionRow>
 
             <ChoiceField
                 label={t('page.setting.language')}
@@ -517,18 +524,103 @@ function DeveloperSection() {
 
 export function registerSettingsContributions(): () => void {
     const disposers = [
-        register({name: 'settings.sections', id: 'appearance', order: 10}, AppearanceSection),
-        register({name: 'settings.sections', id: 'lyrics', order: 20}, LyricsSection),
-        register({name: 'settings.sections', id: 'playback', order: 30}, PlaybackSection),
-        register({name: 'settings.sections', id: 'source', order: 40}, SourceSection),
-        register({name: 'settings.sections', id: 'download', order: 50}, DownloadSection),
+        register(
+            {
+                name: 'settings.sections',
+                id: 'appearance',
+                order: 10,
+                meta: {titleKey: 'page.setting.appearanceGroup'},
+            },
+            AppearanceSection,
+        ),
+        register(
+            {
+                name: 'settings.sections',
+                id: 'lyrics',
+                order: 20,
+                meta: {titleKey: 'page.setting.lyricsGroup'},
+            },
+            LyricsSection,
+        ),
+        register(
+            {
+                name: 'settings.sections',
+                id: 'playback',
+                order: 30,
+                meta: {titleKey: 'page.setting.playbackGroup', desktopOnly: true},
+            },
+            PlaybackSection,
+        ),
+        register(
+            {
+                name: 'settings.sections',
+                id: 'source',
+                order: 40,
+                meta: {titleKey: 'page.setting.sourceSection'},
+            },
+            SourceSection,
+        ),
+        register(
+            {
+                name: 'settings.sections',
+                id: 'download',
+                order: 50,
+                meta: {titleKey: 'page.setting.download'},
+            },
+            DownloadSection,
+        ),
         ...(petProductEnabled
-            ? [register({name: 'settings.sections', id: 'pet', order: 60}, PetSection)]
+            ? [
+                  register(
+                      {
+                          name: 'settings.sections',
+                          id: 'pet',
+                          order: 60,
+                          meta: {
+                              titleKey: 'page.setting.petSection',
+                              desktopOnly: true,
+                          },
+                      },
+                      PetSection,
+                  ),
+              ]
             : []),
-        register({name: 'settings.sections', id: 'background', order: 70}, BackgroundSection),
-        register({name: 'settings.sections', id: 'storage', order: 80}, StorageSection),
-        register({name: 'settings.sections', id: 'about', order: 90}, AboutSection),
-        register({name: 'settings.sections', id: 'developer', order: 100}, DeveloperSection),
+        register(
+            {
+                name: 'settings.sections',
+                id: 'background',
+                order: 70,
+                meta: {titleKey: 'page.setting.backgroundGroup'},
+            },
+            BackgroundSection,
+        ),
+        register(
+            {
+                name: 'settings.sections',
+                id: 'storage',
+                order: 80,
+                meta: {titleKey: 'page.setting.storageGroup'},
+            },
+            StorageSection,
+        ),
+        register(
+            {
+                name: 'settings.sections',
+                id: 'about',
+                order: 90,
+                meta: {titleKey: 'page.setting.aboutGroup'},
+            },
+            AboutSection,
+        ),
+        register(
+            {
+                name: 'settings.sections',
+                id: 'developer',
+                order: 100,
+                meta: {titleKey: 'page.setting.developerGroup'},
+            },
+            DeveloperSection,
+        ),
     ];
     return () => {
         for (const dispose of disposers.reverse()) dispose();

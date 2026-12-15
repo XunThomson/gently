@@ -1,8 +1,7 @@
 import {useMemo} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Page} from '../../components/ui/page';
-import {Slot} from '../../design';
-import {petProductEnabled} from '../../config/devFeatures';
+import {defaultRegistry, Slot} from '../../design';
 import {isMobilePlatform} from '../../utils/platform';
 import {AnchorNav, type AnchorItem} from './components/anchor-nav';
 import styles from './setting.module.css';
@@ -25,24 +24,24 @@ export default function SettingView() {
        数据目录迁移——这些在手机上要么没有那个窗口，要么根本没有「路径」这个概念。 */
     const mobile = isMobilePlatform();
 
-    /* 锚点导航与分组的 id / 标题一一对应；手机上没有导航，也不需要这份清单 */
-    const anchors = useMemo<AnchorItem[]>(() => {
-        const list: AnchorItem[] = [{id: 'appearance', label: t('page.setting.appearanceGroup')}];
-        list.push({id: 'lyrics', label: t('page.setting.lyricsGroup')});
-        if (!mobile) list.push({id: 'playback', label: t('page.setting.playbackGroup')});
-        list.push(
-            {id: 'source', label: t('page.setting.sourceSection')},
-            {id: 'download', label: t('page.setting.download')},
-        );
-        if (!mobile && petProductEnabled) list.push({id: 'pet', label: t('page.setting.petSection')});
-        list.push(
-            {id: 'background', label: t('page.setting.backgroundGroup')},
-            {id: 'storage', label: t('page.setting.storageGroup')},
-            {id: 'about', label: t('page.setting.aboutGroup')},
-            {id: 'developer', label: t('page.setting.developerGroup')},
-        );
-        return list;
-    }, [mobile, t]);
+    /* 锚点导航从 settings.sections 注册表生成：新贡献只要带 meta.titleKey 就自动进入导航，
+       不再在页面里手写一份与注册项平行的 id/标题表。手机端没有导航，只过滤桌面专属入口。 */
+    const anchors = useMemo<AnchorItem[]>(
+        () =>
+            defaultRegistry
+                .getEntries('settings.sections')
+                .filter(
+                    (entry) =>
+                        typeof entry.id === 'string' &&
+                        entry.id.length > 0 &&
+                        (!mobile || !entry.meta.desktopOnly),
+                )
+                .map((entry) => ({
+                    id: entry.id as string,
+                    label: entry.meta.titleKey ? t(entry.meta.titleKey) : (entry.id as string),
+                })),
+        [mobile, t],
+    );
 
     return (
         <Page title={t('page.setting.title')} subtitle={t('page.setting.subtitle')}>

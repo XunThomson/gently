@@ -65,6 +65,45 @@ export type WebSaveResult =
     | {ok: true; web: WebAsset}
     | {ok: false; reason: BackgroundSaveError};
 
+/**
+ * 背景素材写入/删除的通知。
+ *
+ * 供内存缓存层（`backgroundMedia.service.ts`）据此丢弃同一 id 的旧 Blob / HTML
+ * 与 ObjectURL：主题包用固定 id 覆盖写入（`skin:<id>`）时，光看 id 无法知道内容已换。
+ */
+export type BackgroundStorageChange =
+    | {kind: 'video'; id: string}
+    | {kind: 'web'; id: string};
+
+type BackgroundStorageListener = (change: BackgroundStorageChange) => void;
+
+/** 已注册的存储变化监听器；只通知成功提交的写入与删除。 */
+const storageListeners = new Set<BackgroundStorageListener>();
+
+/**
+ * 订阅背景素材的写入/删除。
+ *
+ * @returns 取消订阅函数。监听器抛出的异常会被吞掉，不能让一个订阅者影响存储结果。
+ */
+export function subscribeBackgroundStorageChanges(
+    listener: BackgroundStorageListener,
+): () => void {
+    storageListeners.add(listener);
+    return () => {
+        storageListeners.delete(listener);
+    };
+}
+
+function notifyBackgroundStorageChange(change: BackgroundStorageChange): void {
+    for (const listener of storageListeners) {
+        try {
+            listener(change);
+        } catch {
+            /* 订阅者失败不影响存储结果 */
+        }
+    }
+}
+
 /** `videos` store 的记录结构；`id` 为 keyPath。 */
 interface StoredVideo {
     id: string;
@@ -270,6 +309,7 @@ export const backgroundService = {
         };
         try {
             await put<StoredVideo>(VIDEO_STORE, {id: asset.id, blob: file});
+            notifyBackgroundStorageChange({kind: 'video', id: asset.id});
             return {ok: true, asset};
         } catch {
             return {ok: false, reason: 'storage'};
@@ -301,6 +341,7 @@ export const backgroundService = {
             // 与 `save` 同理：主题包用固定 id 覆盖，一套皮肤一份网页背景
             const web: WebAsset = {id: id ?? newId(), name: file.name, size: file.size};
             await put<StoredPage>(PAGE_STORE, {id: web.id, html});
+            notifyBackgroundStorageChange({kind: 'web', id: web.id});
             return {ok: true, web};
         } catch {
             return {ok: false, reason: 'storage'};
@@ -378,6 +419,7 @@ export const backgroundService = {
     async remove(id: string): Promise<void> {
         try {
             await removeKey(VIDEO_STORE, id);
+            notifyBackgroundStorageChange({kind: 'video', id});
         } catch {
             /* 清不掉只影响磁盘占用，不阻塞用户恢复默认 */
         }
@@ -392,6 +434,7 @@ export const backgroundService = {
     async removeWeb(id: string): Promise<void> {
         try {
             await removeKey(PAGE_STORE, id);
+            notifyBackgroundStorageChange({kind: 'web', id});
         } catch {
             /* 同上 */
         }

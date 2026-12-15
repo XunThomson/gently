@@ -4,6 +4,7 @@ import {
     type ChildSlotName,
     type RegisterOptions,
     type SlotComponent,
+    type SlotMeta,
     type SlotName,
     type SlotPropsOf,
 } from './contract';
@@ -23,6 +24,8 @@ export interface SlotEntry {
     readonly sequence: number;
     /** 该 entry 获授权渲染的子槽位（声明与授权一体）。 */
     readonly children: readonly SlotName[];
+    /** owner 用来生成导航 / 标题的静态元数据。 */
+    readonly meta: SlotMeta;
 }
 
 type Target = SlotEntry | null;
@@ -123,6 +126,21 @@ export class SlotRegistry {
             seen.add(child);
         }
 
+        const rawMeta = (options as {meta?: unknown}).meta;
+        if (
+            rawMeta !== undefined &&
+            (typeof rawMeta !== 'object' || rawMeta === null || Array.isArray(rawMeta))
+        ) {
+            throw new SlotRegistryError(`槽位 "${name}" 的 meta 必须是对象`);
+        }
+        const meta = (rawMeta ?? {}) as SlotMeta;
+        if (meta.titleKey !== undefined && typeof meta.titleKey !== 'string') {
+            throw new SlotRegistryError(`槽位 "${name}" 的 meta.titleKey 必须是字符串`);
+        }
+        if (meta.desktopOnly !== undefined && typeof meta.desktopOnly !== 'boolean') {
+            throw new SlotRegistryError(`槽位 "${name}" 的 meta.desktopOnly 必须是布尔值`);
+        }
+
         const entry: SlotEntry = {
             slot: name,
             component: component as ComponentType<any>,
@@ -130,6 +148,7 @@ export class SlotRegistry {
             order: kind === 'list' ? (raw.order as number | undefined) ?? 100 : 100,
             sequence: this.sequence,
             children: [...children],
+            meta: {...meta},
         };
         this.sequence += 1;
         this.entries.set(name, [...current, entry]);

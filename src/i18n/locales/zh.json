@@ -1006,6 +1006,7 @@
       "resetConfirmDesc": "将清除全部界面设置并在重新加载后恢复默认值。本地音乐、插件与下载文件不会删除。继续？",
       "openThemeMarket": "打开主题市场",
       "themeMode": "主题模式",
+      "themePreset": "主题预设",
       "themeLight": "浅色",
       "themeDark": "深色",
       "themeSystem": "跟随系统",

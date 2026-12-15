@@ -25,6 +25,7 @@ import {
     type BreadcrumbSegment,
 } from '../../../utils/pathInput';
 import {Button} from '../button';
+import {IconButton} from '../icon-button';
 import {
     IconChevronDown,
     IconChevronLeft,
@@ -34,6 +35,8 @@ import {
     IconPlus,
 } from '../icon';
 import {OverflowMenu} from '../overflow-menu';
+import {Pressable} from '../pressable';
+import {TextInput} from '../text-input';
 import styles from './DirectoryPicker.module.css';
 
 /**
@@ -52,6 +55,10 @@ import styles from './DirectoryPicker.module.css';
  * - 支持新建文件夹（父目录已存在才允许，创建后直接进入）；
  * - 读不动 / 不存在 / 空目录都有明确状态与「重试 / 上一级」，不伪装成空列表；
  * - 打开/确认/取消/失败都记**本机**埋点（不上报，见 `utils/pathMetrics`）。
+ *
+ * 结构说明：模态外框与焦点陷阱仍由本组件自己持有，避免改变 portal / 键盘行为；
+ * 内部所有交互控件改为复用设计系统基础件（IconButton / Button / TextInput / Pressable），
+ * 剩余可调布局尺寸统一走 `components.directoryPicker` 主题 token。
  */
 export interface DirectoryPickerProps {
     open: boolean;
@@ -323,17 +330,14 @@ export function DirectoryPicker({
                     className={styles.treeRow}
                     style={{paddingLeft: `calc(var(--space-2) * ${depth})`}}
                 >
-                    <button
-                        type="button"
-                        className={styles.treeToggle}
-                        aria-label={openNode ? t('pathPicker.collapse') : t('pathPicker.expand')}
+                    <IconButton
+                        size="sm"
+                        label={openNode ? t('pathPicker.collapse') : t('pathPicker.expand')}
+                        icon={openNode ? <IconChevronDown size={13}/> : <IconChevronRight size={13}/>}
                         aria-expanded={openNode}
                         onClick={() => void toggleTree(node.path)}
-                    >
-                        {openNode ? <IconChevronDown size={13}/> : <IconChevronRight size={13}/>}
-                    </button>
-                    <button
-                        type="button"
+                    />
+                    <Pressable
                         className={styles.railItem}
                         data-active={node.path === currentPath}
                         title={node.path}
@@ -341,7 +345,7 @@ export function DirectoryPicker({
                     >
                         <IconFolder size={14}/>
                         <span className={styles.railText}>{label}</span>
-                    </button>
+                    </Pressable>
                 </div>
                 {openNode && (
                     <ul className={styles.treeChildren}>
@@ -383,15 +387,12 @@ export function DirectoryPicker({
             >
                 <header className={styles.header}>
                     <h2 className={styles.title}>{title ?? t('pathPicker.dialogTitle')}</h2>
-                    <button
-                        type="button"
-                        className={styles.iconButton}
-                        aria-label={t('pathPicker.cancel')}
-                        title={t('pathPicker.cancel')}
+                    <IconButton
+                        size="md"
+                        label={t('pathPicker.cancel')}
+                        icon={<IconClose size={15}/>}
                         onClick={close}
-                    >
-                        <IconClose size={15}/>
-                    </button>
+                    />
                 </header>
 
                 <div className={styles.body}>
@@ -414,8 +415,7 @@ export function DirectoryPicker({
                                 <ul className={styles.railList}>
                                     {recent.map((path) => (
                                         <li key={path}>
-                                            <button
-                                                type="button"
+                                            <Pressable
                                                 className={styles.railItem}
                                                 data-active={path === currentPath}
                                                 title={path}
@@ -423,7 +423,7 @@ export function DirectoryPicker({
                                             >
                                                 <IconFolder size={14}/>
                                                 <span className={styles.railText}>{path}</span>
-                                            </button>
+                                            </Pressable>
                                         </li>
                                     ))}
                                 </ul>
@@ -434,8 +434,9 @@ export function DirectoryPicker({
                     <section className={styles.main}>
                         {/* 地址栏（IDEA 风格）：可直接编辑/粘贴；Ctrl+L 聚焦，Enter 跳转，Esc 还原 */}
                         <div className={styles.addressRow}>
-                            <input
+                            <TextInput
                                 ref={addressRef}
+                                variant="unstyled"
                                 className={styles.address}
                                 value={address}
                                 spellCheck={false}
@@ -465,28 +466,25 @@ export function DirectoryPicker({
                         {addressError && <p className={styles.error}>{addressError}</p>}
 
                         <div className={styles.toolbar}>
-                            <button
-                                type="button"
-                                className={styles.upButton}
-                                aria-label={t('pathPicker.up')}
-                                title={t('pathPicker.up')}
+                            <IconButton
+                                size="md"
+                                variant="outline"
+                                label={t('pathPicker.up')}
+                                icon={<IconChevronLeft size={15}/>}
                                 disabled={!data?.parent || loading}
                                 onClick={() => navigate(data?.parent)}
-                            >
-                                <IconChevronLeft size={15}/>
-                            </button>
+                            />
 
                             <nav className={styles.breadcrumb} aria-label={t('pathPicker.dialogTitle')}>
                                 {segments.head.map((segment) => (
                                     <span key={segment.path} className={styles.crumbWrap}>
-                                        <button
-                                            type="button"
+                                        <Pressable
                                             className={styles.crumb}
                                             title={segment.path}
                                             onClick={() => navigate(segment.path)}
                                         >
                                             {segment.name}
-                                        </button>
+                                        </Pressable>
                                         <span className={styles.separator} aria-hidden="true">/</span>
                                     </span>
                                 ))}
@@ -507,15 +505,14 @@ export function DirectoryPicker({
                                 )}
                                 {segments.tail.map((segment, index) => (
                                     <span key={segment.path} className={styles.crumbWrap}>
-                                        <button
-                                            type="button"
+                                        <Pressable
                                             className={styles.crumb}
                                             data-current={index === segments.tail.length - 1}
                                             title={segment.path}
                                             onClick={() => navigate(segment.path)}
                                         >
                                             {segment.name}
-                                        </button>
+                                        </Pressable>
                                         {index < segments.tail.length - 1 && (
                                             <span className={styles.separator} aria-hidden="true">/</span>
                                         )}
@@ -525,7 +522,8 @@ export function DirectoryPicker({
                         </div>
 
                         <div className={styles.searchRow}>
-                            <input
+                            <TextInput
+                                variant="unstyled"
                                 className={styles.search}
                                 type="search"
                                 value={query}
@@ -550,8 +548,9 @@ export function DirectoryPicker({
 
                         {creating && (
                             <div className={styles.createRow}>
-                                <input
+                                <TextInput
                                     ref={newNameRef}
+                                    variant="unstyled"
                                     className={styles.createInput}
                                     value={newName}
                                     placeholder={t('pathPicker.newFolderPlaceholder')}
@@ -629,10 +628,9 @@ export function DirectoryPicker({
                                     }}
                                 >
                                     {entries.map((entry: BrowseEntryDto, index: number) => (
-                                        <button
+                                        <Pressable
                                             key={entry.path}
                                             id={`path-entry-${index}`}
-                                            type="button"
                                             role="option"
                                             aria-selected={index === activeIndex}
                                             className={styles.entry}
@@ -643,7 +641,7 @@ export function DirectoryPicker({
                                         >
                                             <IconFolder size={16}/>
                                             <span className={styles.entryName}>{entry.name}</span>
-                                        </button>
+                                        </Pressable>
                                     ))}
                                 </div>
                             )}

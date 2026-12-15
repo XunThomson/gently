@@ -288,6 +288,15 @@ export function buildCssVars(config: ThemeConfig, scheme: ColorScheme): CssVarMa
         '--button-font-size-sm': px(c.button.fontSizeSm),
         '--button-font-size-md': px(c.button.fontSizeMd),
 
+        /* ---------- 组件：目录选择器 ---------- */
+        '--directory-picker-dialog-width': px(c.directoryPicker.dialogWidth),
+        '--directory-picker-dialog-height': px(c.directoryPicker.dialogHeight),
+        '--directory-picker-rail-width': px(c.directoryPicker.railWidth),
+        '--directory-picker-entry-grid-min-width': px(c.directoryPicker.entryGridMinWidth),
+        '--directory-picker-crumb-max-width': px(c.directoryPicker.crumbMaxWidth),
+        '--directory-picker-mobile-crumb-max-width': px(c.directoryPicker.mobileCrumbMaxWidth),
+        '--directory-picker-mobile-rail-label-max-width': px(c.directoryPicker.mobileRailLabelMaxWidth),
+
         /* ---------- 组件：歌词 ---------- */
         '--lyrics-font-size': px(c.lyrics.fontSize),
         '--lyrics-line-gap': px(c.lyrics.lineGap),
