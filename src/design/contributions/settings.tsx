@@ -22,6 +22,7 @@ import {catalogService, isTauriHost, windowService} from '../../services';
 import {useActions, usePluginState, useSelect} from '../../store';
 import {resetPersistedUi} from '../../store/persist';
 import {useTheme} from '../../theme';
+import type {ThemeMode} from '../../theme';
 import type {DownloadQualityFallback, SourceDisplayMode, SourceFilterStyle, TrackQuality} from '../../types';
 import {QUALITIES_DESC, qualityLabelKey} from '../../utils/quality';
 import {HomePageCard} from './home-page-card';
@@ -31,6 +32,7 @@ import {DataDirCard} from './data-dir-card';
 import {DiagnosticsCard} from './diagnostics-card';
 import sectionPartStyles from './section-parts.module.css';
 
+const THEME_MODES: ThemeMode[] = ['light', 'dark', 'system'];
 const DISPLAY_MODES: SourceDisplayMode[] = ['aggregate', 'perSource'];
 const FILTER_STYLES: SourceFilterStyle[] = ['tabs', 'drawer'];
 
@@ -50,6 +52,7 @@ function GeneralSection({mobile}: {mobile: boolean}) {
     const screenDim = useSelect((s) => s.ui.screenDim);
     const discoverAutoPreview = useSelect((s) => s.ui.discoverAutoPreview);
     const {setConfirmDestructive, setScreenDim, setDiscoverAutoPreview} = useActions().ui;
+    const {mode, setMode} = useTheme();
     const currentLang = (i18n.resolvedLanguage ?? 'zh').slice(0, 2);
 
     return (
@@ -58,6 +61,16 @@ function GeneralSection({mobile}: {mobile: boolean}) {
             title={t('page.setting.generalGroup')}
             description={t('page.setting.generalGroupHint')}
         >
+            <ChoiceField
+                label={t('page.setting.themeMode')}
+                value={mode}
+                onChange={(value) => setMode(value as ThemeMode)}
+                options={THEME_MODES.map((value) => ({
+                    value,
+                    label: t(`page.setting.theme${value[0].toUpperCase()}${value.slice(1)}`),
+                }))}
+            />
+
             <ChoiceField
                 label={t('page.setting.language')}
                 value={currentLang}

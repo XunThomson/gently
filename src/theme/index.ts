@@ -3,6 +3,12 @@ export {resolveAppearance} from './appearance';
 export type {AppearanceInput, AppearanceSnapshot} from './appearance';
 export {desktopLyricsThemeVars} from './desktopLyrics';
 export {
+    getThemePreview,
+    setThemePreview,
+    useThemePreview,
+} from './preview';
+export type {ThemePreview} from './preview';
+export {
     builtinSkins,
     builtinSkinIds,
     normalizeCustomSkins,

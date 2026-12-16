@@ -131,6 +131,12 @@ export const appRoutes: AppRoute[] = [
           ]
         : []),
     {
+        /* 独立的自定义主题项页，由主题市场入口进入；主题模式属于系统设置。 */
+        path: 'theme/customize',
+        lazy: () => import('../views/theme/customize'),
+        meta: {hideInMenu: true},
+    },
+    {
         path: 'theme',
         lazy: () => import('../views/theme'),
         meta: {labelKey: 'nav.theme', icon: <IconPalette/>, hideInMenu: true},

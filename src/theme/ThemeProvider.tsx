@@ -3,6 +3,7 @@ import {useActions, useSelect} from '../store';
 import {readPersistedUi} from '../store/persist';
 import {applyCssVars, themeConfig} from './tokens';
 import {resolveAppearance} from './appearance';
+import {useThemePreview} from './preview';
 import type {ColorScheme, ThemeConfig, ThemeMode, ThemeSkin} from './types';
 
 import {
@@ -58,8 +59,8 @@ export function resolveScheme(mode: ThemeMode): ColorScheme {
 export function ThemeProvider({children}: { children: ReactNode }) {
     const mode = useSelect((s) => s.ui.themeMode);
     const presetId = useSelect((s) => s.ui.themePresetId);
-    const scheme = useSelect((s) => s.ui.scheme);
     const customSkins = useSelect((s) => s.ui.customSkins);
+    const preview = useThemePreview();
     const {setScheme, setThemeMode, setThemePreset, installSkin, removeSkin, loadSkins} =
         useActions().ui;
 
@@ -85,12 +86,15 @@ export function ThemeProvider({children}: { children: ReactNode }) {
         return () => mql.removeEventListener('change', onChange);
     }, [mode]);
 
-    const resolved: ColorScheme = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
+    const effectivePresetId = preview?.presetId ?? presetId;
+    const resolved: ColorScheme =
+        preview?.scheme ?? (mode === 'system' ? (systemDark ? 'dark' : 'light') : mode);
 
-    /* 一次解析：皮肤叠加 + 语义引用 + CSS 变量；注入与 context 共用同一份快照 */
+    /* 一次解析：皮肤叠加 + 语义引用 + CSS 变量；注入与 context 共用同一份快照。
+       预览只替换本次解析的方案/预设，不写 ui.themeMode。 */
     const appearance = useMemo(
-        () => resolveAppearance({mode, scheme: resolved, presetId, customSkins}),
-        [mode, resolved, presetId, customSkins],
+        () => resolveAppearance({mode, scheme: resolved, presetId: effectivePresetId, customSkins}),
+        [mode, resolved, effectivePresetId, customSkins],
     );
 
     /* 解析结果回写 store，供业务代码读取（歌词 / 封面配色等） */
@@ -114,9 +118,9 @@ export function ThemeProvider({children}: { children: ReactNode }) {
         return {
             config,
             mode,
-            scheme,
+            scheme: resolved,
             setMode: setThemeMode,
-            toggleScheme: () => setThemeMode(scheme === 'dark' ? 'light' : 'dark'),
+            toggleScheme: () => setThemeMode(resolved === 'dark' ? 'light' : 'dark'),
             presetId: appearance.presetId,
             setPreset: setThemePreset,
             skins,
@@ -129,7 +133,7 @@ export function ThemeProvider({children}: { children: ReactNode }) {
     }, [
         appearance,
         mode,
-        scheme,
+        resolved,
         setThemeMode,
         setThemePreset,
         customSkins,

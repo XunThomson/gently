@@ -1,10 +1,9 @@
 import {
+    ActionRow,
     Button,
-    ChoiceField,
     EmptyState,
     IconTrash,
     Input,
-    LyricsWindowAppearanceFields,
     Page,
     Pressable,
     Section,
@@ -14,46 +13,35 @@ import {
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {ChangeEvent} from 'react';
 import {useTranslation} from 'react-i18next';
+import {useNavigate} from 'react-router';
 import {useConfirm} from '../../hooks/useConfirm';
 import {useSkinBackground} from '../../hooks/useSkinBackground';
 import {errorText} from '../../i18n/errors';
 import {coreSystem, isHost, skinService} from '../../services';
 import {useTheme} from '../../theme';
-import type {ThemeMode, ThemeSkin} from '../../theme';
+import type {ThemeSkin} from '../../theme';
 import {copyText} from '../../utils/clipboard';
 import {downloadTextFile} from '../../utils/downloadFile';
 import {matchesQuery} from '../../utils/helpers';
 import {backgroundKindOfFile, pickSkinPackageFiles} from '../../utils/skinPackage';
 import {isMobilePlatform} from '../../utils/platform';
-import {ThemeBackgroundPanel} from './components/background-panel';
-import {WallpaperAssistant} from './components/wallpaper-assistant';
+import {ThemePreviewControls} from './components/theme-preview-controls';
 import styles from './theme.module.css';
 
 /** 导入 / 删除后的提示停留时长 */
 const STATUS_TIMEOUT = 2500;
 
-const THEME_MODES: ThemeMode[] = ['light', 'dark', 'system'];
-
 /**
- * 主题与外观中心：明暗模式、主题预设（导入/导出/删除）、动态背景、
- * 网页壁纸准备助手与桌面歌词窗口外观。
+ * 主题市场：浏览 / 搜索 / 应用内置与自定义主题包，支持导入、导出、删除；
+ * 右上角的入口进入独立的「自定义主题项」页。
  *
- * 设置页只保留语言、系统行为和交互偏好；所有主题状态仍集中在
- * `ThemeProvider`（store 的 ui 切片），本视图只保留搜索词 / 标签 / 临时提示。
+ * 主题模式在设置页；背景、歌词窗口外观和层级/组件细调在自定义主题项页。
+ * 所有主题状态仍集中在 `ThemeProvider`（store 的 ui 切片）。
  */
 export default function ThemeView() {
     const {t} = useTranslation();
-    const {
-        mode,
-        setMode,
-        presetId,
-        setPreset,
-        skins,
-        skin,
-        installSkin,
-        removeSkin,
-        exportSkin,
-    } = useTheme();
+    const navigate = useNavigate();
+    const {presetId, setPreset, skins, skin, installSkin, removeSkin, exportSkin} = useTheme();
     const confirm = useConfirm();
 
     const [query, setQuery] = useState('');
@@ -279,20 +267,21 @@ export default function ThemeView() {
     return (
         <Page title={t('page.theme.title')} subtitle={t('page.theme.subtitle')}>
             <div className={styles.sections}>
+                <ThemePreviewControls/>
                 <Section
-                    id="theme-mode"
-                    title={t('page.theme.modeTitle')}
-                    description={t('page.theme.modeHint')}
+                    id="theme-customize-entry"
+                    title={t('page.theme.customizeEntryTitle')}
+                    description={t('page.theme.customizeEntryHint')}
                 >
-                    <ChoiceField
-                        label={t('page.theme.modeLabel')}
-                        value={mode}
-                        onChange={(value) => setMode(value as ThemeMode)}
-                        options={THEME_MODES.map((value) => ({
-                            value,
-                            label: t(`page.theme.mode${value[0].toUpperCase()}${value.slice(1)}`),
-                        }))}
-                    />
+                    <ActionRow>
+                        <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() => navigate('/theme/customize')}
+                        >
+                            {t('page.theme.customizeEntryAction')}
+                        </Button>
+                    </ActionRow>
                 </Section>
 
                 <Section
@@ -487,30 +476,6 @@ export default function ThemeView() {
                 </div>
             )}
                 </Section>
-
-                <Section
-                    id="theme-background"
-                    title={t('page.theme.backgroundTitle')}
-                    description={t('page.theme.backgroundHint')}
-                >
-                    <ThemeBackgroundPanel/>
-                    {!mobile && (
-                        <>
-                            <div className={styles.divider}/>
-                            <WallpaperAssistant/>
-                        </>
-                    )}
-                </Section>
-
-                {!mobile && (
-                    <Section
-                        id="theme-lyrics"
-                        title={t('page.theme.lyricsTitle')}
-                        description={t('page.theme.lyricsHint')}
-                    >
-                        <LyricsWindowAppearanceFields/>
-                    </Section>
-                )}
             </div>
         </Page>
     );

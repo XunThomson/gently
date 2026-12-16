@@ -234,6 +234,7 @@ import {PluginSettings} from '../src/views/plugin/components/plugin-settings';
 import RecentView from '../src/views/recent';
 import SettingView from '../src/views/setting';
 import ThemeView from '../src/views/theme';
+import ThemeCustomizeView from '../src/views/theme/customize';
 import FavoritesView from '../src/views/favorites';
 import {SourceFavorites} from '../src/views/favorites/components/source-favorites';
 import {CollectionPicker} from '../src/views/favorites/components/collection-picker';
@@ -478,7 +479,7 @@ function render(name: string, node: ReactNode, initialPath?: string): void {
 /** 这些前缀下的键由模板字符串拼接而成，无法按字面量检索 */
 const DYNAMIC_PREFIXES = [
     'page.download.status.',
-    'page.theme.mode',
+    'page.setting.theme',
     'language.',
     // utils/quality.ts 的 qualityLabelKey() 按档位拼接
     'quality.',
@@ -4042,8 +4043,9 @@ async function main(): Promise<void> {
                 settingHtml.includes(i18n.t('page.setting.lyricsAutoSearch')) &&
                 settingHtml.includes(i18n.t('nav.ranking')) &&
                 settingHtml.includes(i18n.t('page.setting.generalGroup')) &&
+                settingHtml.includes(i18n.t('page.setting.themeMode')) &&
                 settingHtml.includes(i18n.t('page.background.reducedMotionSetting')) &&
-                !settingHtml.includes(i18n.t('page.theme.modeTitle')) &&
+                !settingHtml.includes(i18n.t('page.theme.presetsTitle')) &&
                 settingHtml.indexOf('id="general"') < settingHtml.indexOf('id="lyrics"') &&
                 settingHtml.indexOf('id="lyrics"') < settingHtml.indexOf('id="playback"') &&
                 settingHtml.indexOf('id="playback"') < settingHtml.indexOf('id="source"') &&
@@ -4180,20 +4182,36 @@ async function main(): Promise<void> {
             </MemoryRouter>,
         );
         check(
-            '主题页：模式/预设/背景/歌词窗口外观统一渲染，设置页只留系统行为',
-            themeHtml.includes('id="theme-mode"') &&
+            '主题市场：显示主题包与自定义入口，不再内嵌背景/歌词编辑',
+            themeHtml.includes('id="theme-customize-entry"') &&
                 themeHtml.includes('id="theme-presets"') &&
-                themeHtml.includes('id="theme-background"') &&
-                themeHtml.includes('id="theme-lyrics"') &&
-                themeHtml.includes(i18n.t('page.theme.modeTitle')) &&
+                themeHtml.includes(i18n.t('page.theme.customizeEntryAction')) &&
                 themeHtml.includes(i18n.t('page.theme.presetsTitle')) &&
-                themeHtml.includes(i18n.t('page.theme.backgroundTitle')) &&
-                themeHtml.includes(i18n.t('page.theme.lyricsTitle')) &&
-                themeHtml.includes(i18n.t('page.background.kind')) &&
-                themeHtml.includes(i18n.t('page.background.enabled')) &&
-                themeHtml.includes(i18n.t('page.setting.lyricsBackground')) &&
-                themeHtml.includes(i18n.t('page.setting.lyricsSweep')) &&
-                !themeHtml.includes(i18n.t('page.background.reducedMotionSetting')),
+                !themeHtml.includes('id="theme-background"') &&
+                !themeHtml.includes('id="theme-lyrics"') &&
+                !themeHtml.includes(i18n.t('page.background.enabled')) &&
+                !themeHtml.includes(i18n.t('page.setting.lyricsBackground')),
+        );
+    }
+    render('ThemeCustomizeView', <ThemeCustomizeView/>);
+    {
+        const customizeHtml = renderToString(
+            <MemoryRouter initialEntries={['/theme/customize']}>
+                <ThemeProvider>
+                    <SlotScope allowed={ALL_SLOT_NAMES}>
+                        <ThemeCustomizeView/>
+                    </SlotScope>
+                </ThemeProvider>
+            </MemoryRouter>,
+        );
+        check(
+            '自定义主题页：独立页面分组默认折叠，背景/歌词控件延迟挂载',
+            customizeHtml.includes(i18n.t('page.theme.customizeTitle')) &&
+                customizeHtml.includes(i18n.t('page.theme.backgroundTitle')) &&
+                customizeHtml.includes(i18n.t('page.theme.lyricsTitle')) &&
+                customizeHtml.includes(i18n.t('page.theme.customizeBack')) &&
+                !customizeHtml.includes(i18n.t('page.background.enabled')) &&
+                !customizeHtml.includes(i18n.t('page.setting.lyricsBackground')),
         );
     }
     render('FavoritesView', <FavoritesView/>);

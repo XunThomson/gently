@@ -1,0 +1,105 @@
+/* 自定义主题项：分组折叠卡 + 背景/歌词窗口内容。 */
+
+.groups {
+    display: flex;
+    flex-direction: column;
+    gap: var(--view-gap);
+}
+
+.group {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    max-width: 100%;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--surface-chrome);
+    backdrop-filter: var(--surface-blur);
+    overflow-x: clip;
+}
+
+.header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    width: 100%;
+    padding: var(--setting-section-padding);
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.header:hover {
+    background: var(--bg-hover);
+}
+
+.titles {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.title {
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-primary);
+}
+
+.description {
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-relaxed);
+    color: var(--text-tertiary);
+}
+
+.chevron {
+    flex: none;
+    display: inline-flex;
+    margin-top: var(--space-1);
+    color: var(--text-tertiary);
+    transition: transform var(--motion-fast);
+}
+
+.chevron[data-open='true'] {
+    transform: rotate(90deg);
+}
+
+.body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0 var(--setting-section-padding) var(--setting-section-padding);
+}
+
+.body > * + * {
+    margin-top: var(--setting-row-gap);
+}
+
+.divider {
+    height: 1px;
+    background: var(--border-subtle);
+}
+
+:global([data-shell='mobile']) .group {
+    border-radius: var(--radius-lg);
+    background: var(--surface-content);
+    backdrop-filter: none;
+}
+
+:global([data-shell='mobile']) .header {
+    padding: var(--space-3);
+}
+
+:global([data-shell='mobile']) .body {
+    padding: 0 var(--space-3) var(--space-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chevron {
+        transition: none;
+    }
+}
