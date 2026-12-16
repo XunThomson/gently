@@ -106,6 +106,33 @@ export const themeAssetService = {
         }
     },
 
+    /** 读取指定图片的原始 Blob（主题包导出用）；缺失的图片不放进结果。 */
+    async loadBlobs(themeId: string, names: readonly string[]): Promise<Record<string, Blob>> {
+        if (names.length === 0) return {};
+        try {
+            const db = await openDb();
+            const store = db.transaction(STORE, 'readonly').objectStore(STORE);
+            const blobs: Record<string, Blob> = {};
+            await Promise.all(
+                [...new Set(names)].map(
+                    (name) =>
+                        new Promise<void>((resolve) => {
+                            const request = store.get(`${themeId}/${name}`);
+                            request.onsuccess = () => {
+                                const record = request.result as ThemeAssetRecord | undefined;
+                                if (record?.blob) blobs[name] = record.blob;
+                                resolve();
+                            };
+                            request.onerror = () => resolve();
+                        }),
+                ),
+            );
+            return blobs;
+        } catch {
+            return {};
+        }
+    },
+
     /** 读取指定图片并生成本次 CSS 使用的 ObjectURL；调用方负责 revoke。 */
     async loadUrls(themeId: string, names: readonly string[]): Promise<Record<string, string>> {
         if (names.length === 0) return {};

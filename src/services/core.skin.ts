@@ -47,10 +47,26 @@ export function coreSkinSetActive(id: string | null): Promise<CoreResult<null>> 
     return invokeCore<null>('skin.setActive', {id});
 }
 
-/** 导出即分享：`json` 直接返回文本，`file` 写入用户在系统对话框里选的位置。 */
+export interface CoreSkinPackageFile {
+    name: string;
+    dataBase64: string;
+}
+
+export interface CoreSkinExportPackage {
+    assets?: CoreSkinPackageFile[];
+    background?: CoreSkinPackageFile;
+}
+
+export type CoreSkinExportFormat = 'json' | 'file' | 'package';
+
+/**
+ * 导出即分享：`json` 返回文本，`file` 写 `<data>/skins/<id>.json`，
+ * `package` 写 `<data>/skins/<id>.theme/` 目录（theme.json + theme.css + assets/ + 背景）。
+ */
 export function coreSkinExport(
     id: string,
-    format: 'json' | 'file' = 'json',
-): Promise<CoreResult<{json?: string; path?: string}>> {
-    return invokeCore<{json?: string; path?: string}>('skin.export', {id, format});
+    format: CoreSkinExportFormat = 'json',
+    packageFiles?: CoreSkinExportPackage,
+): Promise<CoreResult<{json?: string; path?: string; files?: number; bytes?: number}>> {
+    return invokeCore('skin.export', {id, format, ...(packageFiles ?? {})});
 }

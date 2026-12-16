@@ -155,7 +155,11 @@ pnpm docs:check     # 文档索引与预算
 
 主题包图片随 JSON 导入，清单存 `ThemeSkin.assets`（核心校验纯文件名/最多 64 个），Blob 存 IndexedDB；
 CSS 里 `thumb.png` / `assets/thumb.png` 会改写为 `--gently-theme-asset-<hash>` 变量，异步填入对象 URL。
-当前只支持栅格图片（png/jpg/webp/gif/avif）；字体、完整主题包导出与 hook 清单/检查器待后续。
+当前只支持栅格图片（png/jpg/webp/gif/avif）；字体、hook 清单/检查器待后续。
+
+用户皮肤可由核心导出完整目录包：`<data>/skins/<id>.theme/` 含 `theme.json`（CSS 已移出）、`theme.css`、
+`assets/` 与背景文件；渲染层从 IndexedDB 读素材经 base64 传入，核心落盘（单次总素材 ≤64 MiB，缺少素材会拒绝）。
+主题市场导入也可以直接选择主题包文件夹（`webkitdirectory`）。
 
 组件一次性暴露稳定主题钩子（不依赖 CSS Modules 哈希类名）：`data-theme-region` / `data-theme-component` /
 `data-theme-part` / `data-theme-slot` / `data-theme-item`；`.app` 另带 `data-theme-route`（当前 pathname）用于页面级选择器。
@@ -163,11 +167,11 @@ CSS 里 `thumb.png` / `assets/thumb.png` 会改写为 `--gently-theme-asset-<has
 - region：titleBar/sidebar/playerBar/miniPlayer/mobileShell/mobileHeader/mobileContent/mobileNav/mobilePlayerBar
 - component：page/section/sectionHeader/segmentedHeader/field/settingRow/radioGroup/button/iconButton/toolbarAction/input/
   textArea/select/checkbox/range/toggleSwitch/choiceFieldSheet/searchBox/cover/dataTable/dialog/sourceFilter/albumGrid/
-  playlistGrid/emptyState/hint/actionRow/sidebarItem/seekBar
+  playlistGrid/emptyState/hint/actionRow/sidebarItem/overflowMenu/seekBar
 - part/slot：seekBar track/fill/thumb/preview；searchBox field/panel/input/clear/submit；page header/title/subtitle/toolbar/content；
   field label/value/hint；settingRow label/hint/value；dialog panel/header/actions；sidebarItem/mobileNavItem 的 icon/label 与 data-theme-item
 
-普通用户仍只用 token / 层级 / 背景 / 歌词窗口界面；CSS 是主题作者能力。完整主题包导出与 hook 检查器待后续。
+普通用户仍只用 token / 层级 / 背景 / 歌词窗口界面；CSS 是主题作者能力。Hook 检查器待后续。
 
 主题 CSS 是高级能力，不是普通用户 UI 编辑器；外部资源边界（仅包内文件，禁止网络）属于安全约束，
 可读性与布局破坏只警告，不做硬性钳制。

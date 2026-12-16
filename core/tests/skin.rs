@@ -4,7 +4,7 @@
 //! 1. 白名单来自主题配置（`include_str!`），未知键名整份拒绝并列出；
 //! 2. 预览**不落盘**；安装按 id 覆盖；列表带 `active` 标记；
 //! 3. 激活/取消激活（`null` 回默认主题）；删掉激活中的皮肤要顺手清标记；
-//! 4. 导出：`json` 返回文本、`file` 写到 `<data>/skins/<id>.json`；
+//! 4. 导出：`json` 返回文本、`file` 写到 `<data>/skins/<id>.json`、`package` 写完整目录；
 //! 5. 未实现的来源与非法来源给明确错误。
 
 use std::sync::Arc;
@@ -236,6 +236,84 @@ fn export_returns_json_or_writes_a_file() {
     assert_eq!(value["error"]["code"], ErrorCode::InvalidArgument.as_str(), "{value}");
     let value = call(&ctx, "skin.export", json!({ "id": "nope" }));
     assert_eq!(value["error"]["code"], ErrorCode::NotFound.as_str(), "{value}");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn export_package_writes_theme_tree_with_css_assets_and_background() {
+    let (ctx, dir) = setup("export-package");
+    let packed = SKIN.replace(
+        r##""components": {"sidebar": {"width": 220}}"##,
+        r##""components": {"sidebar": {"width": 220}},
+    "css": "[data-theme-component=\"button\"] { color: red; }",
+    "assets": ["thumb.png"],
+    "background": {"kind": "video", "file": "bg.mp4"}"##,
+    );
+    let installed = install(&ctx, &packed);
+    assert_eq!(installed["ok"], json!(true), "{installed}");
+
+    let exported = call(
+        &ctx,
+        "skin.export",
+        json!({
+            "id": "demo-skin",
+            "format": "package",
+            "assets": [{"name": "thumb.png", "dataBase64": "aGVsbG8="}],
+            "background": {"name": "bg.mp4", "dataBase64": "d29ybGQ="}
+        }),
+    );
+    assert_eq!(exported["ok"], json!(true), "{exported}");
+    let path = std::path::PathBuf::from(exported["data"]["path"].as_str().unwrap());
+    assert!(path.file_name().unwrap().to_string_lossy().ends_with(".theme"));
+    assert_eq!(exported["data"]["files"], json!(4), "{exported}");
+
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string(path.join("theme.json")).unwrap(),
+    )
+    .unwrap();
+    assert!(document.get("css").is_none(), "CSS 应移出 theme.json");
+    assert_eq!(document["assets"], json!(["thumb.png"]));
+    assert_eq!(document["background"]["file"], json!("bg.mp4"));
+    assert_eq!(
+        std::fs::read(path.join("assets/thumb.png")).unwrap(),
+        b"hello".to_vec()
+    );
+    assert_eq!(
+        std::fs::read_to_string(path.join("theme.css")).unwrap(),
+        "[data-theme-component=\"button\"] { color: red; }"
+    );
+    assert_eq!(std::fs::read(path.join("bg.mp4")).unwrap(), b"world".to_vec());
+
+    // 非法文件名 / 过大的素材在写盘前被拒绝
+    let unsafe_name = call(
+        &ctx,
+        "skin.export",
+        json!({
+            "id": "demo-skin",
+            "format": "package",
+            "assets": [{"name": "../thumb.png", "dataBase64": "aGVsbG8="}]
+        }),
+    );
+    assert_eq!(
+        unsafe_name["error"]["code"],
+        ErrorCode::InvalidArgument.as_str(),
+        "{unsafe_name}"
+    );
+    let reserved_background = call(
+        &ctx,
+        "skin.export",
+        json!({
+            "id": "demo-skin",
+            "format": "package",
+            "background": {"name": "theme.json", "dataBase64": "d29ybGQ="}
+        }),
+    );
+    assert_eq!(
+        reserved_background["error"]["code"],
+        ErrorCode::InvalidArgument.as_str(),
+        "{reserved_background}"
+    );
 
     std::fs::remove_dir_all(&dir).ok();
 }

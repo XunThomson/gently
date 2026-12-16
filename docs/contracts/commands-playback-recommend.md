@@ -79,7 +79,7 @@ tldr: playback 解析真实媒体地址并由核心提供本地流代理；downl
 
 ### skin（6）
 `skin.list` · `skin.preview{from}` · `skin.install{from}` · `skin.remove{id}` ·
-`skin.setActive{id|null}` · `skin.export{id, format?:'json'|'file'}`
+`skin.setActive{id|null}` · `skin.export{id, format?:'json'|'file'|'package', assets?, background?}`
 
 **界面入口**（主题市场）：
 - 浏览 / 搜索 / 标签筛选 / 应用 / 删除（删除走二次确认）；
@@ -87,7 +87,9 @@ tldr: playback 解析真实媒体地址并由核心提供本地流代理；downl
   以及原生文件选择器（同样落到 `paste`）。前两条与插件页同一套做法：桌面端没有 Tauri 的 dialog 插件，
   只靠原生选择器会留下一条在受控环境里走不通的路（R49 实测：选择器点得开、按钮驱动不了），
   核心侧收的本来就是同一个 `ImportSource`，所以只是同一能力的三种入口；
-- **导出**当前皮肤为 JSON（内置预设直接前端序列化，只有用户皮肤才取核心原文，见 §11）；
+- **导出**当前皮肤为 JSON（内置预设直接前端序列化，只有用户皮肤才取核心原文，见 §11）；用户皮肤另有
+  **导出主题包**：`skin.export{format:'package'}` 写 `<data>/skins/<id>.theme/`（`theme.json` 不含 CSS，
+  另有 `theme.css`、`assets/` 图片与背景），界面从 IndexedDB 取素材以 base64 传入；单次限 64 MiB；
 - 校验与落盘**全部在核心**（结构 + 令牌键名白名单），被拒的键名逐条回给界面。
 
 

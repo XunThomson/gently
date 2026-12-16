@@ -77,7 +77,10 @@ tldr: 真实源几乎都需要请求头与 Range：核心在 127.0.0.1 回环上
   （内置预设随前端包发布，两者由前端合并）；
 - **导入**：`paste` / `file` / `url`（URL 复用「公网 HTTPS + 非内网」校验）；`dir` / `archive` / `catalog`
   返回 `common.not_implemented` 并在 `details.supported` 里说明支持哪些；
-- **导出**：`format: 'json'`（缺省）返回 pretty 文本，`'file'` 写到 `<data>/skins/<id>.json` 并返回路径。
+- **导出**：`format: 'json'`（缺省）返回 pretty 文本，`'file'` 写到 `<data>/skins/<id>.json` 并返回路径；
+  `'package'` 写 `<data>/skins/<id>.theme/` 目录：`theme.json`（不含 `css`）、可选 `theme.css`、`assets/` 图片、
+  可选背景文件。图片和背景由渲染层从 IndexedDB 读出后以 base64 传入核心（单次总素材 ≤64 MiB）；
+  缺失素材或超限时拒绝，不会写出半份包。
 - 令牌的**合并与 CSS 变量注入留在前端**（渲染管线）；核心只管校验、存储、导入导出。
 
 ## 9. 本机存储

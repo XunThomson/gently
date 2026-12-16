@@ -1,8 +1,11 @@
 import type {CoreErrorCode} from '../api';
 import {getThemeSkin, parseSkin, serializeSkin} from '../theme';
 import type {ThemeSkin} from '../theme';
+import {backgroundKindOfFile, readSkinBackgroundHint, skinBackgroundAssetId} from '../utils/skinPackage';
+import {backgroundService} from './background.service';
 import {coreAvailable} from './core.bridge';
 import {coreSkins, coreSkinExport, coreSkinInstall, coreSkinPreview, coreSkinRemove, coreSkinSetActive} from './core.skin';
+import {themeAssetService} from './themeAssets.service';
 
 /**
  * 皮肤门面（主题市场的数据来源）。
@@ -28,6 +31,45 @@ export interface SkinImportOutcome {
     /** 内置预设 id 冲突：界面要给「改 id 后再导入」的明确说明，而不是笼统的格式错误 */
     conflict?: 'builtin';
     code?: CoreErrorCode;
+}
+
+export type SkinPackageExportOutcome =
+    | {ok: true; path: string}
+    | {
+          ok: false;
+          reason: 'unsupported' | 'too-large' | 'missing-assets' | 'missing-background' | 'failed';
+      };
+
+/** 与 `core/src/skin.rs` 的 `MAX_THEME_PACKAGE_BYTES` 保持一致。 */
+export const MAX_THEME_PACKAGE_BYTES = 64 * 1024 * 1024;
+
+function blobToBase64(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+        if (typeof FileReader === 'undefined') {
+            reject(new Error('FileReader unavailable'));
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+            const result = typeof reader.result === 'string' ? reader.result : '';
+            const comma = result.indexOf(',');
+            resolve(comma >= 0 ? result.slice(comma + 1) : result);
+        };
+        reader.onerror = () => reject(reader.error ?? new Error('blob read failed'));
+        reader.readAsDataURL(blob);
+    });
+}
+
+function backgroundFileName(skinId: string, type: string): string {
+    const extension =
+        type === 'video/webm'
+            ? 'webm'
+            : type === 'video/ogg'
+              ? 'ogg'
+              : type === 'video/x-m4v'
+                ? 'm4v'
+                : 'mp4';
+    return `${skinId}.${extension}`;
 }
 
 /** 从错误信封里取出被拒键名（核心放在 `details.rejected`）。 */
@@ -187,5 +229,78 @@ export const skinService = {
         if (!coreAvailable()) return null;
         const viaCore = await coreSkinExport(id, 'file');
         return viaCore.ok && viaCore.data?.path ? viaCore.data.path : null;
+    },
+
+    /**
+     * 导出完整主题包：`theme.json`（无 css）+ `theme.css` + `assets/` + 背景素材。
+     *
+     * 图片在 IndexedDB、背景在 IndexedDB，核心只认识主题文档；因此由这里读 Blob、
+     * 转成 base64 交给核心落盘。单次最多 64 MiB 原始素材（与核心一致），更大的
+     * 背景视频应等后续分块通道，不能把整份 Blob 一次塞进 IPC。
+     */
+    async exportPackage(skin: ThemeSkin): Promise<SkinPackageExportOutcome> {
+        if (!coreAvailable() || skin.builtin !== false) {
+            return {ok: false, reason: 'unsupported'};
+        }
+
+        const assetNames = [...new Set(skin.assets ?? [])];
+        let assetBlobs: Record<string, Blob>;
+        try {
+            assetBlobs = await themeAssetService.loadBlobs(skin.id, assetNames);
+        } catch {
+            return {ok: false, reason: 'failed'};
+        }
+        if (assetNames.some((name) => !(assetBlobs[name] instanceof Blob))) {
+            return {ok: false, reason: 'missing-assets'};
+        }
+
+        let totalBytes = assetNames.reduce((sum, name) => sum + (assetBlobs[name]?.size ?? 0), 0);
+        let background: {name: string; blob: Blob} | undefined;
+        const hint = readSkinBackgroundHint(skin.background);
+        if (hint) {
+            const id = skinBackgroundAssetId(skin.id);
+            /* 导入时背景文件靠扩展名识别；声明里的文件名若不是同类扩展名，导出时改用规范名。 */
+            const hintFile =
+                hint.file && backgroundKindOfFile(hint.file) === hint.kind ? hint.file : null;
+            if (hint.kind === 'web') {
+                const html = await backgroundService.loadWeb(id);
+                if (html === null) return {ok: false, reason: 'missing-background'};
+                const name = hintFile ?? `${skin.id}.html`;
+                background = {name, blob: new Blob([html], {type: 'text/html'})};
+            } else {
+                const blob = await backgroundService.load(id);
+                if (!blob) return {ok: false, reason: 'missing-background'};
+                background = {name: hintFile ?? backgroundFileName(skin.id, blob.type), blob};
+            }
+            totalBytes += background.blob.size;
+        }
+        if (totalBytes > MAX_THEME_PACKAGE_BYTES) {
+            return {ok: false, reason: 'too-large'};
+        }
+
+        try {
+            const assets = await Promise.all(
+                assetNames.map(async (name) => ({
+                    name,
+                    dataBase64: await blobToBase64(assetBlobs[name]),
+                })),
+            );
+            const backgroundFile = background
+                ? {
+                      name: background.name,
+                      dataBase64: await blobToBase64(background.blob),
+                  }
+                : undefined;
+            const viaCore = await coreSkinExport(skin.id, 'package', {
+                assets,
+                ...(backgroundFile ? {background: backgroundFile} : {}),
+            });
+            if (!viaCore.ok || !viaCore.data?.path) {
+                return {ok: false, reason: 'failed'};
+            }
+            return {ok: true, path: viaCore.data.path};
+        } catch {
+            return {ok: false, reason: 'failed'};
+        }
     },
 };

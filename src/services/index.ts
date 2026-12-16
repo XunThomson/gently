@@ -3,7 +3,7 @@ export {libraryService} from './library.service';
 export {recommendService} from './recommend.service';
 export {skinService} from './skin.service';
 export {themeAssetService} from './themeAssets.service';
-export type {SkinImportOutcome} from './skin.service';
+export type {SkinImportOutcome, SkinPackageExportOutcome} from './skin.service';
 export {audioEngine} from './audio.service';
 export type {AudioHandlers} from './audio.service';
 export {

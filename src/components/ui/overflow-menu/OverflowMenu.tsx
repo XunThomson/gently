@@ -207,6 +207,8 @@ export function OverflowMenu({
                 aria-haspopup="menu"
                 aria-expanded={open}
                 aria-controls={open ? menuId : undefined}
+                data-theme-component="overflowMenu"
+                data-theme-part="trigger"
                 disabled={disabled}
                 style={iconSize ? {width: iconSize + 10, height: iconSize + 10} : undefined}
                 onClick={(event) => {
@@ -229,6 +231,8 @@ export function OverflowMenu({
                         tabIndex={-1}
                         aria-label={summary || label}
                         className={styles.menu}
+                        data-theme-component="overflowMenu"
+                        data-theme-part="menu"
                         style={{
                             left: position?.left ?? -9999,
                             top: position?.top ?? -9999,

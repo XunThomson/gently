@@ -2,6 +2,7 @@ import {
     ActionRow,
     Button,
     EmptyState,
+    FileInput,
     Hint,
     IconTrash,
     Input,
@@ -56,6 +57,8 @@ export default function ThemeView() {
     const [activeTag, setActiveTag] = useState<string | null>(null);
     const [status, setStatus] = useState<string | null>(null);
     const fileRef = useRef<HTMLInputElement>(null);
+    const folderRef = useRef<HTMLInputElement>(null);
+    const [exportingPackage, setExportingPackage] = useState(false);
     /* 手机上「粘贴本机路径」不成立（没有可访问的绝对路径），导入只保留
        粘贴 JSON 与原生文件选择器——这也是移动端与桌面端隔离的一部分。 */
     const mobile = isMobilePlatform();
@@ -161,16 +164,7 @@ export default function ThemeView() {
      *    │成功
      * 再应用一次皮肤 ──▶ 提示成功
      * */
-    const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
-        const input = event.currentTarget;
-        const files = Array.from(input.files ?? []);
-        /**
-         * 先清空 value，保证同一个文件可以被再次导入
-         * 为什么要清空？ 浏览器有个坑：如果你两次选了同一个文件，第二次不会触发 change 事件，感觉"没反应"。把 value 清空后，下次选任何文件都算"新选择"。
-         *
-         * 而且 files 已经转成数组快照了，清空 value 不影响后面用。
-         * */
-        input.value = '';
+    const importFiles = async (files: File[]) => {
         if (files.length === 0) return;
 
         /* **主题包**（R87）：可以一次选中 `skin.json` + `bg.mp4`（也可以只选 JSON）。
@@ -259,6 +253,19 @@ export default function ThemeView() {
     };
 
     /**
+     * 文件选择器的薄包装：清空 value 后交给 `importFiles`。
+     *
+     * 浏览器有个坑：同一个文件连续选两次不会触发 change；清空 value 后下次选择才算新选择。
+     * 目录选择（`FileInput directory`）直接走 `importFiles`，无需这里。
+     */
+    const handleImport = (event: ChangeEvent<HTMLInputElement>) => {
+        const input = event.currentTarget;
+        const files = Array.from(input.files ?? []);
+        input.value = '';
+        void importFiles(files);
+    };
+
+    /**
      * 导出当前皮肤。
      *
      * 桌面端**必须走核心落盘**：宿主没有浏览器的下载处理器，`<a download>` 点了没有任何反应
@@ -308,6 +315,35 @@ export default function ThemeView() {
         setSourceText(json);
         setImporting(true);
         setStatus(t('skin.exportCopyFailed'));
+    };
+
+    /**
+     * 导出完整主题包目录：`theme.json` + `theme.css` + `assets/` + 背景。
+     *
+     * 只有已安装到核心的用户皮肤有核心侧文档可落盘；内置主题没有素材目录，仍走 JSON 导出。
+     * 图片/背景在 IndexedDB，由 skinService 读出后交给核心写入 `<data>/skins/<id>.theme/`。
+     */
+    const handleExportPackage = async () => {
+        if (exportingPackage) return;
+        setExportingPackage(true);
+        try {
+            const outcome = await skinService.exportPackage(skin);
+            if (!outcome.ok) {
+                if (outcome.reason === 'too-large') setStatus(t('skin.packageExportTooLarge'));
+                else if (outcome.reason === 'missing-assets') {
+                    setStatus(t('skin.packageExportMissingAssets'));
+                } else if (outcome.reason === 'missing-background') {
+                    setStatus(t('skin.packageExportMissingBackground'));
+                } else if (outcome.reason === 'unsupported') {
+                    setStatus(t('skin.packageExportUnsupported'));
+                } else setStatus(t('skin.packageExportFailed'));
+                return;
+            }
+            await coreSystem.reveal(outcome.path);
+            setStatus(t('skin.exportedPackage', {name: skin.name}));
+        } finally {
+            setExportingPackage(false);
+        }
     };
 
     const handleRemove = (target: ThemeSkin) => {
@@ -363,6 +399,15 @@ export default function ThemeView() {
                         <Button size="sm" onClick={handleExport}>
                             {t('skin.export')}
                         </Button>
+                        {isHost() && skin.builtin === false && (
+                            <Button
+                                size="sm"
+                                disabled={exportingPackage}
+                                onClick={() => void handleExportPackage()}
+                            >
+                                {exportingPackage ? t('skin.exportingPackage') : t('skin.exportPackage')}
+                            </Button>
+                        )}
                         <Input
                             ref={fileRef}
                             className={styles.fileInput}
@@ -371,6 +416,14 @@ export default function ThemeView() {
                             multiple
                             accept=".json,application/json,.css,text/css,.png,.jpg,.jpeg,.webp,.gif,.avif,.mp4,.webm,.m4v,.ogg,.html,.htm"
                             onChange={handleImport}
+                        />
+                        <FileInput
+                            inputRef={folderRef}
+                            multiple
+                            directory
+                            onFiles={(files) => {
+                                if (files && files.length > 0) void importFiles(Array.from(files));
+                            }}
                         />
                     </div>
 
@@ -394,6 +447,15 @@ export default function ThemeView() {
                         <Button size="sm" variant="ghost" onClick={() => fileRef.current?.click()}>
                             {t('skin.fromFile')}
                         </Button>
+                        {!mobile && (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => folderRef.current?.click()}
+                            >
+                                {t('skin.fromFolder')}
+                            </Button>
+                        )}
                     </div>
 
                     <Hint>{t('skin.packageHint')}</Hint>

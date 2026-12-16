@@ -18,12 +18,15 @@
 //!
 //! 令牌的**合并与 CSS 变量注入留在前端**（渲染管线）；核心只管校验、存储、导入导出。
 
+use std::collections::HashSet;
+use std::path::Path;
 use std::sync::OnceLock;
 
 use serde_json::{json, Value};
 
 use crate::commands::{parse_params, CoreContext};
 use crate::contract::{CoreError, ErrorCode, Fallible};
+use crate::store::SkinRow;
 
 /// 主题配置（令牌白名单的唯一来源）。
 ///
@@ -62,6 +65,12 @@ const META_FIELDS: [&str; 11] = [
 /// 主题自带 CSS 的存储上限。样式本身不算大；真正的大文件是主题包素材（另存）。
 /// 限制在这里是为了避免一份皮肤 JSON 让 sqlite / IPC / localStorage 的每次读写都变重。
 const MAX_THEME_CSS_BYTES: usize = 512 * 1024;
+
+/// 主题包一次导出携带的原始文件字节上限。
+///
+/// 素材经 IPC（base64）传入核心；不设上限会让一份超大的背景视频把渲染进程与
+/// 核心的内存同时放大数倍。后续若要做大素材导出，应走流式/分块通道，而不是提高它。
+const MAX_THEME_PACKAGE_BYTES: usize = 64 * 1024 * 1024;
 
 fn theme_config() -> &'static Value {
     static CONFIG: OnceLock<Value> = OnceLock::new();
@@ -104,11 +113,28 @@ struct ActiveParams {
 }
 
 #[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PackageFile {
+    name: String,
+    /// 原始文件字节的 base64（不带 data: 前缀）。
+    #[serde(default)]
+    data_base64: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
 struct ExportParams {
     id: String,
-    /// `json`（缺省）返回文本；`file` 写到 `<data>/skins/<id>.json`
+    /// `json`（缺省）返回文本；`file` 写到 `<data>/skins/<id>.json`；
+    /// `package` 把主题文档、CSS、图片与背景写成 `<data>/skins/<id>.theme/` 目录。
+    /// 后者的素材来自请求参数（渲染层从 IndexedDB 读出）。
     #[serde(default)]
     format: Option<String>,
+    /// 主题包图片素材（由渲染层从 IndexedDB 读出，核心不解释内容）。
+    #[serde(default)]
+    assets: Vec<PackageFile>,
+    /// 主题包背景素材（视频或单文件网页）。
+    #[serde(default)]
+    background: Option<PackageFile>,
 }
 
 // ---------------------------------------------------------------- 命令
@@ -201,7 +227,8 @@ pub fn set_active(ctx: &CoreContext, params: Value) -> Fallible<Value> {
     Ok(Value::Null)
 }
 
-/// `skin.export{id, format}`：导出即分享（返回 JSON 文本，或写到 `<data>/skins/<id>.json`）。
+/// `skin.export{id, format}`：导出即分享（JSON 文本、`<data>/skins/<id>.json`，
+/// 或含 CSS/图片/背景的 `<data>/skins/<id>.theme/` 目录包）。
 pub fn export(ctx: &CoreContext, params: Value) -> Fallible<Value> {
     let params: ExportParams = parse_params(params)?;
     let store = require_store(ctx)?;
@@ -227,9 +254,200 @@ pub fn export(ctx: &CoreContext, params: Value) -> Fallible<Value> {
             })?;
             Ok(json!({ "path": path.to_string_lossy().replace('\\', "/") }))
         }
+        "package" => export_package(ctx, &row, params.assets, params.background),
         other => Err(CoreError::invalid_argument(format!("不支持的导出格式：{other}"))
-            .with_details(json!({ "format": other, "supported": ["json", "file"] }))),
+            .with_details(json!({ "format": other, "supported": ["json", "file", "package"] }))),
     }
+}
+
+fn package_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 255
+        && name != "."
+        && name != ".."
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains("..")
+        && !name.contains('\0')
+}
+
+/// 标准 base64（可选空白与省略的 padding）。主题包素材只在本地进程间传，不引入新依赖。
+fn decode_package_base64(input: &str) -> Fallible<Vec<u8>> {
+    let mut out = Vec::with_capacity(input.len() / 4 * 3);
+    let mut buffer: u32 = 0;
+    let mut bits = 0u32;
+    for byte in input.bytes() {
+        if byte.is_ascii_whitespace() {
+            continue;
+        }
+        if byte == b'=' {
+            break;
+        }
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => {
+                return Err(CoreError::invalid_argument(
+                    "主题包素材不是合法的 base64",
+                ));
+            }
+        };
+        buffer = (buffer << 6) | u32::from(value);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buffer >> bits) as u8);
+            buffer &= (1u32 << bits) - 1;
+        }
+    }
+    Ok(out)
+}
+
+fn write_package_file(root: &Path, relative: &str, bytes: &[u8]) -> Fallible<()> {
+    let path = root.join(relative);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|err| {
+            CoreError::new(ErrorCode::LibraryIoError, format!("创建主题包目录失败：{err}"))
+                .with_details(json!({ "path": parent.to_string_lossy() }))
+        })?;
+    }
+    std::fs::write(&path, bytes).map_err(|err| {
+        CoreError::new(ErrorCode::LibraryIoError, format!("写入主题包文件失败：{err}"))
+            .with_details(json!({ "path": path.to_string_lossy() }))
+    })
+}
+
+/// 主题包导出：`theme.json` + 可选 `theme.css` + `assets/` + 可选背景文件。
+fn export_package(
+    ctx: &CoreContext,
+    row: &SkinRow,
+    assets: Vec<PackageFile>,
+    background: Option<PackageFile>,
+) -> Fallible<Value> {
+    let mut document = row.document.clone();
+    let Some(object) = document.as_object_mut() else {
+        return Err(CoreError::invalid_argument("皮肤文档必须是对象"));
+    };
+    let css = match object.remove("css") {
+        Some(Value::String(css)) => css,
+        Some(other) => {
+            object.insert("css".to_string(), other);
+            return Err(CoreError::invalid_argument("主题 CSS 必须是字符串"));
+        }
+        None => String::new(),
+    };
+
+    let mut asset_files = Vec::new();
+    let mut asset_names = Vec::new();
+    let mut seen = HashSet::new();
+    for file in assets {
+        if !package_name_ok(&file.name) {
+            return Err(CoreError::invalid_argument(
+                "主题包图片素材必须是包内纯文件名",
+            ));
+        }
+        if !seen.insert(file.name.clone()) {
+            return Err(CoreError::invalid_argument(format!(
+                "主题包图片素材重名：{}",
+                file.name
+            )));
+        }
+        asset_names.push(file.name.clone());
+        asset_files.push((file.name, decode_package_base64(&file.data_base64)?));
+    }
+    if asset_names.len() > 64 {
+        return Err(CoreError::invalid_argument("主题包图片素材最多 64 个"));
+    }
+
+    let background_file = match background {
+        Some(file) => {
+            if !package_name_ok(&file.name) {
+                return Err(CoreError::invalid_argument(
+                    "主题包背景素材必须是包内纯文件名",
+                ));
+            }
+            let lower = file.name.to_ascii_lowercase();
+            if matches!(lower.as_str(), "theme.json" | "theme.css" | "assets") {
+                return Err(CoreError::invalid_argument(
+                    "主题包背景素材不能占用包内元数据文件名",
+                ));
+            }
+            Some((file.name, decode_package_base64(&file.data_base64)?))
+        }
+        None => None,
+    };
+
+    let total: usize = asset_files.iter().map(|(_, bytes)| bytes.len()).sum::<usize>()
+        + background_file.as_ref().map_or(0, |(_, bytes)| bytes.len());
+    if total > MAX_THEME_PACKAGE_BYTES {
+        return Err(CoreError::invalid_argument(format!(
+            "主题包素材过大（最多 {} MiB）",
+            MAX_THEME_PACKAGE_BYTES / (1024 * 1024)
+        ))
+        .with_details(json!({
+            "bytes": total,
+            "limit": MAX_THEME_PACKAGE_BYTES,
+        })));
+    }
+
+    // 包内 JSON 的素材清单与实际文件保持一致；背景声明指向实际写出的文件。
+    object.insert(
+        "assets".to_string(),
+        Value::Array(asset_names.iter().cloned().map(Value::String).collect()),
+    );
+    if let Some((name, _)) = &background_file {
+        if let Some(Value::Object(meta)) = object.get_mut("background") {
+            meta.insert("file".to_string(), Value::String(name.clone()));
+        }
+    }
+
+    let target = ctx.paths.skins.join(format!("{}.theme", row.id));
+    let temp = ctx.paths.skins.join(format!(".{}.theme.tmp", row.id));
+    if temp.exists() {
+        std::fs::remove_dir_all(&temp).map_err(|err| {
+            CoreError::new(ErrorCode::LibraryIoError, format!("清理主题包临时目录失败：{err}"))
+        })?;
+    }
+    std::fs::create_dir_all(&temp).map_err(|err| {
+        CoreError::new(ErrorCode::LibraryIoError, format!("创建主题包目录失败：{err}"))
+            .with_details(json!({ "path": temp.to_string_lossy() }))
+    })?;
+
+    let mut files = 0usize;
+    let json_bytes = serde_json::to_vec_pretty(&document)
+        .map_err(|err| CoreError::internal(format!("皮肤序列化失败：{err}")))?;
+    write_package_file(&temp, "theme.json", &json_bytes)?;
+    files += 1;
+    if !css.is_empty() {
+        write_package_file(&temp, "theme.css", css.as_bytes())?;
+        files += 1;
+    }
+    for (name, bytes) in &asset_files {
+        write_package_file(&temp, &format!("assets/{name}"), bytes)?;
+        files += 1;
+    }
+    if let Some((name, bytes)) = &background_file {
+        write_package_file(&temp, name, bytes)?;
+        files += 1;
+    }
+
+    if target.exists() {
+        std::fs::remove_dir_all(&target).map_err(|err| {
+            CoreError::new(ErrorCode::LibraryIoError, format!("替换旧主题包目录失败：{err}"))
+        })?;
+    }
+    std::fs::rename(&temp, &target).map_err(|err| {
+        CoreError::new(ErrorCode::LibraryIoError, format!("写入主题包目录失败：{err}"))
+    })?;
+
+    Ok(json!({
+        "path": target.to_string_lossy().replace('\\', "/"),
+        "files": files,
+        "bytes": json_bytes.len() + css.len() + total,
+    }))
 }
 
 // ---------------------------------------------------------------- 导入来源
