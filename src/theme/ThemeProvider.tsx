@@ -111,7 +111,7 @@ export function ThemeProvider({children}: { children: ReactNode }) {
         root.dataset.preset = appearance.presetId;
         // 让原生控件（滚动条、输入框）跟随主题
         root.style.colorScheme = resolved;
-        applyThemeCss(appearance.skin.css);
+        applyThemeCss(appearance.skin.css, {themeId: appearance.skin.id});
     }, [appearance, resolved]);
 
     const value = useMemo<ThemeContextValue>(() => {
@@ -172,5 +172,5 @@ export function applyInitialTheme(): void {
     root.dataset.preset = appearance.presetId;
     root.style.colorScheme = scheme;
     /* 首帧前就注入主题 CSS，避免先看到默认样式再被主题覆盖。 */
-    applyThemeCss(appearance.skin.css);
+    applyThemeCss(appearance.skin.css, {themeId: appearance.skin.id});
 }

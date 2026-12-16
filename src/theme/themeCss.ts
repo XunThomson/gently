@@ -1,3 +1,5 @@
+import {themeAssetService} from '../services/themeAssets.service';
+
 /**
  * 主题 CSS 运行时。
  *
@@ -22,11 +24,20 @@ const INLINE_FONT_URL = /^data:font\/(?:woff2?|ttf|otf);base64,/i;
 
 const URL_IN_CSS = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi;
 const DANGEROUS_CSS = [/expression\s*\(/i, /javascript\s*:/i, /-moz-binding/i, /behavior\s*:/i];
+const IMAGE_ASSET_EXTENSION = /\.(?:png|jpe?g|webp|gif|avif)$/i;
+const THEME_ASSET_VAR_PREFIX = '--gently-theme-asset-';
 
 export interface ThemeCssCheck {
     ok: boolean;
     css?: string;
     reason?: 'too-large' | 'unsupported' | 'invalid' | 'import' | 'external-url' | 'dangerous';
+}
+
+export interface ThemeCssApplyOptions {
+    /** 当前主题 id：用于从 IndexedDB 取主题包图片并填入 CSS 变量 */
+    themeId?: string;
+    /** 资源清单变化（重新导入同名主题）时强制重新应用 */
+    force?: boolean;
 }
 
 export interface ThemeCssSanitizeOptions {
@@ -76,6 +87,53 @@ function walkRules(rules: CSSRuleList, options?: ThemeCssSanitizeOptions): Theme
  * 为什么用 CSSOM 而不是正则扫描原文：转义、注释、嵌套规则、at-rule 都可能绕过
  * 简单字符串匹配；这里先让浏览器按规范解析，再检查 CSSOM 规范化后的 cssText。
  */
+function normalizeAssetName(raw: string): string | null {
+    let name = raw.trim();
+    if (!name || name.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(name)) return null;
+    if (name.startsWith('./')) name = name.slice(2);
+    if (name.startsWith('assets/')) name = name.slice('assets/'.length);
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) return null;
+    if (!IMAGE_ASSET_EXTENSION.test(name)) return null;
+    return name;
+}
+
+/** 稳定的短路哈希：用于 CSS 变量名，避免把文件路径直接写进样式。 */
+function assetHash(name: string): string {
+    let first = 0x811c9dc5;
+    let second = 0x9e3779b9;
+    for (const char of name) {
+        const code = char.charCodeAt(0);
+        first = Math.imul(first ^ code, 0x01000193);
+        second = Math.imul(second ^ (code + 0x9e37), 0x85ebca6b);
+    }
+    return `${(first >>> 0).toString(16).padStart(8, '0')}${(second >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+export function themeAssetVarName(name: string): string {
+    return `${THEME_ASSET_VAR_PREFIX}${assetHash(name)}`;
+}
+
+/**
+ * 把 CSS 里的相对图片路径（`foo.png` / `assets/foo.png`）改写为 CSS 变量。
+ *
+ * 改写发生在 CSSOM 过滤之前：之后 sanitize 看到的是 var()，而不是外部 URL。
+ * 图片本身在后台从 IndexedDB 读出来，ObjectURL 填进变量；这样主题 CSS 可以
+ * 同步应用（颜色/布局/伪元素立即生效），图片加载不阻塞首帧。
+ */
+export function rewriteThemeAssetUrls(css: string): {css: string; assets: string[]} {
+    const assets = new Set<string>();
+    const rewritten = css.replace(URL_IN_CSS, (match, doubleQuoted, singleQuoted, bare) => {
+        const raw = (doubleQuoted ?? singleQuoted ?? bare ?? '').trim();
+        if (!raw || raw.startsWith('#')) return match;
+        if (INLINE_IMAGE_URL.test(raw) || INLINE_FONT_URL.test(raw)) return match;
+        const name = normalizeAssetName(raw);
+        if (!name) return match;
+        assets.add(name);
+        return `var(${themeAssetVarName(name)})`;
+    });
+    return {css: rewritten, assets: [...assets]};
+}
+
 export function sanitizeThemeCss(
     raw: string,
     options?: ThemeCssSanitizeOptions,
@@ -109,30 +167,84 @@ const STYLE_ID = 'gently-theme-css';
 let adoptedSheet: CSSStyleSheet | null = null;
 let appliedRaw = '';
 let appliedSanitized = '';
+let appliedThemeId = '';
 let lastWarned = '';
+let assetGeneration = 0;
+const activeAssetVars = new Set<string>();
+let activeAssetUrls: string[] = [];
+
+function clearThemeAssets(): void {
+    assetGeneration += 1;
+    if (typeof document !== 'undefined') {
+        for (const name of activeAssetVars) {
+            document.documentElement.style.removeProperty(name);
+        }
+    }
+    activeAssetVars.clear();
+    for (const url of activeAssetUrls) {
+        try {
+            URL.revokeObjectURL(url);
+        } catch {
+            /* URL 已失效：忽略 */
+        }
+    }
+    activeAssetUrls = [];
+}
+
+async function loadThemeAssets(
+    themeId: string | undefined,
+    names: readonly string[],
+    generation: number,
+): Promise<void> {
+    if (!themeId || names.length === 0) return;
+    const urls = await themeAssetService.loadUrls(themeId, names);
+    if (generation !== assetGeneration) {
+        for (const url of Object.values(urls)) {
+            try {
+                URL.revokeObjectURL(url);
+            } catch {
+                /* ignore */
+            }
+        }
+        return;
+    }
+    for (const [name, url] of Object.entries(urls)) {
+        const varName = themeAssetVarName(name);
+        document.documentElement.style.setProperty(varName, `url("${url}")`);
+        activeAssetVars.add(varName);
+        activeAssetUrls.push(url);
+    }
+}
 
 /**
  * 把主题 CSS 应用到文档。空字符串 / 无 CSS 时移除主题样式。
  *
  * `adoptedStyleSheets` 在支持的 WebView 中排在文档 CSS 之后；不支持时退回
  * 一个受控的 `<style>` 节点。无论哪条路径，样式都已经过 CSSOM 过滤。
+ * 相对图片路径会先改写成 CSS 变量，再由 IndexedDB 里的图片 Blob 异步填值。
  */
-export function applyThemeCss(css: string | undefined, options?: ThemeCssSanitizeOptions): void {
+export function applyThemeCss(css: string | undefined, options?: ThemeCssApplyOptions): void {
     if (typeof document === 'undefined') return;
     const raw = css ?? '';
+    const themeId = options?.themeId ?? '';
     if (!raw.trim()) {
         appliedRaw = '';
         appliedSanitized = '';
+        appliedThemeId = '';
         removeThemeCss();
+        clearThemeAssets();
         return;
     }
-    if (raw === appliedRaw) return;
+    if (!options?.force && raw === appliedRaw && themeId === appliedThemeId) return;
 
-    const checked = sanitizeThemeCss(raw, options);
+    const rewritten = rewriteThemeAssetUrls(raw);
+    const checked = sanitizeThemeCss(rewritten.css);
     if (!checked.ok || !checked.css) {
         appliedRaw = '';
         appliedSanitized = '';
+        appliedThemeId = '';
         removeThemeCss();
+        clearThemeAssets();
         if (checked.reason && checked.reason !== lastWarned) {
             lastWarned = checked.reason;
             console.warn(`[theme] 主题 CSS 已拒绝（${checked.reason}）`);
@@ -141,34 +253,40 @@ export function applyThemeCss(css: string | undefined, options?: ThemeCssSanitiz
     }
     appliedRaw = raw;
     appliedSanitized = checked.css;
+    appliedThemeId = themeId;
     lastWarned = '';
+    clearThemeAssets();
+    const generation = assetGeneration;
 
     if (typeof CSSStyleSheet !== 'undefined' && 'adoptedStyleSheets' in document) {
         if (adoptedSheet) {
             try {
                 adoptedSheet.replaceSync(appliedSanitized);
-                return;
             } catch {
                 /* 某些 WebView 对已 adopt 的 sheet 替换失败：重建并替换 */
+                adoptedSheet = null;
             }
         }
-        adoptedSheet = new CSSStyleSheet();
-        adoptedSheet.replaceSync(appliedSanitized);
-        document.adoptedStyleSheets = [
-            ...document.adoptedStyleSheets.filter((sheet) => sheet !== adoptedSheet),
-            adoptedSheet,
-        ];
-        return;
+        if (!adoptedSheet) {
+            adoptedSheet = new CSSStyleSheet();
+            adoptedSheet.replaceSync(appliedSanitized);
+            document.adoptedStyleSheets = [
+                ...document.adoptedStyleSheets.filter((sheet) => sheet !== adoptedSheet),
+                adoptedSheet,
+            ];
+        }
+    } else {
+        let style = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
+        if (!style) {
+            style = document.createElement('style');
+            style.id = STYLE_ID;
+            style.dataset.theme = 'on';
+            document.head.appendChild(style);
+        }
+        style.textContent = appliedSanitized;
     }
 
-    let style = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
-    if (!style) {
-        style = document.createElement('style');
-        style.id = STYLE_ID;
-        style.dataset.theme = 'on';
-        document.head.appendChild(style);
-    }
-    style.textContent = appliedSanitized;
+    void loadThemeAssets(themeId || undefined, rewritten.assets, generation);
 }
 
 function removeThemeCss(): void {

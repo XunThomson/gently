@@ -70,6 +70,8 @@ tldr: 真实源几乎都需要请求头与 Range：核心在 127.0.0.1 回环上
 - 用户皮肤**永远** `builtin: false`（自称内置会被改回并给警告）；`description`/`author`/`swatches` 缺失只警告；
 - `css` 是元数据字段（字符串，≤512 KiB），核心只校验类型/体量；前端在应用前用 CSSOM 过滤 `@import`、
   外部网络 URL 与脚本类构造后注入（主题 CSS 能力，见 `docs/architecture-ui.md`）；
+- `assets` 是主题包图片清单（纯文件名数组，≤64 项），核心只校验形状；图片 Blob 由前端存 IndexedDB，
+  主题 CSS 的相对图片路径会被改写为 CSS 变量后取对象 URL（当前仅栅格图）；
 - **存储**：整份文档存 `skins` 表（小文档、导出即分享）；**激活状态在 `meta.skin.active`**
   （「当前选择」不是皮肤自身的属性）；`skin.list` 每项多带一个 `active` 字段，且**只含用户皮肤**
   （内置预设随前端包发布，两者由前端合并）；

@@ -45,7 +45,7 @@ const OVERRIDE_GROUPS: [&str; 10] = [
 /// `background`（R87）也在这里：主题包可以自带背景（视频 / 单文件网页）与一套展示参数，
 /// 它与「令牌」的区别是——背景不是 CSS 变量，前端要按 `kind` 去 IndexedDB / 文件里取素材。
 /// 允许它是元数据而不是令牌组，是为了让**旧皮肤**（没有这个字段）继续原样通过。
-const META_FIELDS: [&str; 10] = [
+const META_FIELDS: [&str; 11] = [
     "id",
     "name",
     "description",
@@ -56,6 +56,7 @@ const META_FIELDS: [&str; 10] = [
     "builtin",
     "background",
     "css",
+    "assets",
 ];
 
 /// 主题自带 CSS 的存储上限。样式本身不算大；真正的大文件是主题包素材（另存）。
@@ -368,6 +369,31 @@ pub fn validate(document: &Value) -> Fallible<(Value, Vec<String>)> {
         if text.len() > MAX_THEME_CSS_BYTES {
             return Err(invalid("css 过大（最多 512 KiB）")
                 .with_details(json!({ "field": "css", "maxBytes": MAX_THEME_CSS_BYTES })));
+        }
+    }
+
+    /* 主题包图片清单：只是包内纯文件名；素材本体由前端存 IndexedDB。 */
+    if let Some(assets) = object.get("assets") {
+        let Some(items) = assets.as_array() else {
+            return Err(invalid("assets 必须是字符串数组").with_details(json!({ "field": "assets" })));
+        };
+        if items.len() > 64 {
+            return Err(invalid("assets 最多 64 个").with_details(json!({ "field": "assets" })));
+        }
+        for item in items {
+            let Some(name) = item.as_str() else {
+                return Err(invalid("assets 必须是字符串数组").with_details(json!({ "field": "assets" })));
+            };
+            let trimmed = name.trim();
+            if trimmed.is_empty()
+                || trimmed.len() > 128
+                || trimmed.contains('/')
+                || trimmed.contains('\\')
+                || trimmed.contains("..")
+            {
+                return Err(invalid("assets 只能包含包内纯文件名")
+                    .with_details(json!({ "field": "assets", "value": name })));
+            }
         }
     }
 
@@ -741,6 +767,25 @@ mod tests {
         // 主题 CSS 必须是字符串
         let skin = json!({"id": "css-skin", "name": "x", "css": 123});
         assert_eq!(validate(&skin).unwrap_err().code, ErrorCode::SkinInvalidDocument);
+    }
+
+    #[test]
+    fn theme_assets_manifest_is_checked() {
+        let skin = json!({
+            "id": "asset-skin",
+            "name": "素材皮肤",
+            "assets": ["thumb.png", "panel.webp"]
+        });
+        let (normalized, _) = validate(&skin).expect("合法素材清单应通过");
+        assert_eq!(normalized["assets"][0], json!("thumb.png"));
+
+        for bad in [
+            json!({"id": "asset-bad", "name": "x", "assets": "../thumb.png"}),
+            json!({"id": "asset-bad", "name": "x", "assets": ["dir/thumb.png"]}),
+            json!({"id": "asset-bad", "name": "x", "assets": "thumb.png"}),
+        ] {
+            assert_eq!(validate(&bad).unwrap_err().code, ErrorCode::SkinInvalidDocument);
+        }
     }
 
     #[test]

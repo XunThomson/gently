@@ -18,6 +18,8 @@ import {
     resolveAppearance,
     resolveLayers,
     resolveTheme,
+    rewriteThemeAssetUrls,
+    themeAssetVarName,
     themePresets,
 } from '../src/theme';
 import {activeUserSkinId, resolveActivePreset} from '../src/theme';
@@ -90,11 +92,14 @@ import {
 } from '../src/utils/wallpaperInline';
 import {
     attachThemeCss,
+    attachThemeImages,
     backgroundKindOfFile,
+    isThemeImageFile,
     mergeSkinBackgroundOptions,
     pickSkinPackageFiles,
     readSkinBackgroundHint,
     skinBackgroundAssetId,
+    themeAssetBasename,
 } from '../src/utils/skinPackage';
 import {canPreview, mediaKindOf, previewWindow, PREVIEW_SECONDS} from '../src/utils/discoverMedia';
 import {appConfig} from '../src/config/app.config';
@@ -5189,6 +5194,39 @@ async function main(): Promise<void> {
                     document?.css === '[data-theme-component="button"] { color: red; }' &&
                     attachThemeCss('{', 'x').ok === false &&
                     attachThemeCss('[]', 'x').ok === false
+                );
+            })(),
+        );
+        check(
+            'skin package: 图片清单按 basename 去重并写入主题文档',
+            (() => {
+                const attached = attachThemeImages(
+                    JSON.stringify({id: 'img-theme', name: '图片主题'}),
+                    ['assets/thumb.png', 'thumb.png', 'panel.webp'],
+                );
+                const document = attached.ok
+                    ? (JSON.parse(attached.json) as {assets?: string[]})
+                    : null;
+                return (
+                    attached.ok &&
+                    JSON.stringify(document?.assets) === JSON.stringify(['thumb.png', 'panel.webp']) &&
+                    themeAssetBasename('theme/assets/x.jpg') === 'x.jpg' &&
+                    isThemeImageFile('THUMB.PNG') &&
+                    !isThemeImageFile('thumb.svg')
+                );
+            })(),
+        );
+        check(
+            'theme css: 包内图片路径改写为 CSS 变量，外部 URL 留给过滤器拒绝',
+            (() => {
+                const rewritten = rewriteThemeAssetUrls(
+                    'a { background: url("assets/thumb.png"); } b { background: url("https://example.com/x.png"); }',
+                );
+                return (
+                    rewritten.assets.length === 1 &&
+                    rewritten.assets[0] === 'thumb.png' &&
+                    rewritten.css.includes(`var(${themeAssetVarName('thumb.png')})`) &&
+                    rewritten.css.includes('https://example.com/x.png')
                 );
             })(),
         );

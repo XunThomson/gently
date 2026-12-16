@@ -1,5 +1,5 @@
 import {appConfig} from '../../config/app.config';
-import {skinService} from '../../services';
+import {skinService, themeAssetService} from '../../services';
 import {activeUserSkinId, normalizeLayerOverrides, resolveActivePreset} from '../../theme';
 import {themeConfig} from '../../theme/tokens';
 import {DEFAULT_PRESET_ID, normalizeCustomSkins, themePresets} from '../../theme/presets';
@@ -335,6 +335,7 @@ export function createUiSlice(ctx: StoreCtx, persisted: PersistedUi = {}) {
                 themePresetId: themePresetId === skinId ? DEFAULT_PRESET_ID : themePresetId,
             });
             void skinService.remove(skinId);
+            void themeAssetService.removeTheme(skinId);
         },
 
         /**

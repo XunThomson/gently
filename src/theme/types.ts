@@ -714,6 +714,8 @@ export interface ThemeSkin extends SkinOverrides {
      * 运行时在注入前做 CSSOM 过滤，禁止外部网络、脚本类构造和危险 at-rule。
      */
     css?: string;
+    /** 主题包图片清单（包内纯文件名）；素材本体存 IndexedDB，不进入主题 JSON */
+    assets?: string[];
     /**
      * 主题包自带的背景（R87）：`{kind, file?, options?}`。
      *

@@ -18,13 +18,20 @@ import {useNavigate} from 'react-router';
 import {useConfirm} from '../../hooks/useConfirm';
 import {useSkinBackground} from '../../hooks/useSkinBackground';
 import {errorText} from '../../i18n/errors';
-import {coreSystem, isHost, skinService} from '../../services';
-import {useTheme} from '../../theme';
+import {coreSystem, isHost, skinService, themeAssetService} from '../../services';
+import {applyThemeCss, useTheme} from '../../theme';
 import type {ThemeSkin} from '../../theme';
 import {copyText} from '../../utils/clipboard';
 import {downloadTextFile} from '../../utils/downloadFile';
 import {matchesQuery} from '../../utils/helpers';
-import {attachThemeCss, backgroundKindOfFile, pickSkinPackageFiles} from '../../utils/skinPackage';
+import {
+    attachThemeCss,
+    attachThemeImages,
+    backgroundKindOfFile,
+    isThemeImageFile,
+    pickSkinPackageFiles,
+    themeAssetBasename,
+} from '../../utils/skinPackage';
 import {isMobilePlatform} from '../../utils/platform';
 import {ThemePreviewControls} from './components/theme-preview-controls';
 import styles from './theme.module.css';
@@ -194,20 +201,53 @@ export default function ThemeView() {
         const cssFile = cssFiles[0];
         let jsonText = await jsonFile.text();
         if (cssFile) {
-            const attached = attachThemeCss(jsonText, await cssFile.text());
-            if (!attached.ok) {
+            let cssText: string;
+            try {
+                cssText = await cssFile.text();
+            } catch {
                 setStatus(t('skin.packageInvalidCss'));
+                return;
+            }
+            const attached = attachThemeCss(jsonText, cssText);
+            if (!attached.ok) {
+                setStatus(t('skin.packageInvalidJson'));
                 return;
             }
             jsonText = attached.json;
         }
 
+        const assetFiles = files.filter((file) => isThemeImageFile(file.name));
+        const assetNames = assetFiles.map((file) => themeAssetBasename(file.name));
+        if (new Set(assetNames).size !== assetNames.length) {
+            setStatus(t('skin.packageDuplicateImages'));
+            return;
+        }
+        const withAssets = attachThemeImages(jsonText, assetNames);
+        if (!withAssets.ok) {
+            setStatus(t('skin.packageInvalidJson'));
+            return;
+        }
+        jsonText = withAssets.json;
+
         /* 桌面端由**本机核心**校验（结构 + 令牌键名白名单）；浏览器预览用本地解析兜底 */
         const outcome = await skinService.importFromText(jsonText);
         applyOutcome(outcome);
+        if (!outcome.ok || !outcome.skin) return;
+
+        /* 图片由渲染层存 IndexedDB（主题 JSON 只存清单）；空清单会清掉旧图片。 */
+        const assetSave = await themeAssetService.save(
+            outcome.skin.id,
+            assetFiles.map((file) => ({name: themeAssetBasename(file.name), blob: file})),
+        );
+        if (!assetSave.ok) {
+            setStatus(t('skin.packageAssetFailed'));
+            return;
+        }
+        /* 资产刚写入，主题 CSS 可能已经按空清单跑过；强制重放一次以加载图片。 */
+        applyThemeCss(outcome.skin.css, {themeId: outcome.skin.id, force: true});
 
         const kind = backgroundFile ? backgroundKindOfFile(backgroundFile.name) : null;
-        if (!outcome.ok || !outcome.skin || !backgroundFile || !kind) return;
+        if (!backgroundFile || !kind) return;
 
         if (await bindSkinBackground(outcome.skin.id, backgroundFile, kind)) {
             // 素材刚存好：可能刚才那次自动应用只拿到了参数，这里补一次（用的是同一套皮肤）
@@ -329,7 +369,7 @@ export default function ThemeView() {
                             type="file"
                             /* 主题包：JSON（必需）+ CSS（可选）+ 一个背景素材（可选） */
                             multiple
-                            accept=".json,application/json,.css,text/css,.mp4,.webm,.m4v,.ogg,.html,.htm"
+                            accept=".json,application/json,.css,text/css,.png,.jpg,.jpeg,.webp,.gif,.avif,.mp4,.webm,.m4v,.ogg,.html,.htm"
                             onChange={handleImport}
                         />
                     </div>

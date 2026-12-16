@@ -29,6 +29,9 @@ export const SKIN_WEB_EXTENSIONS = ['.html', '.htm'] as const;
 /** 皮肤 JSON 的扩展名 */
 export const SKIN_JSON_EXTENSIONS = ['.json'] as const;
 
+/** 主题包可携带的图片素材扩展名（暂只支持栅格图，字体后续阶段） */
+export const THEME_IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'] as const;
+
 function extensionOf(name: string): string {
     const at = name.lastIndexOf('.');
     return at < 0 ? '' : name.slice(at).toLowerCase();
@@ -36,6 +39,16 @@ function extensionOf(name: string): string {
 
 export function isSkinJsonFile(name: string): boolean {
     return (SKIN_JSON_EXTENSIONS as readonly string[]).includes(extensionOf(name));
+}
+
+/** 是否是主题包图片素材；只接受栅格图。 */
+export function isThemeImageFile(name: string): boolean {
+    return (THEME_IMAGE_EXTENSIONS as readonly string[]).includes(extensionOf(name));
+}
+
+/** 主题包文件路径 → 纯文件名（IndexedDB 只按 basename 存，CSS 也按 basename 解析）。 */
+export function themeAssetBasename(name: string): string {
+    return name.split(/[/\\]/).pop() ?? name;
 }
 
 /** 背景文件的类型（不是背景文件返回 null） */
@@ -74,6 +87,22 @@ export function attachThemeCss(
     }
     if (!isRecord(parsed)) return {ok: false, reason: 'structure'};
     return {ok: true, json: JSON.stringify({...parsed, css: cssText})};
+}
+
+/** 把主题包图片清单合并进主题文档；核心再检查文件名和数量。 */
+export function attachThemeImages(
+    jsonText: string,
+    names: readonly string[],
+): {ok: true; json: string} | {ok: false; reason: 'json' | 'structure'} {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(jsonText);
+    } catch {
+        return {ok: false, reason: 'json'};
+    }
+    if (!isRecord(parsed)) return {ok: false, reason: 'structure'};
+    const unique = [...new Set(names.map(themeAssetBasename))];
+    return {ok: true, json: JSON.stringify({...parsed, assets: unique})};
 }
 
 /**
