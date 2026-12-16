@@ -335,6 +335,7 @@ play_history 表 → 最近播放视图 / 推荐画像输入
   两条路径返回**同一形状**（`SkinImportOutcome`），视图不分支；真机上一律以核心为准；
 - 导入只做校验、不执行任何代码；解析失败给出具体原因，被拒的令牌键名**逐条列出**
   （`skin.token_rejected`，见[皮肤模型](contracts/media-skin-storage.md)）。
+- **主题 CSS**：`css`（theme.css 合并）+ `data-theme-*` 钩子，过滤后注入；详见 [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)。
 - **主题包（R87）**：皮肤 JSON 可带 `background:{kind:"video"|"web", file?, options?}`——
   背景属于皮肤，用户导入一套主题就该连背景一起得到。`file` 只是包内**纯文件名**（带路径一律拒绝，
   核心把它当作 `META_FIELDS` 里的元数据校验并原样存下）；素材本身留在用户机器上，由前端以

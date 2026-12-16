@@ -129,6 +129,7 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                 .filter(Boolean)
                 .join(' ')}
             ref={rootRef}
+            data-theme-region="playerBar"
         >
             {/* 顶边进度条：只订阅 elapsed/duration 的小节点，避免整条播放条随进度重渲染 */}
             <PlayerSeekBar skin={progressSkin}/>

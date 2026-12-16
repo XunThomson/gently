@@ -45,7 +45,7 @@ const OVERRIDE_GROUPS: [&str; 10] = [
 /// `background`（R87）也在这里：主题包可以自带背景（视频 / 单文件网页）与一套展示参数，
 /// 它与「令牌」的区别是——背景不是 CSS 变量，前端要按 `kind` 去 IndexedDB / 文件里取素材。
 /// 允许它是元数据而不是令牌组，是为了让**旧皮肤**（没有这个字段）继续原样通过。
-const META_FIELDS: [&str; 9] = [
+const META_FIELDS: [&str; 10] = [
     "id",
     "name",
     "description",
@@ -55,7 +55,12 @@ const META_FIELDS: [&str; 9] = [
     "swatches",
     "builtin",
     "background",
+    "css",
 ];
+
+/// 主题自带 CSS 的存储上限。样式本身不算大；真正的大文件是主题包素材（另存）。
+/// 限制在这里是为了避免一份皮肤 JSON 让 sqlite / IPC / localStorage 的每次读写都变重。
+const MAX_THEME_CSS_BYTES: usize = 512 * 1024;
 
 fn theme_config() -> &'static Value {
     static CONFIG: OnceLock<Value> = OnceLock::new();
@@ -352,6 +357,18 @@ pub fn validate(document: &Value) -> Fallible<(Value, Vec<String>)> {
         }
     } else {
         warnings.push("皮肤未声明 swatches（主题卡片的预览色块会留空）".into());
+    }
+
+    /* 主题 CSS 随皮肤文档进入核心（前端在应用前再做 CSSOM 安全过滤）。
+       这里只保证它是字符串且不带不可控体量，避免全文校验拖慢列表 / 覆盖用户数据。 */
+    if let Some(css) = object.get("css") {
+        let Some(text) = css.as_str() else {
+            return Err(invalid("css 必须是字符串").with_details(json!({ "field": "css" })));
+        };
+        if text.len() > MAX_THEME_CSS_BYTES {
+            return Err(invalid("css 过大（最多 512 KiB）")
+                .with_details(json!({ "field": "css", "maxBytes": MAX_THEME_CSS_BYTES })));
+        }
     }
 
     /* ---- 主题包自带背景（R87）----
@@ -721,6 +738,25 @@ mod tests {
         // swatches 形状
         let skin = json!({"id": "ok-skin", "name": "x", "swatches": "red"});
         assert_eq!(validate(&skin).unwrap_err().code, ErrorCode::SkinInvalidDocument);
+        // 主题 CSS 必须是字符串
+        let skin = json!({"id": "css-skin", "name": "x", "css": 123});
+        assert_eq!(validate(&skin).unwrap_err().code, ErrorCode::SkinInvalidDocument);
+    }
+
+    #[test]
+    fn theme_css_is_kept_and_size_limited() {
+        let skin = json!({
+            "id": "css-skin",
+            "name": "CSS 皮肤",
+            "css": "[data-theme-component=\"seekBar\"] [data-theme-part=\"fill\"] { background: red; }"
+        });
+        let (normalized, _) = validate(&skin).expect("合法 CSS 皮肤应通过");
+        assert!(normalized["css"].as_str().unwrap().contains("seekBar"));
+
+        let huge = json!({"id": "css-huge", "name": "CSS 皮肤", "css": "x".repeat(MAX_THEME_CSS_BYTES + 1)});
+        let error = validate(&huge).unwrap_err();
+        assert_eq!(error.code, ErrorCode::SkinInvalidDocument);
+        assert!(error.message.contains("512 KiB"), "{}", error.message);
     }
 
     #[test]

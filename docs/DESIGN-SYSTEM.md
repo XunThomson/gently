@@ -145,3 +145,19 @@ pnpm typecheck
 pnpm smoke          # 含 SlotRegistry 正反例断言
 pnpm docs:check     # 文档索引与预算
 ```
+
+## 10. 主题 CSS 与 data-theme 钩子
+
+主题市场组件不改；主题包用 CSS 覆盖生产组件。`ThemeSkin.css` 是主题文档字段（导入时读取 theme.css 合并，
+核心校验字符串/512 KiB）。运行时 `sanitizeThemeCss()` 用 CSSOM 过滤 `@import`、外部网络 URL、`image-set`
+和脚本类构造，再通过 constructable stylesheet / `adoptedStyleSheets` 注入，排在文档样式之后，懒加载路由 CSS
+后到也不会反向覆盖；`applyInitialTheme()` 在首帧前也应用。CSS 放主题文档内以便同步首帧；素材文件后续走
+IndexedDB/对象 URL。当前 CSS 内允许 data: 栅格图片/字体，外部资源整段拒绝。
+
+组件一次性暴露稳定主题钩子（不依赖 CSS Modules 哈希类名）：`data-theme-region` / `data-theme-component` /
+`data-theme-part` / `data-theme-slot` / `data-theme-item`。首批覆盖 titleBar/sidebar/playerBar/mobileShell/
+mobileHeader/mobileContent/mobileNav/mobilePlayerBar/searchBox/section/button/input/seekBar（track/fill/thumb/preview）。
+普通用户仍只用 token / 层级 / 背景 / 歌词窗口界面；CSS 是主题作者能力。完整主题包资产、导出与 hook 清单/检查器待后续。
+
+主题 CSS 是高级能力，不是普通用户 UI 编辑器；外部资源边界（仅包内文件，禁止网络）属于安全约束，
+可读性与布局破坏只警告，不做硬性钳制。

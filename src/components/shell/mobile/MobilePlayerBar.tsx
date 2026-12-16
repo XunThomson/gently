@@ -35,7 +35,12 @@ export function MobilePlayerBar() {
     return (
         /* `data-drawer-swipe="off"`：这一条里有横向拖动的进度条，
            外壳的「横滑打开抽屉」手势必须跳过它（R137） */
-        <section className={styles.bar} aria-label={t('mobile.openPlayer')} data-drawer-swipe="off">
+        <section
+            className={styles.bar}
+            aria-label={t('mobile.openPlayer')}
+            data-drawer-swipe="off"
+            data-theme-component="mobilePlayerBar"
+        >
             <div className={styles.seek}>
                 <SeekBar
                     elapsed={elapsed}

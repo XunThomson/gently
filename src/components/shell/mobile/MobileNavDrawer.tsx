@@ -80,6 +80,7 @@ export function MobileNavDrawer({open, dragOffset, drawerWidth, onClose}: Mobile
             aria-label={t('mobile.menu')}
             aria-hidden={!open && !isDragging}
             onClick={onClose}
+            data-theme-component="mobileNav"
         >
             <Pressable
                 type="button"
@@ -106,6 +107,8 @@ export function MobileNavDrawer({open, dragOffset, drawerWidth, onClose}: Mobile
                             type="button"
                             className={isActive ? styles.drawerItemActive : styles.drawerItem}
                             aria-current={isActive ? 'page' : undefined}
+                            data-theme-part="navItem"
+                            data-theme-item={item.key}
                             onClick={() => {
                                 const hasMarker =
                                     (history.state as {gentlyOverlay?: boolean} | null)?.gentlyOverlay ===
@@ -115,8 +118,12 @@ export function MobileNavDrawer({open, dragOffset, drawerWidth, onClose}: Mobile
                                 navigate(item.path, {replace: hasMarker});
                             }}
                         >
-                            <span className={styles.drawerItemIcon}>{item.icon}</span>
-                            <span className={styles.drawerItemLabel}>{t(item.labelKey)}</span>
+                            <span className={styles.drawerItemIcon} data-theme-slot="icon">
+                                {item.icon}
+                            </span>
+                            <span className={styles.drawerItemLabel} data-theme-slot="label">
+                                {t(item.labelKey)}
+                            </span>
                         </Pressable>
                     );
                 })}

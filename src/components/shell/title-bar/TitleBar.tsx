@@ -182,6 +182,7 @@ export function TitleBar({
                 .join(' ')}
             data-compact={compact ? 'true' : 'false'}
             data-tauri-drag-region="deep"
+            data-theme-region="titleBar"
         >
             <Logo compact={compact}/>
 

@@ -2,6 +2,7 @@ import {
     ActionRow,
     Button,
     EmptyState,
+    Hint,
     IconTrash,
     Input,
     Page,
@@ -23,7 +24,7 @@ import type {ThemeSkin} from '../../theme';
 import {copyText} from '../../utils/clipboard';
 import {downloadTextFile} from '../../utils/downloadFile';
 import {matchesQuery} from '../../utils/helpers';
-import {backgroundKindOfFile, pickSkinPackageFiles} from '../../utils/skinPackage';
+import {attachThemeCss, backgroundKindOfFile, pickSkinPackageFiles} from '../../utils/skinPackage';
 import {isMobilePlatform} from '../../utils/platform';
 import {ThemePreviewControls} from './components/theme-preview-controls';
 import styles from './theme.module.css';
@@ -183,8 +184,26 @@ export default function ThemeView() {
             return;
         }
 
+        /* 主题包 v2 的 CSS：和 theme.json 一起选中。CSS 作为主题文档的 `css`
+           字段进入核心；主题作者可以只发布 CSS，不需要改组件。 */
+        const cssFiles = files.filter((file) => file.name.toLowerCase().endsWith('.css'));
+        if (cssFiles.length > 1) {
+            setStatus(t('skin.packageAmbiguousCss'));
+            return;
+        }
+        const cssFile = cssFiles[0];
+        let jsonText = await jsonFile.text();
+        if (cssFile) {
+            const attached = attachThemeCss(jsonText, await cssFile.text());
+            if (!attached.ok) {
+                setStatus(t('skin.packageInvalidCss'));
+                return;
+            }
+            jsonText = attached.json;
+        }
+
         /* 桌面端由**本机核心**校验（结构 + 令牌键名白名单）；浏览器预览用本地解析兜底 */
-        const outcome = await skinService.importFromText(await jsonFile.text());
+        const outcome = await skinService.importFromText(jsonText);
         applyOutcome(outcome);
 
         const kind = backgroundFile ? backgroundKindOfFile(backgroundFile.name) : null;
@@ -308,9 +327,9 @@ export default function ThemeView() {
                             ref={fileRef}
                             className={styles.fileInput}
                             type="file"
-                            /* 主题包：一个 JSON（必需）+ 一个背景素材（可选，视频或单文件网页） */
+                            /* 主题包：JSON（必需）+ CSS（可选）+ 一个背景素材（可选） */
                             multiple
-                            accept=".json,application/json,.mp4,.webm,.m4v,.ogg,.html,.htm"
+                            accept=".json,application/json,.css,text/css,.mp4,.webm,.m4v,.ogg,.html,.htm"
                             onChange={handleImport}
                         />
                     </div>
@@ -336,6 +355,8 @@ export default function ThemeView() {
                             {t('skin.fromFile')}
                         </Button>
                     </div>
+
+                    <Hint>{t('skin.packageHint')}</Hint>
 
                     {mobile || sourceMode === 'json' ? (
                         <div className={styles.importField}>

@@ -93,6 +93,9 @@ theme.config.json          presets.json                app.config.ts
 （`color-mix` 只改 alpha，`blurPx=0` 写 `none`）。手机默认仍把外壳/内容压到 35%、显式调整后上限 50%，
 迷你外壳下限 92%，手机/迷你外壳关闭虚化；这些约束集中在 `src/theme/layers.ts`，不散落在组件里。
 
+**主题 CSS**：主题包可带 CSS（`ThemeSkin.css`；导入时与 `theme.css` 合并），由 CSS 运行时过滤后用 adopted stylesheet 注入；
+组件只暴露稳定 `data-theme-*` 钩子。安全边界、性能选择与首批覆盖见 [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)。
+
 **用户视频 / 静态网页（P1）**：自定义主题项页的 `ThemeBackgroundPanel` 让用户通过 WebView 文件选择器导入
 mp4 / webm / m4v / ogg；`backgroundService` 校验类型与大小后把 Blob 存 IndexedDB，
 localStorage 只保存元数据、展示参数和预设。`kind` 选择视频或网页：视频缺省回退内置 `bgc.mp4`，

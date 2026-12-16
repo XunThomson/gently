@@ -230,9 +230,10 @@ const SearchBox: React.FC<SearchBoxProps> = ({
         <div
             ref={rootRef}
             className={cx(styles.sbRoot, panelVisible && styles.isOpen, className)}
+            data-theme-component="searchBox"
         >
             {/* ============ 输入区 ============ */}
-            <div className={styles.sbField}>
+            <div className={styles.sbField} data-theme-part="field">
         <span className={styles.sbFieldIcon} aria-hidden="true">
           <SearchIcon/>
         </span>
@@ -292,6 +293,7 @@ const SearchBox: React.FC<SearchBoxProps> = ({
                         ref={panelRef}
                         id={listId}
                         className={styles.sbPanel}
+                        data-theme-part="panel"
                         role="listbox"
                         aria-label={t('search.suggestion')}
                     >

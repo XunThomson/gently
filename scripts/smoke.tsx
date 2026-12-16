@@ -89,6 +89,7 @@ import {
     rewriteCssAssets,
 } from '../src/utils/wallpaperInline';
 import {
+    attachThemeCss,
     backgroundKindOfFile,
     mergeSkinBackgroundOptions,
     pickSkinPackageFiles,
@@ -3072,6 +3073,13 @@ async function main(): Promise<void> {
         JSON.stringify({id: 'my-skin', name: '我的皮肤', palette: {brand: '#123456'}}),
     );
     check('skin: 合法皮肤可解析', parsedSkin.ok && parsedSkin.skin?.palette?.brand === '#123456');
+    const parsedCssSkin = parseSkin(
+        JSON.stringify({id: 'css-skin', name: 'CSS 皮肤', css: 'button { color: red; }'}),
+    );
+    check(
+        'skin: CSS 字段随主题文档保留（运行时再过滤）',
+        parsedCssSkin.ok && parsedCssSkin.skin?.css === 'button { color: red; }',
+    );
     check('skin: 非 JSON 被拒绝', parseSkin('{').ok === false);
     check('skin: 缺少必填字段被拒绝', parseSkin(JSON.stringify({name: 'x'})).ok === false);
     check('skin: 内置预设 id 不能导出后再作为用户皮肤导入', parseSkin(serializeSkin(getThemeSkin('round'))).ok === false);
@@ -5167,6 +5175,22 @@ async function main(): Promise<void> {
             backgroundKindOfFile('bg.MP4') === 'video' &&
                 backgroundKindOfFile('page.html') === 'web' &&
                 backgroundKindOfFile('cover.png') === null,
+        );
+        check(
+            'skin package: theme.css 合并进主题文档，坏 JSON 不伪造成功',
+            (() => {
+                const attached = attachThemeCss(
+                    JSON.stringify({id: 'css-theme', name: 'CSS 主题'}),
+                    '[data-theme-component="button"] { color: red; }',
+                );
+                const document = attached.ok ? (JSON.parse(attached.json) as {css?: string}) : null;
+                return (
+                    attached.ok &&
+                    document?.css === '[data-theme-component="button"] { color: red; }' &&
+                    attachThemeCss('{', 'x').ok === false &&
+                    attachThemeCss('[]', 'x').ok === false
+                );
+            })(),
         );
         check(
             'skin package: 皮肤参数只覆盖它显式给了值的项（用户微调不被抹掉）',

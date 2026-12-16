@@ -90,6 +90,7 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
         <nav
             className={[styles.sidebar, compact ? styles.compact : ''].filter(Boolean).join(' ')}
             data-compact={compact ? 'true' : 'false'}
+            data-theme-region="sidebar"
         >
             <ul className={styles.menu}>{mainMenu.map(renderItem)}</ul>
 

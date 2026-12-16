@@ -8,6 +8,8 @@ export {
     resolveLayers,
 } from './layers';
 export type {LayerRuntimeOptions} from './layers';
+export {applyThemeCss, hasThemeCss, sanitizeThemeCss} from './themeCss';
+export type {ThemeCssCheck, ThemeCssSanitizeOptions} from './themeCss';
 export {desktopLyricsThemeVars} from './desktopLyrics';
 export {
     getThemePreview,

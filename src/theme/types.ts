@@ -708,6 +708,13 @@ export interface ThemeSkin extends SkinOverrides {
     /** 是否内置 */
     builtin?: boolean;
     /**
+     * 主题 CSS（主题包的 `theme.css` 最终进入这份文档）。
+     *
+     * CSS 是高级兼容层：主题作者可以针对稳定的 `data-theme-*` 钩子写任意视觉样式。
+     * 运行时在注入前做 CSSOM 过滤，禁止外部网络、脚本类构造和危险 at-rule。
+     */
+    css?: string;
+    /**
      * 主题包自带的背景（R87）：`{kind, file?, options?}`。
      *
      * 背景属于皮肤——用户导入一套主题就该连背景一起得到，而不是再去设置页手动导入一次。

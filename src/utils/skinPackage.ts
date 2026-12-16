@@ -56,6 +56,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * 把主题包里的 `theme.css` 合并进 `theme.json` 的 `css` 字段。
+ *
+ * CSS 作为 ThemeSkin 文档的一部分进入核心 / localStorage，运行时再统一做
+ * CSSOM 安全过滤；这样主题包（后续完整包）仍然只有一个主题文档权威。这里
+ * 只检查 JSON 能解析且顶层是对象；非法 CSS 由运行时拒绝，而不是让整个导入失败。
+ */
+export function attachThemeCss(
+    jsonText: string,
+    cssText: string,
+): {ok: true; json: string} | {ok: false; reason: 'json' | 'structure'} {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(jsonText);
+    } catch {
+        return {ok: false, reason: 'json'};
+    }
+    if (!isRecord(parsed)) return {ok: false, reason: 'structure'};
+    return {ok: true, json: JSON.stringify({...parsed, css: cssText})};
+}
+
+/**
  * 读出皮肤 JSON 里的背景声明；没有/非法一律当「这套主题不带背景」。
  *
  * 非法不报错是刻意的：核心已经校验过一遍（形状不对的皮肤根本装不上），

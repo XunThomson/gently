@@ -80,6 +80,7 @@ export function SeekBar({elapsed, duration, skin = 'default', onSeek, className}
                 .filter(Boolean)
                 .join(' ')}
             data-skin={skin}
+            data-theme-component="seekBar"
             role="slider"
             tabIndex={0}
             aria-label={t('column.progress')}
@@ -93,14 +94,23 @@ export function SeekBar({elapsed, duration, skin = 'default', onSeek, className}
             onPointerLeave={() => setHoverRatio(null)}
             onKeyDown={handleKeyDown}
         >
-            <div className={styles.track}>
-                <i className={styles.fill} style={{width: `${percent}%`}}/>
+            <div className={styles.track} data-theme-part="track">
+                <i className={styles.fill} data-theme-part="fill" style={{width: `${percent}%`}}/>
             </div>
 
-            <span className={styles.thumb} style={{left: `${percent}%`}} hidden={duration <= 0}/>
+            <span
+                className={styles.thumb}
+                data-theme-part="thumb"
+                style={{left: `${percent}%`}}
+                hidden={duration <= 0}
+            />
 
             {previewTime !== null && (
-                <span className={styles.preview} style={{left: `${(ratio ?? 0) * 100}%`}}>
+                <span
+                    className={styles.preview}
+                    data-theme-part="preview"
+                    style={{left: `${(ratio ?? 0) * 100}%`}}
+                >
                     {fmt(previewTime)}
                 </span>
             )}

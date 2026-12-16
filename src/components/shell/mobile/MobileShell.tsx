@@ -279,8 +279,13 @@ export function MobileShell() {
                 onPointerUp={onPointerUp}
                 onPointerCancel={onPointerCancel}
                 onClickCapture={onClickCapture}
+                data-theme-region="mobileShell"
             >
-                <header className={styles.header} hidden={immersive}>
+                <header
+                    className={styles.header}
+                    hidden={immersive}
+                    data-theme-region="mobileHeader"
+                >
                     <Pressable
                         type="button"
                         className={styles.headerAction}
@@ -294,7 +299,12 @@ export function MobileShell() {
 
                 {onSearch && <MobileSearchBar/>}
 
-                <main className={styles.content} ref={contentRef} data-immersive={immersive ? 'true' : 'false'}>
+                <main
+                    className={styles.content}
+                    ref={contentRef}
+                    data-immersive={immersive ? 'true' : 'false'}
+                    data-theme-region="mobileContent"
+                >
                     <div className={styles.pageFade} key={location.key}>
                         <RouteError key={location.pathname}>
                             <Outlet/>

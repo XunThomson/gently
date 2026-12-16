@@ -18,7 +18,12 @@ export interface SectionProps {
 export function Section({id, title, description, children}: SectionProps) {
     const titleId = `${id}-title`;
     return (
-        <section id={id} className={styles.section} aria-labelledby={titleId}>
+        <section
+            id={id}
+            className={styles.section}
+            aria-labelledby={titleId}
+            data-theme-component="section"
+        >
             <header className={styles.sectionHeader}>
                 <h2 id={titleId} className={styles.sectionTitle}>
                     {title}

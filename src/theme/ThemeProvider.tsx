@@ -4,6 +4,7 @@ import {readPersistedUi} from '../store/persist';
 import {applyCssVars, themeConfig} from './tokens';
 import {resolveAppearance} from './appearance';
 import {useThemePreview} from './preview';
+import {applyThemeCss} from './themeCss';
 import type {ColorScheme, ThemeConfig, ThemeMode, ThemeSkin} from './types';
 
 import {
@@ -102,7 +103,7 @@ export function ThemeProvider({children}: { children: ReactNode }) {
         setScheme(resolved);
     }, [resolved, setScheme]);
 
-    /* 注入 CSS 变量 */
+    /* 注入 CSS 变量 + 主题 CSS（主题作者只写 CSS，不改组件） */
     useEffect(() => {
         applyCssVars(appearance.vars);
         const root = document.documentElement;
@@ -110,6 +111,7 @@ export function ThemeProvider({children}: { children: ReactNode }) {
         root.dataset.preset = appearance.presetId;
         // 让原生控件（滚动条、输入框）跟随主题
         root.style.colorScheme = resolved;
+        applyThemeCss(appearance.skin.css);
     }, [appearance, resolved]);
 
     const value = useMemo<ThemeContextValue>(() => {
@@ -169,4 +171,6 @@ export function applyInitialTheme(): void {
     root.dataset.theme = scheme;
     root.dataset.preset = appearance.presetId;
     root.style.colorScheme = scheme;
+    /* 首帧前就注入主题 CSS，避免先看到默认样式再被主题覆盖。 */
+    applyThemeCss(appearance.skin.css);
 }

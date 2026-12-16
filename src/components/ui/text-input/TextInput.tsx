@@ -19,6 +19,8 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function T
             className={[variant === 'default' ? styles.input : '', className]
                 .filter(Boolean)
                 .join(' ')}
+            data-theme-component="input"
+            data-theme-variant={variant}
         />
     );
 });
