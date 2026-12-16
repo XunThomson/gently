@@ -51,10 +51,10 @@ theme.config.json          presets.json                app.config.ts
 | 入口 | 图标 | 作用 | 状态 |
 |---|---|---|---|
 | 明暗背景 | 灯泡 | light ⇄ dark 一键切换 | `ui.themeMode` |
-| 主题与外观 | 调色板 → `/theme` | 模式、预设、背景、歌词窗口外观 | `ui.themePresetId` |
+| 主题市场 | 调色板 → `/theme` | 浏览/应用/导入/导出主题包；`/theme/customize` 编辑背景、歌词窗口等 | `ui.themePresetId` |
 
 `ui.themeMode` 与 `ui.themePresetId` 通过 `store/persist.ts` 落到 localStorage，
-`applyInitialTheme()` 在 React 挂载前读取并注入，避免首屏闪烁。主题相关内容统一放在主题页（模式/预设/背景/歌词窗口外观），设置页只保留与主题无关的行为、数据与系统设置；工具栏仍保留灯泡与调色板两个入口。
+`applyInitialTheme()` 在 React 挂载前读取并注入，避免首屏闪烁。主题模式回到设置；主题市场负责主题包，`/theme/customize` 负责背景、歌词窗口与层级/组件细节，设置页其余内容只保留与主题无关的行为、数据与系统设置。主题页的浅/深色预览是临时状态，不写 `ui.themeMode`，离开页面即恢复。
 
 ### 动态背景与「玻璃化」外壳
 
@@ -82,10 +82,10 @@ html[data-video-bg='on'] { --surface-chrome: var(--bg-surface-translucent); }
 并在 `prefers-reduced-motion: reduce` 下自动关闭视频。
 内容表面（搜索框、标签、主题卡片及卡片标签）走 `--surface-content*`；
 抽屉/浮层（SourcePicker / SourceFilter 菜单、播放队列/功能 Panel、搜索建议、收藏夹选择器、
-歌词工具抽屉）走独立的 `--surface-drawer` 与 `--surface-drawer-blur`，两者可在主题页背景面板分别调整。
+歌词工具抽屉）走独立的 `--surface-drawer` 与 `--surface-drawer-blur`，两者可在自定义主题项页的背景面板分别调整。
 只有表面背景变化，文字/图标保持清晰。
 
-**用户视频 / 静态网页（P1）**：主题页 `ThemeBackgroundPanel` 让用户通过 WebView 文件选择器导入
+**用户视频 / 静态网页（P1）**：自定义主题项页的 `ThemeBackgroundPanel` 让用户通过 WebView 文件选择器导入
 mp4 / webm / m4v / ogg；`backgroundService` 校验类型与大小后把 Blob 存 IndexedDB，
 localStorage 只保存元数据、展示参数和预设。`kind` 选择视频或网页：视频缺省回退内置 `bgc.mp4`，
 网页只接受**单文件静态 HTML/CSS**，同样存 IndexedDB 的 `pages` store。
@@ -215,7 +215,8 @@ views/
 | `/search?q=` | 搜索结果 | 顶栏搜索提交（URL 即状态，可分享 / 刷新） |
 | `/now-playing` | 歌词页（桌面：居中歌词 + 右上角图标栏；手机：全屏歌词 + 底部操作/进度/传输） | 播放条封面 / 曲名 / 手机播放条主体 |
 | `/immersion` | 沉浸页（整页 Three.js 舞台 + 歌词叠层 + 左下触发钮唤起的 3D SAO 系统窗口） | 歌词页右上角黑胶图标 |
-| `/theme` | 主题与外观 | 工具栏调色板按钮 |
+| `/theme` | 主题市场 | 工具栏调色板按钮 |
+| `/theme/customize` | 自定义主题项（归属主题市场） | 主题市场入口 |
 | `/setting` | 设置 | **仅**工具栏齿轮（侧边栏不再重复提供） |
 
 `hideInMenu: true` 的路由不会进入主菜单；冒烟测试对此有断言守护。
