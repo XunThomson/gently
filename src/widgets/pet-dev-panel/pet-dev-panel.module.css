@@ -420,6 +420,7 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     background: var(--surface-elevated);
+    backdrop-filter: var(--surface-elevated-blur);
 }
 
 .inspector {
@@ -459,6 +460,7 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     background: var(--surface-elevated);
+    backdrop-filter: var(--surface-elevated-blur);
 }
 
 .card :global(header) {
@@ -755,6 +757,7 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     background: var(--surface-elevated);
+    backdrop-filter: var(--surface-elevated-blur);
 }
 
 .output > :first-child {
@@ -767,6 +770,7 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     background: var(--surface-elevated);
+    backdrop-filter: var(--surface-elevated-blur);
 }
 
 .timelineRows {

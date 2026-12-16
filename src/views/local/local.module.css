@@ -5,8 +5,8 @@
     display: flex;
     flex-direction: column;
     margin-bottom: var(--space-3);
-    background: var(--surface-chrome);
-    backdrop-filter: var(--surface-blur);
+    background: var(--surface-content);
+    backdrop-filter: var(--surface-content-blur);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     overflow: hidden;
@@ -108,7 +108,7 @@
     font-family: var(--font-mono);
     font-size: var(--font-size-xs);
     color: var(--text-primary);
-    background: var(--surface-chrome);
+    background: var(--surface-content);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     resize: vertical;

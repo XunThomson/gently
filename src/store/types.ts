@@ -1,4 +1,4 @@
-import type {ColorScheme, ThemeMode, ThemeSkin} from '../theme';
+import type {ColorScheme, LayerOverrides, LayerTokens, ThemeMode, ThemeSkin} from '../theme';
 import type {CoreError, LocalScanResult, TopListGroup} from '../api';
 import type {
     BackgroundAsset,
@@ -32,6 +32,8 @@ export interface UiState {
     themeMode: ThemeMode;
     /** 主题市场当前预设 id */
     themePresetId: string;
+    /** 用户对表面层级的本机覆盖：主题包给默认，层控制只保存覆盖 */
+    themeLayers: LayerOverrides;
     /** 由 ThemeProvider 写入的实际配色方案 */
     scheme: ColorScheme;
     /** 侧边栏中已折叠的分组 */
@@ -340,6 +342,10 @@ export interface RootState {
 export interface UiActions {
     setThemeMode: (mode: ThemeMode) => void;
     setThemePreset: (presetId: string) => void;
+    /** 局部层覆盖；只写入用户显式改过的层 */
+    setThemeLayer: (layer: string, patch: Partial<LayerTokens>) => void;
+    /** 清空所有层覆盖，回到当前主题层默认 */
+    resetThemeLayers: () => void;
     setScheme: (scheme: ColorScheme) => void;
     toggleGroup: (key: string) => void;
     setSearchQuery: (query: string) => void;

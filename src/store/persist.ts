@@ -1,4 +1,4 @@
-import type {ThemeMode, ThemeSkin} from '../theme/types';
+import type {LayerOverrides, ThemeMode, ThemeSkin} from '../theme/types';
 import type {BackgroundSettings} from '../utils/backgroundSettings';
 import type {
     DownloadQualityFallback,
@@ -17,6 +17,8 @@ const STORAGE_KEY = 'gently:ui';
 export interface PersistedUi {
     themeMode?: ThemeMode;
     themePresetId?: string;
+    /** 用户对主题层级的本机覆盖（不写回主题包） */
+    themeLayers?: LayerOverrides;
     sourceDisplay?: SourceDisplayMode;
     sourceFilterStyle?: SourceFilterStyle;
     preferredSource?: string | null;

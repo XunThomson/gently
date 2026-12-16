@@ -87,6 +87,20 @@ export function resolveActivePreset(
     return allSkins(customSkins).some((skin) => skin.id === localId) ? localId : DEFAULT_PRESET_ID;
 }
 
+/** 按层浅合并层级覆盖；未知层不会凭空造出 */
+function mergeLayerOverrides(
+    base: ThemeConfig['layers'],
+    override?: ThemeSkin['layers'],
+): ThemeConfig['layers'] {
+    if (!override) return base;
+    const next: ThemeConfig['layers'] = {...base};
+    for (const [layer, patch] of Object.entries(override)) {
+        if (!patch || !(layer in base)) continue;
+        next[layer] = {...base[layer], ...patch};
+    }
+    return next;
+}
+
 /** 按组浅合并组件度量覆盖（每个组件组都是扁平对象） */
 function mergeComponents(
     base: ComponentTokens,
@@ -137,6 +151,7 @@ export function resolveTheme(
         ...base,
         palette: {...base.palette, ...skin.palette},
         scheme: {light: mergeScheme('light'), dark: mergeScheme('dark')},
+        layers: mergeLayerOverrides(base.layers, skin.layers),
         typography: {...base.typography, ...skin.typography},
         radius: {...base.radius, ...skin.radius},
         // Record 型令牌（spacing）需要剔除未定义值

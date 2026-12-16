@@ -32,7 +32,8 @@
     box-sizing: border-box;
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     transition: transform var(--motion-fast);
-    background: var(--bg-elevated);
+    background: var(--surface-elevated);
+    backdrop-filter: var(--surface-elevated-blur);
     box-shadow: var(--shadow-panel);
     animation: sheetUp var(--motion-base);
 }

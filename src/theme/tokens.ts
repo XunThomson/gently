@@ -425,8 +425,6 @@ export function buildCssVars(config: ThemeConfig, scheme: ColorScheme): CssVarMa
         '--bg-video-opacity': String(c.background.opacity),
         '--bg-video-blur': px(c.background.blurPx),
         '--bg-video-scrim': t(c.background.scrim),
-        '--bg-surface-blur': px(c.background.surfaceBlurPx),
-        '--bg-content-opacity': `${Math.round(c.background.contentOpacity * 100)}%`,
 
         /* ---------- 组件：页面容器 ---------- */
         '--view-title-size': px(c.view.titleFontSize),

@@ -443,14 +443,6 @@ export interface ComponentTokens {
         opacity: number;
         blurPx: number;
         scrim: string;
-        /** 外壳玻璃化的背景模糊半径 */
-        surfaceBlurPx: number;
-        /** 背景开启时内容表面的不透明度；只作用于背景色，不影响文字 */
-        contentOpacity: number;
-        /** 背景开启时抽屉/浮层表面的不透明度；与内容表面独立 */
-        drawerOpacity: number;
-        /** 抽屉/浮层的默认虚化半径；用户可在背景设置里单独覆盖 */
-        drawerBlurPx: number;
     };
     view: {
         titleFontSize: number;
@@ -637,11 +629,29 @@ export interface ComponentTokens {
     };
 }
 
+/**
+ * 一个表面层的玻璃化参数。
+ *
+ * 背景开启时，`opacity` 只影响该层表面的背景色（不改变文字/图标），`blurPx`
+ * 只影响该层的 backdrop-filter。层之间独立，尤其 overlay 不继承 content 的不透明度。
+ */
+export interface LayerTokens {
+    opacity: number;
+    blurPx: number;
+}
+
+/** 主题配置里注册的全部层级：canvas / chrome / content / overlay / modal… */
+export type ThemeLayers = Record<string, LayerTokens>;
+
+/** 用户或皮肤对层级的稀疏覆盖 */
+export type LayerOverrides = Record<string, Partial<LayerTokens>>;
+
 export interface ThemeConfig {
     meta: ThemeMeta;
     mode: ThemeMode;
     palette: ThemePalette;
     scheme: Record<ColorScheme, SchemeTokens>;
+    layers: ThemeLayers;
     typography: TypographyTokens;
     radius: RadiusTokens;
     spacing: SpacingTokens;
@@ -670,6 +680,8 @@ export interface SkinOverrides {
         light?: Partial<SchemeTokens>;
         dark?: Partial<SchemeTokens>;
     };
+    /** 主题包可以随包调整层级表面；未知层级由核心/白名单拒绝 */
+    layers?: LayerOverrides;
     typography?: Partial<TypographyTokens>;
     radius?: Partial<RadiusTokens>;
     spacing?: Partial<SpacingTokens>;

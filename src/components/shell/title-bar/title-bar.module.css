@@ -15,7 +15,7 @@
     position: relative;
     z-index: var(--z-dropdown);
     background: var(--surface-chrome);
-    backdrop-filter: var(--surface-blur);
+    backdrop-filter: var(--surface-chrome-blur);
     border-bottom: 1px solid var(--border-subtle);
     /* 允许拖动窗口（Tauri 无边框窗口常用） */
     -webkit-user-select: none;

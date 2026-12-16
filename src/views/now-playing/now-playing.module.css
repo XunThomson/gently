@@ -236,8 +236,8 @@
     padding: var(--space-4);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-xl);
-    background: var(--surface-chrome);
-    backdrop-filter: var(--surface-blur);
+    background: var(--surface-content);
+    backdrop-filter: var(--surface-content-blur);
     box-shadow: var(--shadow-lg);
     animation: toolPanelIn var(--motion-base);
 }
@@ -270,8 +270,8 @@
     padding: var(--space-1);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-full);
-    background: var(--surface-chrome);
-    backdrop-filter: var(--surface-blur);
+    background: var(--surface-content);
+    backdrop-filter: var(--surface-content-blur);
 }
 
 .tab {

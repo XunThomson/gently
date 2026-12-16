@@ -57,7 +57,8 @@
     padding: var(--overflow-menu-padding);
     border: 1px solid var(--border-subtle);
     border-radius: var(--overflow-menu-radius);
-    background: var(--bg-elevated);
+    background: var(--surface-drawer);
+    backdrop-filter: var(--surface-drawer-blur);
     box-shadow: var(--shadow-panel);
     color: var(--text-primary);
     font-family: inherit;

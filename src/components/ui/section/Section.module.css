@@ -9,8 +9,8 @@
     padding: var(--setting-section-padding);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
-    background: var(--surface-chrome);
-    backdrop-filter: var(--surface-blur);
+    background: var(--surface-content);
+    backdrop-filter: var(--surface-content-blur);
     /* 卡片内部任何超长内容都要自己省略/折行，不能把卡片撑出容器 */
     overflow-x: clip;
 }

@@ -126,10 +126,6 @@ export const appConfig = {
         maxPlaybackRate: 2,
         /** 背景虚化上限（CSS 全屏 blur 很贵，不给无界滑杆） */
         maxBlurPx: 24,
-        /** 内容表面透明度下限：再低文字会失去可读背景 */
-        minContentOpacity: 0.1,
-        /** 抽屉/浮层表面透明度下限；与内容表面独立控制 */
-        minDrawerOpacity: 0.1,
     },
 
     /** 歌词 mock 生成参数（接入真实歌词后仅保留展示相关配置） */

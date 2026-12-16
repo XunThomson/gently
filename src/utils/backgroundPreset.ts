@@ -64,12 +64,6 @@ const KNOWN_KEYS = new Set([
     'rate',
     'opacity',
     'alpha',
-    'contentopacity',
-    'surfaceopacity',
-    'contentblur',
-    'surfaceblur',
-    'draweropacity',
-    'drawerblur',
     'blur',
     'bluramount',
     'blurstrength',
@@ -91,10 +85,6 @@ export function parseExternalBackgroundPreset(input: unknown): PresetParseResult
     let fit: BackgroundFit | null = null;
     let playbackRate = 1;
     let opacity: number | null = null;
-    let contentOpacity: number | null = null;
-    let contentBlurPx: number | null = null;
-    let drawerOpacity: number | null = null;
-    let drawerBlurPx: number | null = null;
     let blurPx: number | null = null;
     let name = '';
     let mappedCount = 0;
@@ -142,46 +132,6 @@ export function parseExternalBackgroundPreset(input: unknown): PresetParseResult
             }
             continue;
         }
-        if (['contentopacity', 'surfaceopacity'].includes(normalizedKey)) {
-            const raw = numberValue(value);
-            if (raw !== null) {
-                contentOpacity = raw > 1 && raw <= 100 ? raw / 100 : raw;
-                mappedCount += 1;
-            } else {
-                unmapped.push(key);
-            }
-            continue;
-        }
-        if (['contentblur', 'surfaceblur'].includes(normalizedKey)) {
-            const raw = numberValue(value);
-            if (raw !== null) {
-                contentBlurPx = raw;
-                mappedCount += 1;
-            } else {
-                unmapped.push(key);
-            }
-            continue;
-        }
-        if (normalizedKey === 'draweropacity') {
-            const raw = numberValue(value);
-            if (raw !== null) {
-                drawerOpacity = raw > 1 && raw <= 100 ? raw / 100 : raw;
-                mappedCount += 1;
-            } else {
-                unmapped.push(key);
-            }
-            continue;
-        }
-        if (normalizedKey === 'drawerblur') {
-            const raw = numberValue(value);
-            if (raw !== null) {
-                drawerBlurPx = raw;
-                mappedCount += 1;
-            } else {
-                unmapped.push(key);
-            }
-            continue;
-        }
         if (['blur', 'bluramount', 'blurstrength'].includes(normalizedKey)) {
             const raw = numberValue(value);
             if (raw !== null) {
@@ -204,10 +154,6 @@ export function parseExternalBackgroundPreset(input: unknown): PresetParseResult
                 playbackRate,
                 opacity,
                 blurPx,
-                contentOpacity,
-                contentBlurPx,
-                drawerOpacity,
-                drawerBlurPx,
             }),
             unmapped: unmapped.slice(0, 20),
             mappedCount,
@@ -227,10 +173,6 @@ export function exportExternalBackgroundPreset(
     effective: {
         opacity: number;
         blurPx: number;
-        contentOpacity: number;
-        contentBlurPx: number;
-        drawerOpacity: number;
-        drawerBlurPx: number;
     },
 ): string {
     const payload: JsonRecord = {
@@ -238,10 +180,6 @@ export function exportExternalBackgroundPreset(
         alignment: options.fit,
         opacity: Number((options.opacity ?? effective.opacity).toFixed(3)),
         blur: Number((options.blurPx ?? effective.blurPx).toFixed(1)),
-        contentOpacity: Number((options.contentOpacity ?? effective.contentOpacity).toFixed(3)),
-        contentBlur: Number((options.contentBlurPx ?? effective.contentBlurPx).toFixed(1)),
-        drawerOpacity: Number((options.drawerOpacity ?? effective.drawerOpacity).toFixed(3)),
-        drawerBlur: Number((options.drawerBlurPx ?? effective.drawerBlurPx).toFixed(1)),
     };
     const trimmed = name.trim().slice(0, 40);
     if (trimmed) payload.name = trimmed;

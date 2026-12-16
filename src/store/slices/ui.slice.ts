@@ -1,6 +1,6 @@
 import {appConfig} from '../../config/app.config';
 import {skinService} from '../../services';
-import {activeUserSkinId, resolveActivePreset} from '../../theme';
+import {activeUserSkinId, normalizeLayerOverrides, resolveActivePreset} from '../../theme';
 import {themeConfig} from '../../theme/tokens';
 import {DEFAULT_PRESET_ID, normalizeCustomSkins, themePresets} from '../../theme/presets';
 import {
@@ -43,6 +43,7 @@ export function createUiSlice(ctx: StoreCtx, persisted: PersistedUi = {}) {
     const state: UiState = {
         themeMode: mode,
         themePresetId: validPreset ? (persisted.themePresetId as string) : DEFAULT_PRESET_ID,
+        themeLayers: normalizeLayerOverrides(persisted.themeLayers),
         scheme: mode === 'dark' ? 'dark' : 'light',
         collapsedGroups: [],
         searchQuery: '',
@@ -97,6 +98,17 @@ export function createUiSlice(ctx: StoreCtx, persisted: PersistedUi = {}) {
             const {customSkins} = ctx.getState().ui;
             const isUserSkin = customSkins.some((skin) => skin.id === themePresetId);
             void skinService.setActive(isUserSkin ? themePresetId : null);
+        },
+        setThemeLayer(layer, partial) {
+            const current = ctx.getState().ui.themeLayers;
+            const next = normalizeLayerOverrides({
+                ...current,
+                [layer]: {...current[layer], ...partial},
+            });
+            patch({themeLayers: next});
+        },
+        resetThemeLayers() {
+            patch({themeLayers: {}});
         },
         setScheme(scheme) {
             if (ctx.getState().ui.scheme === scheme) return;

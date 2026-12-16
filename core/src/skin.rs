@@ -34,9 +34,9 @@ const THEME_CONFIG: &str = include_str!("../../src/config/theme/theme.config.jso
 const BUILTIN_SKINS: &str = include_str!("../../src/config/theme/presets.json");
 
 /// 皮肤能覆盖的令牌组（与前端 `SkinOverrides` 一致）。
-const OVERRIDE_GROUPS: [&str; 9] = [
-    "palette", "scheme", "typography", "radius", "spacing", "shadow", "motion", "zIndex",
-    "components",
+const OVERRIDE_GROUPS: [&str; 10] = [
+    "palette", "scheme", "layers", "typography", "radius", "spacing", "shadow", "motion",
+    "zIndex", "components",
 ];
 
 /// 元数据字段（不是令牌组）。
@@ -467,19 +467,19 @@ fn validate_group(
         return Ok((!out.is_empty()).then(|| Value::Object(out)));
     }
 
-    if group == "components" {
+    if group == "components" || group == "layers" {
         let Some(object) = value.as_object() else {
-            return Err(invalid("components 必须是对象"));
+            return Err(invalid(&format!("{group} 必须是对象")));
         };
         let mut out = serde_json::Map::new();
         for (component, fields) in object {
-            // 组件名也走白名单：写错组件名等于皮肤静默失效
+            // 组件名 / 层级名也走白名单：写错名字等于皮肤静默失效
             let Some(expected_component) = expected.get(component) else {
-                rejected.push(format!("components.{component}"));
+                rejected.push(format!("{group}.{component}"));
                 continue;
             };
             if let Some(normalized) =
-                validate_tokens(&format!("components.{component}"), fields, expected_component, rejected, warnings)?
+                validate_tokens(&format!("{group}.{component}"), fields, expected_component, rejected, warnings)?
             {
                 out.insert(component.clone(), normalized);
             }
@@ -606,6 +606,42 @@ mod tests {
         let (normalized, _warnings) = validate(&skin).expect("合法皮肤应通过");
         assert_eq!(normalized["palette"]["brand"], json!("#ff0000"));
         assert_eq!(normalized["components"]["sidebar"]["width"], json!(200));
+    }
+
+    #[test]
+    fn layers_are_validated_against_the_theme_layers() {
+        assert!(theme_config()["layers"]["content"]["opacity"].is_number());
+
+        let skin = json!({
+            "id": "layer-skin",
+            "name": "层级皮肤",
+            "layers": {
+                "content": {"opacity": 0.4, "blurPx": 8},
+                "overlay": {"opacity": 0.8}
+            }
+        });
+        let (normalized, _warnings) = validate(&skin).expect("合法层级皮肤应通过");
+        assert_eq!(normalized["layers"]["content"]["opacity"], json!(0.4));
+        assert_eq!(normalized["layers"]["overlay"]["opacity"], json!(0.8));
+
+        let unknown = json!({
+            "id": "layer-bad",
+            "name": "层级皮肤",
+            "layers": {"nope": {"opacity": 0.4}}
+        });
+        let error = validate(&unknown).unwrap_err();
+        assert_eq!(error.code, ErrorCode::SkinTokenRejected);
+        assert!(error.details.as_ref().unwrap()["rejected"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("layers.nope")));
+
+        let wrong_type = json!({
+            "id": "layer-type",
+            "name": "层级皮肤",
+            "layers": {"content": {"opacity": "high"}}
+        });
+        assert_eq!(validate(&wrong_type).unwrap_err().code, ErrorCode::SkinInvalidDocument);
     }
 
     #[test]

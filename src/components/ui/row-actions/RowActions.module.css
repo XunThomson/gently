@@ -59,7 +59,8 @@
     /* 底部再让出系统手势条的高度（edge-to-edge 是全屏） */
     padding: var(--mobile-sheet-padding) var(--mobile-sheet-padding)
         calc(var(--mobile-sheet-padding) + env(safe-area-inset-bottom, 0px));
-    background: var(--bg-elevated);
+    background: var(--surface-elevated);
+    backdrop-filter: var(--surface-elevated-blur);
     border-top-left-radius: var(--radius-lg);
     border-top-right-radius: var(--radius-lg);
     box-shadow: var(--shadow-panel);

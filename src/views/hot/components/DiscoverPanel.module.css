@@ -27,8 +27,8 @@
     gap: var(--space-4);
     padding: var(--space-4);
     min-height: 200px;
-    background: var(--surface-chrome);
-    backdrop-filter: var(--surface-blur);
+    background: var(--surface-content);
+    backdrop-filter: var(--surface-content-blur);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
 }

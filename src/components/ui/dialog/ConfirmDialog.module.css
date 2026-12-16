@@ -26,7 +26,8 @@
     width: 100%;
     max-width: var(--menu-width);
     padding: var(--space-5);
-    background: var(--bg-elevated);
+    background: var(--surface-elevated);
+    backdrop-filter: var(--surface-elevated-blur);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-xl);

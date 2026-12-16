@@ -24,7 +24,8 @@
     max-height: var(--mobile-sheet-max-height, 70%);
     padding: var(--mobile-sheet-padding, 8px) var(--mobile-sheet-padding, 8px) calc(var(--mobile-sheet-padding, 8px) + env(safe-area-inset-bottom, 0));
     box-sizing: border-box;
-    background: var(--bg-elevated);
+    background: var(--surface-elevated);
+    backdrop-filter: var(--surface-elevated-blur);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     box-shadow: var(--shadow-panel);
     transition: transform var(--motion-fast);

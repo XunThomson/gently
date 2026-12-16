@@ -1,6 +1,13 @@
 export {themeConfig, buildCssVars, applyCssVars, resolveTokenRef} from './tokens';
 export {resolveAppearance} from './appearance';
 export type {AppearanceInput, AppearanceSnapshot} from './appearance';
+export {
+    layerTokens,
+    mergeLayers,
+    normalizeLayerOverrides,
+    resolveLayers,
+} from './layers';
+export type {LayerRuntimeOptions} from './layers';
 export {desktopLyricsThemeVars} from './desktopLyrics';
 export {
     getThemePreview,
@@ -34,5 +41,8 @@ export type {
     ColorScheme,
     CssVarMap,
     ComponentTokens,
+    LayerOverrides,
+    LayerTokens,
     SchemeTokens,
+    ThemeLayers,
 } from './types';

@@ -8,7 +8,7 @@
     flex-shrink: 0;
     height: var(--player-bar-height);
     background: var(--surface-chrome);
-    backdrop-filter: var(--surface-blur);
+    backdrop-filter: var(--surface-chrome-blur);
     border-top: 1px solid var(--border-subtle);
 }
 

@@ -273,6 +273,7 @@
     text-align: left;
     overflow-wrap: anywhere;
     background: var(--surface-elevated);
+    backdrop-filter: var(--surface-elevated-blur);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg);
@@ -419,6 +420,7 @@
     color: var(--text-primary);
     font-size: var(--font-size-xs);
     background: var(--surface-elevated);
+    backdrop-filter: var(--surface-elevated-blur);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-panel);

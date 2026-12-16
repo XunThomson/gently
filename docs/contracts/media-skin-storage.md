@@ -65,7 +65,7 @@ tldr: 真实源几乎都需要请求头与 Range：核心在 127.0.0.1 回环上
      **必须拒绝路径分隔符**——导出时 id 会当文件名）；`name` 非空；各令牌组必须是对象；未知**令牌组**整份拒绝；
      `swatches` 若给出必须是字符串数组；
   2. **键名** → `skin.token_rejected`：组内键名必须存在于主题配置对应位置，
-     **全部列出被拒键名**（`details.rejected`，含 `components.<组件>.<字段>`）——这正是 v0.1 之前静默忽略的缺口；
+     **全部列出被拒键名**（`details.rejected`，含 `components.<组件>.<字段>` / `layers.<层>.<字段>`）——这正是 v0.1 之前静默忽略的缺口；
   3. **值类型** → `skin.invalid_document`：`radius.md` 是字符串，写成数字就是结构错误；
 - 用户皮肤**永远** `builtin: false`（自称内置会被改回并给警告）；`description`/`author`/`swatches` 缺失只警告；
 - **存储**：整份文档存 `skins` 表（小文档、导出即分享）；**激活状态在 `meta.skin.active`**

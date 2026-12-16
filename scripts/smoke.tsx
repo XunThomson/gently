@@ -12,7 +12,14 @@ import type {ReactNode} from 'react';
 
 import i18n from '../src/i18n';
 import {ThemeProvider} from '../src/theme';
-import {desktopLyricsThemeVars, resolveAppearance, resolveTheme, themePresets} from '../src/theme';
+import {
+    desktopLyricsThemeVars,
+    normalizeLayerOverrides,
+    resolveAppearance,
+    resolveLayers,
+    resolveTheme,
+    themePresets,
+} from '../src/theme';
 import {activeUserSkinId, resolveActivePreset} from '../src/theme';
 import {DEFAULT_PRESET_ID} from '../src/theme';
 import {store, useActions} from '../src/store';
@@ -4207,6 +4214,7 @@ async function main(): Promise<void> {
         check(
             '自定义主题页：独立页面分组默认折叠，背景/歌词控件延迟挂载',
             customizeHtml.includes(i18n.t('page.theme.customizeTitle')) &&
+                customizeHtml.includes(i18n.t('page.theme.layersTitle')) &&
                 customizeHtml.includes(i18n.t('page.theme.backgroundTitle')) &&
                 customizeHtml.includes(i18n.t('page.theme.lyricsTitle')) &&
                 customizeHtml.includes(i18n.t('page.theme.customizeBack')) &&
@@ -4932,6 +4940,11 @@ async function main(): Promise<void> {
     actions.ui.setThemePreset(themePresets[0].id);
     check('store: 预设可切回默认', s().ui.themePresetId === themePresets[0].id);
 
+    actions.ui.setThemeLayer('overlay', {opacity: 0.25});
+    check('store: 层级覆盖写入 ui 切片', s().ui.themeLayers.overlay?.opacity === 0.25);
+    actions.ui.resetThemeLayers();
+    check('store: 层级覆盖可恢复当前主题默认', Object.keys(s().ui.themeLayers).length === 0);
+
     /* ---------------- 背景：外部预设映射 + 归一化 + store ---------------- */
     {
         const parsed = parseExternalBackgroundPreset(
@@ -4952,8 +4965,8 @@ async function main(): Promise<void> {
         {
             const exported = exportExternalBackgroundPreset(
                 '导出测试',
-                {fit: 'contain', playbackRate: 0.75, opacity: null, blurPx: null, contentOpacity: 0.5, contentBlurPx: 8, drawerOpacity: 0.25, drawerBlurPx: 4},
-                {opacity: 0.6, blurPx: 4, contentOpacity: 0.66, contentBlurPx: 22, drawerOpacity: 0.7, drawerBlurPx: 18},
+                {fit: 'contain', playbackRate: 0.75, opacity: null, blurPx: null},
+                {opacity: 0.6, blurPx: 4},
             );
             const reparsed = parseExternalBackgroundPreset(exported);
             check(
@@ -4963,26 +4976,19 @@ async function main(): Promise<void> {
                     reparsed.preset.options.playbackRate === 0.75 &&
                     reparsed.preset.options.opacity === 0.6 &&
                     reparsed.preset.options.blurPx === 4 &&
-                    reparsed.preset.options.contentOpacity === 0.5 &&
-                    reparsed.preset.options.contentBlurPx === 8 &&
-                    reparsed.preset.options.drawerOpacity === 0.25 &&
-                    reparsed.preset.options.drawerBlurPx === 4 &&
                     reparsed.preset.unmapped.length === 0,
             );
         }
         {
-            const independent = normalizeBackgroundOptions({
-                contentOpacity: 0.4,
-                contentBlurPx: 2,
-                drawerOpacity: 0.9,
-                drawerBlurPx: 12,
-            });
+            const legacyKeys = parseExternalBackgroundPreset(
+                '{"contentOpacity": 40, "drawerOpacity": 90, "opacity": 60}',
+            );
             check(
-                'background: 抽屉透明度/虚化独立于内容表面',
-                independent.contentOpacity === 0.4 &&
-                    independent.contentBlurPx === 2 &&
-                    independent.drawerOpacity === 0.9 &&
-                    independent.drawerBlurPx === 12,
+                'background: 外部预设的旧表面字段不冒充领域层级，按未映射保留',
+                legacyKeys.ok &&
+                    legacyKeys.preset.unmapped.includes('contentOpacity') &&
+                    legacyKeys.preset.unmapped.includes('drawerOpacity') &&
+                    legacyKeys.preset.options.opacity === 0.6,
             );
         }
         {
@@ -5034,7 +5040,7 @@ async function main(): Promise<void> {
                 type: 'video/mp4',
                 importedAt: 1,
             },
-            options: {fit: 'contain', playbackRate: 99, opacity: 2, blurPx: 999, contentOpacity: 0, contentBlurPx: 999, drawerOpacity: 0, drawerBlurPx: 999},
+            options: {fit: 'contain', playbackRate: 99, opacity: 2, blurPx: 999},
             presets: [
                 createBackgroundPreset('p', {fit: 'cover', playbackRate: 1, opacity: null, blurPx: null}),
                 {id: 'bad'},
@@ -5048,13 +5054,61 @@ async function main(): Promise<void> {
                 normalized.options.playbackRate === 2 &&
                 normalized.options.opacity === 1 &&
                 normalized.options.blurPx === 24 &&
-                normalized.options.contentOpacity === 0.1 &&
-                normalized.options.contentBlurPx === 24 &&
-                normalized.options.drawerOpacity === 0.1 &&
-                normalized.options.drawerBlurPx === 24 &&
                 normalized.presets.length === 1 &&
                 normalized.activePresetId === null,
         );
+
+        {
+            const userLayers = normalizeLayerOverrides({
+                content: {opacity: 0.4, blurPx: 100},
+                overlay: {opacity: 0.9, blurPx: 12},
+                junk: {opacity: 'x'},
+            });
+            check(
+                'layers: 覆盖归一化，层间参数独立且坏层被丢弃',
+                userLayers.content?.opacity === 0.4 &&
+                    userLayers.content?.blurPx === 24 &&
+                    userLayers.overlay?.opacity === 0.9 &&
+                    userLayers.overlay?.blurPx === 12 &&
+                    !('junk' in userLayers),
+            );
+            const mobileLayers = resolveLayers(themeConfig.layers, userLayers, {
+                mobile: true,
+                mini: false,
+                defaults: themeConfig.layers,
+            });
+            check(
+                'layers: 手机保留显式内容层，浮层不被内容上限连带',
+                mobileLayers.content.opacity === 0.4 &&
+                    mobileLayers.content.blurPx === 0 &&
+                    mobileLayers.overlay.opacity === 0.9 &&
+                    mobileLayers.overlay.blurPx === 0,
+            );
+            const miniLayers = resolveLayers(themeConfig.layers, {}, {
+                mobile: false,
+                mini: true,
+                defaults: themeConfig.layers,
+            });
+            check(
+                'layers: 迷你外壳表面有下限且关闭虚化',
+                miniLayers.chrome.opacity === 0.92 &&
+                    miniLayers.content.opacity === 0.92 &&
+                    miniLayers.overlay.opacity === 0.92 &&
+                    miniLayers.overlay.blurPx === 0,
+            );
+            const themedMobile = resolveLayers(
+                {
+                    ...themeConfig.layers,
+                    content: {...themeConfig.layers.content, opacity: 0.7},
+                },
+                {},
+                {mobile: true, mini: false, defaults: themeConfig.layers},
+            );
+            check(
+                'layers: 主题层显式覆盖在手机上受 50% 上限',
+                themedMobile.content.opacity === 0.5,
+            );
+        }
 
         /* 主题包（R87）：背景属于皮肤 —— JSON 里带 background 块，素材按皮肤 id 绑定 */
         check(

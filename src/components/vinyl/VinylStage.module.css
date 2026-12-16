@@ -193,8 +193,8 @@
     background: color-mix(in srgb, var(--modal-scrim) 64%, transparent);
     border: 1px solid color-mix(in srgb, var(--brand-contrast) 12%, transparent);
     border-radius: var(--radius-full);
-    backdrop-filter: var(--surface-blur);
-    -webkit-backdrop-filter: var(--surface-blur);
+    backdrop-filter: var(--surface-content-blur);
+    -webkit-backdrop-filter: var(--surface-content-blur);
 }
 
 .hintDot {

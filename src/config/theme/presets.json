@@ -1,5 +1,5 @@
 {
-  "$comment": "主题皮肤。可覆盖任意令牌组（palette / scheme / typography / radius / spacing / shadow / motion / zIndex / components），未声明的字段继承 theme.config.json。tags 用于主题市场分类筛选。",
+  "$comment": "主题皮肤。可覆盖任意令牌组（palette / scheme / layers / typography / radius / spacing / shadow / motion / zIndex / components），未声明的字段继承 theme.config.json。tags 用于主题市场分类筛选。",
   "skins": [
     {
       "id": "violet",

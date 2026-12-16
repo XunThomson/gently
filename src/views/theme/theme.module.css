@@ -35,6 +35,7 @@
 .search:focus {
     border-color: var(--brand);
     background: var(--surface-elevated);
+    backdrop-filter: var(--surface-elevated-blur);
 }
 
 /* 真正的文件选择由「从文件选择…」触发 */
@@ -56,7 +57,7 @@
     border: 1px solid var(--border-default);
     border-radius: var(--panel-radius);
     background: var(--surface-content);
-    backdrop-filter: var(--surface-blur);
+    backdrop-filter: var(--surface-content-blur);
 }
 
 .importTabs {
@@ -178,7 +179,7 @@
     background: var(--surface-content);
     border: 1px solid var(--border-subtle);
     border-radius: var(--card-radius);
-    backdrop-filter: var(--surface-blur);
+    backdrop-filter: var(--surface-content-blur);
     transition: border-color var(--motion-fast), background-color var(--motion-fast);
 }
 

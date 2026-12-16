@@ -45,26 +45,6 @@ export interface BackgroundOptions {
     opacity: number | null;
     /** null = 跟随主题的 background.blurPx */
     blurPx: number | null;
-    /**
-     * 内容表面（卡片/外壳）的背景不透明度；null = 跟随主题的 background.contentOpacity。
-     * 只作用于 `--surface-chrome` 的 alpha，不改变文字/图标。
-     */
-    contentOpacity?: number | null;
-    /**
-     * 内容表面（卡片/外壳）的背景虚化半径（px）；null = 跟随主题的 background.surfaceBlurPx。
-     * 只作用于 `--surface-blur`（backdrop-filter），不改变文字。
-     */
-    contentBlurPx?: number | null;
-    /**
-     * 抽屉/浮层（菜单、面板、搜索建议）的背景不透明度；
-     * null = 跟随主题的 background.drawerOpacity。与内容表面独立。
-     */
-    drawerOpacity?: number | null;
-    /**
-     * 抽屉/浮层的背景虚化半径（px）；null = 跟随主题的 background.drawerBlurPx。
-     * 与内容表面的虚化独立。
-     */
-    drawerBlurPx?: number | null;
 }
 
 export interface BackgroundPreset {
@@ -116,10 +96,6 @@ export const DEFAULT_BACKGROUND_OPTIONS: BackgroundOptions = {
     playbackRate: 1,
     opacity: null,
     blurPx: null,
-    contentOpacity: null,
-    contentBlurPx: null,
-    drawerOpacity: null,
-    drawerBlurPx: null,
 };
 
 const MAX_PRESETS = 30;
@@ -163,22 +139,6 @@ export function normalizeBackgroundOptions(input: unknown): BackgroundOptions {
         typeof input.blurPx === 'number' && Number.isFinite(input.blurPx)
             ? Math.min(appConfig.background.maxBlurPx, Math.max(0, input.blurPx))
             : null;
-    const contentOpacity =
-        typeof input.contentOpacity === 'number' && Number.isFinite(input.contentOpacity)
-            ? Math.min(1, Math.max(appConfig.background.minContentOpacity, input.contentOpacity))
-            : null;
-    const contentBlurPx =
-        typeof input.contentBlurPx === 'number' && Number.isFinite(input.contentBlurPx)
-            ? Math.min(appConfig.background.maxBlurPx, Math.max(0, input.contentBlurPx))
-            : null;
-    const drawerOpacity =
-        typeof input.drawerOpacity === 'number' && Number.isFinite(input.drawerOpacity)
-            ? Math.min(1, Math.max(appConfig.background.minDrawerOpacity, input.drawerOpacity))
-            : null;
-    const drawerBlurPx =
-        typeof input.drawerBlurPx === 'number' && Number.isFinite(input.drawerBlurPx)
-            ? Math.min(appConfig.background.maxBlurPx, Math.max(0, input.drawerBlurPx))
-            : null;
     return {
         fit,
         positionX: percent(input.positionX, DEFAULT_BACKGROUND_OPTIONS.positionX),
@@ -188,10 +148,6 @@ export function normalizeBackgroundOptions(input: unknown): BackgroundOptions {
         playbackRate: clampPlaybackRate(rawRate),
         opacity,
         blurPx,
-        contentOpacity,
-        contentBlurPx,
-        drawerOpacity,
-        drawerBlurPx,
     };
 }
 

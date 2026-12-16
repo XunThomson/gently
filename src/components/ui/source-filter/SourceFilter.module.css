@@ -23,7 +23,7 @@
     padding: 0 var(--source-filter-tab-padding-x);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-full);
-    background: var(--surface-chrome);
+    background: var(--surface-content);
     color: var(--text-secondary);
     font-family: inherit;
     font-size: var(--source-filter-font-size);
@@ -61,7 +61,7 @@
     padding: 0 var(--space-3);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    background: var(--surface-chrome);
+    background: var(--surface-content);
     color: var(--text-primary);
     font-family: inherit;
     font-size: var(--source-filter-font-size);

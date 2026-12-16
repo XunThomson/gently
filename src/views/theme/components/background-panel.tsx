@@ -219,7 +219,7 @@ export function ThemeBackgroundPanel() {
             exportExternalBackgroundPreset(
                 presetName.trim() || t('page.background.presetFallbackName'),
                 background.options,
-                {opacity, blurPx, contentOpacity, contentBlurPx, drawerOpacity, drawerBlurPx},
+                {opacity, blurPx},
             ),
         );
         setError(null);
@@ -264,22 +264,6 @@ export function ThemeBackgroundPanel() {
             /\.(jpe?g|png|webp|gif|avif|bmp)$/i.test(background.asset.name));
     const opacity = background.options.opacity ?? backgroundConfig.opacity;
     const blurPx = background.options.blurPx ?? backgroundConfig.blurPx;
-    const contentOpacity =
-        background.options.contentOpacity ?? backgroundConfig.contentOpacity;
-    /* 手机上限 50%：超过这个值背景基本被盖住（用户反馈「透明度 10% 还是看不到背景」）。
-       未显式设置时默认 35%，比桌面主题的 66% 更透。 */
-    const effectiveContentOpacity = mobile
-        ? Math.min(
-            background.options.contentOpacity === null ? 0.35 : contentOpacity,
-            0.5,
-        )
-        : contentOpacity;
-    const contentBlurPx =
-        background.options.contentBlurPx ?? backgroundConfig.surfaceBlurPx;
-    const drawerOpacity =
-        background.options.drawerOpacity ?? backgroundConfig.drawerOpacity;
-    const drawerBlurPx =
-        background.options.drawerBlurPx ?? backgroundConfig.drawerBlurPx;
     const reduceMotion =
         typeof window !== 'undefined' &&
         typeof window.matchMedia === 'function' &&
@@ -450,50 +434,6 @@ export function ThemeBackgroundPanel() {
                 value={Math.round(opacity * 100)}
                 valueText={`${Math.round(opacity * 100)}%`}
                 onChange={(value) => setBackgroundOptions({opacity: value / 100})}
-            />
-
-            <RangeField
-                label={t('page.background.contentOpacity')}
-                hint={t('page.background.contentOpacityHint')}
-                min={Math.round(appConfig.background.minContentOpacity * 100)}
-                max={mobile ? 50 : 100}
-                step={1}
-                value={Math.round(effectiveContentOpacity * 100)}
-                valueText={`${Math.round(effectiveContentOpacity * 100)}%`}
-                onChange={(value) => setBackgroundOptions({contentOpacity: value / 100})}
-            />
-
-            <RangeField
-                label={t('page.background.contentBlur')}
-                hint={t('page.background.contentBlurHint')}
-                min={0}
-                max={appConfig.background.maxBlurPx}
-                step={1}
-                value={Math.round(contentBlurPx)}
-                valueText={`${Math.round(contentBlurPx)}px`}
-                onChange={(value) => setBackgroundOptions({contentBlurPx: value})}
-            />
-
-            <RangeField
-                label={t('page.background.drawerOpacity')}
-                hint={t('page.background.drawerOpacityHint')}
-                min={Math.round(appConfig.background.minDrawerOpacity * 100)}
-                max={100}
-                step={1}
-                value={Math.round(drawerOpacity * 100)}
-                valueText={`${Math.round(drawerOpacity * 100)}%`}
-                onChange={(value) => setBackgroundOptions({drawerOpacity: value / 100})}
-            />
-
-            <RangeField
-                label={t('page.background.drawerBlur')}
-                hint={t('page.background.drawerBlurHint')}
-                min={0}
-                max={appConfig.background.maxBlurPx}
-                step={1}
-                value={Math.round(drawerBlurPx)}
-                valueText={`${Math.round(drawerBlurPx)}px`}
-                onChange={(value) => setBackgroundOptions({drawerBlurPx: value})}
             />
 
             <RangeField

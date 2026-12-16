@@ -13,8 +13,8 @@
     max-width: 100%;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
-    background: var(--surface-chrome);
-    backdrop-filter: var(--surface-blur);
+    background: var(--surface-content);
+    backdrop-filter: var(--surface-content-blur);
     overflow-x: clip;
 }
 

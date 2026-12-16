@@ -131,6 +131,14 @@
     "toast": 300
   },
 
+  "layers": {
+    "canvas": { "opacity": 1, "blurPx": 0 },
+    "chrome": { "opacity": 0.66, "blurPx": 22 },
+    "content": { "opacity": 0.66, "blurPx": 22 },
+    "overlay": { "opacity": 0.66, "blurPx": 22 },
+    "modal": { "opacity": 0.92, "blurPx": 22 }
+  },
+
   "components": {
     "titleBar": {
       "height": 60,
@@ -428,11 +436,7 @@
       "enabled": true,
       "opacity": 0.55,
       "blurPx": 0,
-      "scrim": "{scrim}",
-      "surfaceBlurPx": 22,
-      "contentOpacity": 0.66,
-      "drawerOpacity": 0.66,
-      "drawerBlurPx": 22
+      "scrim": "{scrim}"
     },
 
     "view": {

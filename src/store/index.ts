@@ -75,6 +75,7 @@ store.subscribe(() => {
     const {
         themeMode,
         themePresetId,
+        themeLayers,
         sourceDisplay,
         sourceFilterStyle,
         preferredSource,
@@ -97,6 +98,7 @@ store.subscribe(() => {
     const key = [
         themeMode,
         themePresetId,
+        JSON.stringify(themeLayers),
         sourceDisplay,
         sourceFilterStyle,
         preferredSource ?? '',
@@ -121,6 +123,7 @@ store.subscribe(() => {
     writePersistedUi({
         themeMode,
         themePresetId,
+        themeLayers,
         sourceDisplay,
         sourceFilterStyle,
         preferredSource,

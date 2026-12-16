@@ -4,6 +4,7 @@ import {useNavigate} from 'react-router';
 import {isMobilePlatform} from '../../../utils/platform';
 import {useTheme} from '../../../theme';
 import {ThemeBackgroundPanel} from '../components/background-panel';
+import {ThemeLayerFields} from '../components/theme-layer-fields';
 import {ThemePreviewControls} from '../components/theme-preview-controls';
 import {WallpaperAssistant} from '../components/wallpaper-assistant';
 import styles from './customize.module.css';
@@ -34,6 +35,13 @@ export default function ThemeCustomizeView() {
         >
             <div className={styles.groups}>
                 <ThemePreviewControls/>
+                <CustomizeGroup
+                    id="theme-layers"
+                    title={t('page.theme.layersTitle')}
+                    description={t('page.theme.layersHint')}
+                >
+                    <ThemeLayerFields/>
+                </CustomizeGroup>
                 <CustomizeGroup
                     id="theme-background"
                     title={t('page.theme.backgroundTitle')}

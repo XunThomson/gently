@@ -11,7 +11,7 @@
     box-sizing: border-box;
     overflow: hidden;
     background: var(--surface-chrome);
-    backdrop-filter: var(--surface-blur);
+    backdrop-filter: var(--surface-chrome-blur);
 }
 
 /* 小窗的封面底：只做氛围，文字和控件仍在最上层 */

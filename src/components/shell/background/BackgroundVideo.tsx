@@ -1,7 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState, type CSSProperties} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useSelect} from '../../../store';
-import {useTheme} from '../../../theme';
+import {layerTokens, resolveLayers, themeConfig, useTheme} from '../../../theme';
 import {wrapWebWallpaper} from '../../../utils/backgroundWeb';
 import {isMobilePlatform} from '../../../utils/platform';
 import {useShellMode} from '../../../hooks/useShellMode';
@@ -50,6 +50,7 @@ export function BackgroundVideo() {
     const {t} = useTranslation();
     const {config} = useTheme();
     const background = useSelect((state) => state.ui.background);
+    const themeLayers = useSelect((state) => state.ui.themeLayers);
     const {enabled} = config.components.background;
     /* 手机形态（R122）：内容表面默认**不做毛玻璃**、且不透明度有下限——
        毛玻璃盖在会动的视频上既贵（每帧重绘整屏）又会让滚动中的文字压色块（用户反馈 #9「字体重叠」）。
@@ -63,7 +64,6 @@ export function BackgroundVideo() {
          文字可读性交给用户可调的「内容透明度」与背景自身的 scrim/opacity。
        两边的毛玻璃都默认关掉（滚动时省 GPU，也避免字压色块）。 */
     const mini = shellMode === 'mini';
-    const MOBILE_CONTENT_OPACITY = 0.92;
 
     const videoRef = useRef<HTMLVideoElement>(null);
     const videoLeaseRef = useRef<BackgroundVideoLease | null>(null);
@@ -280,92 +280,46 @@ export function BackgroundVideo() {
         };
     }, [active, videoSrc, isWeb]);
 
-    /* 内容表面透明度/虚化：只改表面 token，文字/图标不受影响 */
+    /* 层级表面：只改每层表面 token，文字/图标不受影响。
+       主题层 → 皮肤层 → 用户层覆盖；手机/迷你外壳的约束在 resolveLayers 里统一处理。 */
     useEffect(() => {
         const root = document.documentElement;
-        const rawOpacity =
-            background.options.contentOpacity ?? config.components.background.contentOpacity;
-        /* 手机默认用 0.35（而不是主题的 0.66）：只有用户显式调过才用他的值。
-           之前 0.92 的下限把背景盖成白板，用户反馈「导入背景仍然白屏」就是它。 */
-        const mobileDefaultOpacity = 0.35;
-        const mobileCap = 0.5;
-        const opacity = mini
-            ? Math.max(rawOpacity, MOBILE_CONTENT_OPACITY)
-            : mobile
-              ? Math.min(
-                    background.options.contentOpacity === null
-                        ? mobileDefaultOpacity
-                        : rawOpacity,
-                    mobileCap,
-                )
-              : rawOpacity;
-        /* 手机强制关掉内容毛玻璃：背景被 backdrop-filter 模糊也是「看不清背景」的原因之一 */
-        const blur =
-            mobile || mini
-                ? 0
-                : background.options.contentBlurPx ??
-                  config.components.background.surfaceBlurPx;
-        const rawDrawerOpacity =
-            background.options.drawerOpacity ?? config.components.background.drawerOpacity;
-        const drawerOpacity = mini
-            ? Math.max(rawDrawerOpacity, MOBILE_CONTENT_OPACITY)
-            : rawDrawerOpacity;
-        const drawerBlur =
-            mobile || mini
-                ? 0
-                : background.options.drawerBlurPx ??
-                  config.components.background.drawerBlurPx;
+        const resolved = resolveLayers(config.layers, themeLayers, {
+            mobile,
+            mini,
+            defaults: themeConfig.layers,
+        });
+        const chrome = layerTokens(resolved, 'chrome');
+        const content = layerTokens(resolved, 'content');
+        const overlay = layerTokens(resolved, 'overlay');
+        const modal = layerTokens(resolved, 'modal');
+        const blurValue = (px: number) => (px > 0 ? `blur(${Math.round(px)}px) saturate(140%)` : 'none');
         const mix = (base: string, value: number) => {
             const percent = Math.round(value * 100);
             return percent >= 100
                 ? `var(${base})`
                 : `color-mix(in srgb, var(${base}) ${percent}%, transparent)`;
         };
+        const surfaces: Record<string, string> = {
+            '--surface-chrome': mix('--bg-surface', chrome.opacity),
+            '--surface-chrome-blur': blurValue(chrome.blurPx),
+            '--surface-content': mix('--bg-surface', content.opacity),
+            '--surface-content-alt': mix('--bg-surface-alt', content.opacity),
+            '--surface-content-blur': blurValue(content.blurPx),
+            '--surface-elevated': mix('--bg-elevated', modal.opacity),
+            '--surface-elevated-blur': blurValue(modal.blurPx),
+            '--surface-drawer': mix('--bg-elevated', overlay.opacity),
+            '--surface-drawer-blur': blurValue(overlay.blurPx),
+        };
         if (active) {
-            root.style.setProperty('--surface-chrome', mix('--bg-surface', opacity));
-            root.style.setProperty('--surface-content', mix('--bg-surface', opacity));
-            root.style.setProperty('--surface-content-alt', mix('--bg-surface-alt', opacity));
-            root.style.setProperty('--surface-elevated', mix('--bg-elevated', opacity));
-            root.style.setProperty('--surface-drawer', mix('--bg-elevated', drawerOpacity));
-            root.style.setProperty(
-                '--surface-blur',
-                blur > 0 ? `blur(${Math.round(blur)}px) saturate(140%)` : 'none',
-            );
-            root.style.setProperty(
-                '--surface-drawer-blur',
-                drawerBlur > 0 ? `blur(${Math.round(drawerBlur)}px) saturate(140%)` : 'none',
-            );
+            for (const [name, value] of Object.entries(surfaces)) root.style.setProperty(name, value);
         } else {
-            root.style.removeProperty('--surface-chrome');
-            root.style.removeProperty('--surface-content');
-            root.style.removeProperty('--surface-content-alt');
-            root.style.removeProperty('--surface-elevated');
-            root.style.removeProperty('--surface-drawer');
-            root.style.removeProperty('--surface-blur');
-            root.style.removeProperty('--surface-drawer-blur');
+            for (const name of Object.keys(surfaces)) root.style.removeProperty(name);
         }
         return () => {
-            root.style.removeProperty('--surface-chrome');
-            root.style.removeProperty('--surface-content');
-            root.style.removeProperty('--surface-content-alt');
-            root.style.removeProperty('--surface-elevated');
-            root.style.removeProperty('--surface-drawer');
-            root.style.removeProperty('--surface-blur');
-            root.style.removeProperty('--surface-drawer-blur');
+            for (const name of Object.keys(surfaces)) root.style.removeProperty(name);
         };
-    }, [
-        active,
-        mobile,
-        mini,
-        background.options.contentOpacity,
-        background.options.contentBlurPx,
-        background.options.drawerOpacity,
-        background.options.drawerBlurPx,
-        config.components.background.contentOpacity,
-        config.components.background.surfaceBlurPx,
-        config.components.background.drawerOpacity,
-        config.components.background.drawerBlurPx,
-    ]);
+    }, [active, mobile, mini, config.layers, themeLayers]);
 
     useEffect(() => {
         if (enabled && !bgVideoUrl && import.meta.env.DEV && !background.asset && !isWeb) {

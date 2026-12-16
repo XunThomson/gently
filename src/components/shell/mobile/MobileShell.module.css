@@ -15,7 +15,7 @@
     padding-top: var(--mobile-safe-top);
     overflow: hidden;
     background: var(--surface-chrome);
-    backdrop-filter: var(--surface-blur);
+    backdrop-filter: var(--surface-chrome-blur);
 }
 
 /* ---------- 顶部：抽屉按钮 + 标题 ---------- */

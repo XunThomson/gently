@@ -31,7 +31,8 @@
     box-sizing: border-box;
     overflow: hidden;
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-    background: var(--bg-elevated);
+    background: var(--surface-elevated);
+    backdrop-filter: var(--surface-elevated-blur);
     box-shadow: var(--shadow-panel);
     transition: transform var(--motion-fast);
     animation: up var(--motion-base);

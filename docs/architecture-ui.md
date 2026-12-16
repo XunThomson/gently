@@ -17,8 +17,8 @@ tldr: 样式元数据只有 theme.config.json / presets.json / app.config.ts 三
 
 | 文件 | 内容 | 生效时机 |
 |---|---|---|
-| `src/config/theme/theme.config.json` | 全部**样式元数据**：palette / scheme / typography / radius / spacing / shadow / motion / zIndex + 31 个组件组度量 | 运行时（注入 CSS 变量） |
-| `src/config/theme/presets.json` | 主题市场预设：可覆盖 palette / scheme / **components**（密度与布局） | 运行时（切换预设立即生效） |
+| `src/config/theme/theme.config.json` | 全部**样式元数据**：palette / scheme / **layers** / typography / radius / spacing / shadow / motion / zIndex + 31 个组件组度量 | 运行时（注入 CSS 变量） |
+| `src/config/theme/presets.json` | 主题市场预设：可覆盖 palette / scheme / **layers** / components（密度与布局） | 运行时（切换预设立即生效） |
 | `src/config/app.config.ts` | **行为与规模**：窗口、播放器步长、列表条数、下载引擎、mock 规模与延迟 | 构建期 |
 
 ```
@@ -62,37 +62,46 @@ theme.config.json          presets.json                app.config.ts
 并在**首帧就绪后**才在 `<html>` 上打 `data-video-bg="on"`（失败时保持不透明）。
 背景读取统一走 `services/backgroundMedia.service.ts`：按 id 缓存 Blob/HTML、合并 in-flight 读取、
 用展示租约保护在用条目并做有界 LRU；主窗口 `main.tsx` 启动时预取当前素材，同 id 写入/删除会失效缓存。
-外壳组件统一消费 `--surface-chrome`：
+组件按表面层级消费变量（`theme.config.json` 的 `layers`：canvas / chrome / content / overlay / modal）：
 
 ```css
 :root {
-  --surface-chrome: var(--bg-surface);       /* 默认不透明 */
-  --surface-content: var(--bg-surface);      /* 内容表面：搜索框 / 卡片 / 标签 */
+  --surface-chrome: var(--bg-surface);       /* 外壳默认不透明 */
+  --surface-content: var(--bg-surface);      /* 内容表面：卡片 / 搜索框 / 标签 */
   --surface-content-alt: var(--bg-surface-alt);
-  --surface-elevated: var(--bg-elevated);
-  --surface-drawer: var(--bg-elevated);      /* 抽屉 / 浮层：菜单 / 面板 / 搜索建议 */
-  --surface-blur: none;
+  --surface-elevated: var(--bg-elevated);    /* 抬升/模态层 */
+  --surface-drawer: var(--bg-elevated);      /* 抽屉 / 浮层 */
+  --surface-chrome-blur: none;
+  --surface-content-blur: none;
+  --surface-elevated-blur: none;
   --surface-drawer-blur: none;
 }
-html[data-video-bg='on'] { --surface-chrome: var(--bg-surface-translucent); }
 ```
 
-因此「是否开启动态背景」只是 token 切换，组件无需条件分支。
-透明度 / 模糊 / 遮罩由 `components.background`（opacity / blurPx / scrim）配置，
+因此「是否开启动态背景」只是变量切换，组件无需条件分支。
+动态背景素材自身的不透明度 / 模糊 / 遮罩仍由 `components.background`（opacity / blurPx / scrim）配置，
 并在 `prefers-reduced-motion: reduce` 下自动关闭视频。
-内容表面（搜索框、标签、主题卡片及卡片标签）走 `--surface-content*`；
-抽屉/浮层（SourcePicker / SourceFilter 菜单、播放队列/功能 Panel、搜索建议、收藏夹选择器、
-歌词工具抽屉）走独立的 `--surface-drawer` 与 `--surface-drawer-blur`，两者可在自定义主题项页的背景面板分别调整。
+外壳（标题栏 / 侧栏 / 播放条）走 `--surface-chrome*`；页面卡片与内容表面（Section / 表格 / 搜索框 / 标签 /
+主题卡片）走 `--surface-content*`；抽屉/浮层（SourcePicker / SourceFilter 菜单、播放队列 Panel、搜索建议、
+收藏夹选择器、歌词工具抽屉）走 `--surface-drawer*`；抬升/模态表面走 `--surface-elevated*`。
+每层独立：`overlay` 不继承 `content` 的不透明度，浮层不会被卡片透明度连带。
 只有表面背景变化，文字/图标保持清晰。
+
+**层级覆盖**：`theme.config.json.layers` 存默认（每层 opacity / blurPx）；主题包可在自己的 `layers` 中覆盖；
+`/theme/customize` 的「层级」分组只把用户改过的值存进 `ui.themeLayers`（localStorage），并优先于主题默认。
+`BackgroundVideo` 在背景激活时用 `resolveLayers()` 解析后再写上述 `--surface-*` 变量
+（`color-mix` 只改 alpha，`blurPx=0` 写 `none`）。手机默认仍把外壳/内容压到 35%、显式调整后上限 50%，
+迷你外壳下限 92%，手机/迷你外壳关闭虚化；这些约束集中在 `src/theme/layers.ts`，不散落在组件里。
 
 **用户视频 / 静态网页（P1）**：自定义主题项页的 `ThemeBackgroundPanel` 让用户通过 WebView 文件选择器导入
 mp4 / webm / m4v / ogg；`backgroundService` 校验类型与大小后把 Blob 存 IndexedDB，
 localStorage 只保存元数据、展示参数和预设。`kind` 选择视频或网页：视频缺省回退内置 `bgc.mp4`，
 网页只接受**单文件静态 HTML/CSS**，同样存 IndexedDB 的 `pages` store。
 `BackgroundVideo` 的优先级是「用户选择的视频 / 网页 → 内置 `bgc.mp4` → 不渲染」；播放速度、填充方式、
-不透明度、虚化是**每个用户预设**，其中 opacity / blur 为 `null` 时继续跟随主题 token。
+背景自身不透明度、虚化是**每个用户预设**，其中 opacity / blur 为 `null` 时继续跟随主题 token。
 `prefers-reduced-motion` 默认阻止背景，但设置页提供「仍然播放」显式覆盖；
-背景开启时 `--surface-chrome` 使用更透明的表面（0.66），让背景铺满标题栏 / 侧栏 / 播放条。
+背景开启时各表面层按 `layers` 配置变半透明（默认 chrome/content/overlay 0.66，modal 0.92），
+让背景铺满外壳与内容区，同时浮层保持自己的可读性。
 外部 Share JSON 只映射已知展示键，未知键保留在 `unmapped` 并提示。
 网页的包装层在 `utils/backgroundWeb.ts`：去掉全部 `meta` / `base`（含实体编码的 `meta refresh`），注入
 `default-src 'none'` / `script-src 'none'` / `connect-src 'none'` 的 CSP，iframe 用空 `sandbox`；
@@ -115,19 +124,18 @@ Scene 只给“导出/录屏成视频”的指引，不解析 `.pkg`。
 - 歌词行用 `memo`；`SourcePicker` / `QualityPicker` 也用 `memo`，父级进度更新不带着它们重渲染。
 - 动态背景在窗口失焦 / 最小化时**暂停视频但保持挂载**（恢复焦点自动继续）；
   静态网页 iframe 不卸载，壁纸不会因为切出窗口而消失。窗口真正 hidden 时由 WebView 停止绘制。
-- 内容表面透明度/虚化由 `background.options.contentOpacity / contentBlurPx`（或主题默认）驱动；
-  抽屉/浮层由独立的 `drawerOpacity / drawerBlurPx`（或主题默认）驱动。
+- 各层表面透明度/虚化由 `layers`（主题默认）→ `ui.themeLayers`（用户覆盖）解析；
   `BackgroundVideo` 在背景开启时直接写 `--surface-chrome`、`--surface-content`、
   `--surface-content-alt`、`--surface-elevated`、`--surface-drawer`（均为 `color-mix`），
-  以及 `--surface-blur` / `--surface-drawer-blur`；它们只改变表面背景，
-  **文字/图标仍不透明、不模糊**，虚化 0 直接 `none` 以省 GPU。
-  覆盖范围：标题栏/侧栏/播放条、搜索框、标签、主题卡片与卡片标签走 content；
-  菜单、面板、搜索建议、收藏夹选择器、歌词工具抽屉走 drawer。
+  以及 `--surface-chrome-blur` / `--surface-content-blur` / `--surface-elevated-blur` / `--surface-drawer-blur`；
+  它们只改变表面背景，**文字/图标仍不透明、不模糊**，虚化 0 直接 `none` 以省 GPU。
+  覆盖范围：标题栏/侧栏/播放条走 chrome；卡片/表格/搜索框/标签走 content；
+  菜单、面板、搜索建议、收藏夹选择器、歌词工具抽屉走 overlay；抬升浮动表面走 modal。
   **不要把这些动态值做成 ThemeProvider 注入的 token**：切深浅色时 ThemeProvider 会重注入 token，
   同名变量会把用户值覆盖掉（实测会表现为内容透明度/虚化重置）。
-- `backdrop-filter` 只在 `html[data-video-bg='on']` 时启用（`--surface-blur` /
-  `--surface-drawer-blur`），无背景时都是 `none`；高负载下的毛玻璃/视频策略仍需真实 WebView2
-  性能数据再调。
+- 背景未开启时所有表面不透明，`--surface-*-blur` 都是 `none`；`backdrop-filter` 的消费方
+  （`--surface-chrome-blur` / `--surface-content-blur` / `--surface-elevated-blur` / `--surface-drawer-blur`）
+  在背景激活时会拿到真实值。高负载下的毛玻璃/视频策略仍需真实 WebView2 性能数据再调。
 
 ## 3. 集中式状态
 

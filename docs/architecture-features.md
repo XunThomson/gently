@@ -322,7 +322,7 @@ play_history 表 → 最近播放视图 / 推荐画像输入
 ## 10. 主题皮肤（复杂定制）
 
 皮肤 = `presets.json` 的一个条目，可覆盖**任意令牌组**
-（palette / scheme / typography / radius / spacing / shadow / motion / zIndex / components），
+（palette / scheme / layers / typography / radius / spacing / shadow / motion / zIndex / components），
 未声明的字段继承 `theme.config.json`：
 
 - 内置 11 套：配色类（暮光紫 / 深海蓝 / 青柠 / 樱花 / 暖阳 / 石墨）、
@@ -339,5 +339,5 @@ play_history 表 → 最近播放视图 / 推荐画像输入
   背景属于皮肤，用户导入一套主题就该连背景一起得到。`file` 只是包内**纯文件名**（带路径一律拒绝，
   核心把它当作 `META_FIELDS` 里的元数据校验并原样存下）；素材本身留在用户机器上，由前端以
   `skin:<皮肤 id>` 存进 IndexedDB，切到该主题时自动应用（`hooks/useSkinBackground`）。
-  自定义主题项页的背景参数仍然保留，作为**微调**：皮肤只覆盖它显式给了值的项；设置页只保留「减少动态效果时是否仍然播放」的系统行为。
+  自定义主题项页仍可微调背景自身的构图/不透明度；表面层级由 `layers` 与「层级」分组管理，系统级「减少动态效果时是否仍然播放」仍在设置页。
 

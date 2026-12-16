@@ -167,16 +167,16 @@ last_verified: 2026-11-14
 
 <!-- gotcha
 area: ui
-triggers: opacity, 透明度, surface-content, color-mix, drawerOpacity, 文字变淡, backdrop-filter
+triggers: opacity, 透明度, surface-content, color-mix, themeLayers, 文字变淡, backdrop-filter
 platform: desktop
 source: R86
-last_verified: 2026-11-14
+last_verified: 2026-12-16
 -->
 
 - 现象：想调卡片/外壳透明度就直接给容器 `opacity`，文字、图标、边框一起变淡，违反「不包括字体」的要求。
 - 根因：`opacity` 作用于整个渲染子树，它不是背景色属性。
-- 规避：`BackgroundVideo` 在背景开启时直接写 `--surface-chrome`/`--surface-content`/`--surface-content-alt`/`--surface-elevated`（`color-mix(in srgb, var(--bg-surface) N%, transparent)`），不要复用主题 token 名（如新增 `--content-surface-opacity` 交 ThemeProvider 注入，切深浅色时会被同名重注入覆盖）。抽屉/浮层用独立的 `--surface-drawer`/`--surface-drawer-blur`（由 `drawerOpacity`/`drawerBlurPx` 驱动），虚化只改 `--surface-blur`/`--surface-drawer-blur`，不要 `filter: blur()`，0 时写 `none`。
-- 验证：CDP 把内容透明度调到 20%、虚化 8px、抽屉 70%/4px，再点灯泡切深浅：滑杆值不变，`--surface-content` 仍是 `color-mix(... 20%, ...)`、`--surface-drawer` 仍是 `color-mix(... 70%, ...)`，卡片 alpha .2、搜索建议面板 alpha .7 且 blur 4，文字颜色不变（`r86-content-opacity.png`）。
+- 规避：`BackgroundVideo` 在背景开启时按 `resolveLayers()` 结果直接写 `--surface-chrome`/`--surface-content`/`--surface-content-alt`/`--surface-elevated`/`--surface-drawer`（`color-mix(in srgb, var(--bg-surface) N%, transparent)`），不要复用主题 token 名（如新增 `--content-surface-opacity` 交 ThemeProvider 注入，切深浅色时会被同名重注入覆盖）。各层默认来自 `theme.config.json.layers`，用户覆盖来自 `ui.themeLayers`；虚化只改 `--surface-chrome-blur`/`--surface-content-blur`/`--surface-elevated-blur`/`--surface-drawer-blur`，不要 `filter: blur()`，0 时写 `none`。`overlay` 不继承 `content` 的不透明度。
+- 验证：`layers:` 冒烟检查用户覆盖归一化、手机显式 content 上限 50%、overlay 不受连带、迷你外壳 92% 下限；核心 `layers_are_validated_against_the_theme_layers` 校验皮肤 layers 白名单与类型。
 - check: none:目前无自动化检查 2026-12-08
 
 <a id="g21"></a>
@@ -252,16 +252,16 @@ last_verified: 2026-11-14
 
 <!-- gotcha
 area: ui
-triggers: bgc.mp4, 背景加载慢, 文字糊, 字体重叠, contentBlurPx, surface-blur, virtual:gently-bundled-bg
+triggers: bgc.mp4, 背景加载慢, 文字糊, 字体重叠, themeLayers, --surface-content-blur, virtual:gently-bundled-bg
 platform: android
 source: R122
-last_verified: 2026-11-14
+last_verified: 2026-12-16
 -->
 
 - 现象：真机背景「加载慢」：读 `localStorage['gently:ui'].background` 可见 `asset: null` 且 `kind: 'video'`，组件退回仓库内置演示视频 `src/assets/bgc.mp4`（100 MB+ 测试素材），启动就解码大文件，之后整屏才切成半透明 + 毛玻璃。
-- 根因：默认落到内置演示视频；`contentBlurPx` 19px 的 `backdrop-filter` 又盖在会动的视频上，滚动时文字像被压成一片（「字体重叠」）。真机读 `--surface-blur` 可区分是透明度还是毛玻璃的锅（背景激活时 `--surface-chrome` 变成 `color-mix(in srgb, var(--bg-surface) 98%, transparent)`）。
-- 规避：手机形态不使用内置演示视频（只认用户导入素材，没素材就不激活背景层）；手机默认 `--surface-blur: none`、内容/抽屉不透明度有 0.92 下限；背景层淡入（`layerIn`）；R123 起改用 `virtual:gently-bundled-bg` 虚拟模块，android 构建直接回 `null`，不拖累安装包与首装时间。
-- 验证：真机读 `localStorage['gently:ui'].background` 与 `getComputedStyle` 的 `--surface-blur`/`--surface-chrome`，无导入素材时背景层不应激活；android 包内不再含 `bgc.mp4`。
+- 根因：默认落到内置演示视频；19px 的 `backdrop-filter` 又盖在会动的视频上，滚动时文字像被压成一片（「字体重叠」）。真机读 `--surface-content-blur` / `--surface-chrome-blur` 可区分是透明度还是毛玻璃的锅。
+- 规避：手机形态不使用内置演示视频（只认用户导入素材，没素材就不激活背景层）；手机/迷你外壳关闭虚化，手机默认内容表面 35%、显式调整上限 50%，迷你外壳下限 92%；背景层淡入（`layerIn`）；R123 起改用 `virtual:gently-bundled-bg` 虚拟模块，android 构建直接回 `null`，不拖累安装包与首装时间。
+- 验证：真机读 `localStorage['gently:ui'].background`、`themeLayers` 与 `getComputedStyle` 的 `--surface-*-blur`，无导入素材时背景层不应激活；android 包内不再含 `bgc.mp4`。
 - check: none:需真机或人工复现 2026-12-08
 
 <a id="g68"></a>
