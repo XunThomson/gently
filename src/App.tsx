@@ -214,7 +214,7 @@ export default function App() {
     if (mode === "mobile") {
         /* 手机外壳：导航在左侧抽屉，路由 / store / 服务层与桌面完全共用 */
         return (
-            <div className="app" data-shell="mobile" ref={shellRef}>
+            <div className="app" data-shell="mobile" data-theme-route={location.pathname} ref={shellRef}>
                 <BackgroundVideo/>
                 <div className="app__content">
                     <MobileShell/>
@@ -233,7 +233,7 @@ export default function App() {
      */
     if (devPagesEnabled && location.pathname.startsWith('/immersion')) {
         return (
-            <div className="app" data-shell="immersion" ref={shellRef}>
+            <div className="app" data-shell="immersion" data-theme-route={location.pathname} ref={shellRef}>
                 <div className="app__content">
                     <RouteError key={location.pathname}>
                         <Outlet/>
@@ -247,7 +247,7 @@ export default function App() {
 
     if (mode === "mini" && !forceRegular) {
         return (
-            <div className="app" data-shell="mini" ref={shellRef}>
+            <div className="app" data-shell="mini" data-theme-route={location.pathname} ref={shellRef}>
                 <BackgroundVideo/>
                 <div className="app__content">
                     <MiniPlayer onExpand={restoreFull}/>
@@ -259,7 +259,7 @@ export default function App() {
     }
 
     return (
-        <div className="app" data-shell={mode} ref={shellRef}>
+        <div className="app" data-shell={mode} data-theme-route={location.pathname} ref={shellRef}>
             <BackgroundVideo/>
 
             <div className="app__content">

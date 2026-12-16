@@ -36,13 +36,14 @@ export function AlbumGrid({albums, onSelect, onPlay}: AlbumGridProps): JSX.Eleme
     };
 
     return (
-        <div className={styles.grid}>
+        <div className={styles.grid} data-theme-component="albumGrid">
             {albums.map((album) => (
                 <div
                     key={album.id}
                     role="button"
                     tabIndex={0}
                     className={styles.card}
+                    data-theme-part="card"
                     onClick={() => onSelect(album)}
                     onKeyDown={(event) => activate(event, album)}
                 >

@@ -722,6 +722,9 @@ async function main(): Promise<void> {
     check(
         'icon-button: aria-label / title / aria 状态透传',
         iconButtonHtml.includes('type="button"') &&
+            iconButtonHtml.includes('data-theme-component="iconButton"') &&
+            iconButtonHtml.includes('data-theme-variant="outline"') &&
+            iconButtonHtml.includes('data-theme-size="sm"') &&
             iconButtonHtml.includes('aria-label="关闭目录选择器"') &&
             iconButtonHtml.includes('title="关闭目录选择器"') &&
             iconButtonHtml.includes('aria-expanded="false"'),
@@ -4060,6 +4063,9 @@ async function main(): Promise<void> {
         check(
             '设置页：已迁移分区按锚点顺序经槽位渲染',
             settingHtml.includes('id="lyrics"') &&
+                settingHtml.includes('data-theme-component="page"') &&
+                settingHtml.includes('data-theme-component="section"') &&
+                settingHtml.includes('data-theme-component="field"') &&
                 settingHtml.includes(i18n.t('page.setting.lyricsAutoSearch')) &&
                 settingHtml.includes(i18n.t('nav.ranking')) &&
                 settingHtml.includes(i18n.t('page.setting.generalGroup')) &&

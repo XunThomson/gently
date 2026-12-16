@@ -64,12 +64,18 @@ export function SourceFilter({className}: SourceFilterProps) {
 
     if (style === 'tabs') {
         return (
-            <div className={[styles.tabs, className].filter(Boolean).join(' ')} role="tablist">
+            <div
+                className={[styles.tabs, className].filter(Boolean).join(' ')}
+                role="tablist"
+                data-theme-component="sourceFilter"
+                data-theme-part="tabs"
+            >
                 {options.map((option) => (
                     <button
                         key={option.id}
                         type="button"
                         role="tab"
+                        data-theme-part="tab"
                         aria-selected={effectiveValue === option.id}
                         className={`${styles.tab}${effectiveValue === option.id ? ` ${styles.tabActive}` : ''}`}
                         onClick={() => select(option.id)}
@@ -84,10 +90,16 @@ export function SourceFilter({className}: SourceFilterProps) {
     const current = options.find((option) => option.id === effectiveValue) ?? options[0];
 
     return (
-        <div className={[styles.drawer, className].filter(Boolean).join(' ')} ref={rootRef}>
+        <div
+            className={[styles.drawer, className].filter(Boolean).join(' ')}
+            ref={rootRef}
+            data-theme-component="sourceFilter"
+            data-theme-part="drawer"
+        >
             <button
                 type="button"
                 className={styles.trigger}
+                data-theme-part="trigger"
                 aria-haspopup="listbox"
                 aria-expanded={open}
                 onClick={() => setOpen((prev) => !prev)}
@@ -98,13 +110,19 @@ export function SourceFilter({className}: SourceFilterProps) {
             </button>
 
             {open && (
-                <div className={styles.menu} role="listbox" aria-label={t('source.label')}>
+                <div
+                    className={styles.menu}
+                    role="listbox"
+                    aria-label={t('source.label')}
+                    data-theme-part="menu"
+                >
                     {options.map((option) => (
                         <button
                             key={option.id}
                             type="button"
                             role="option"
                             aria-selected={effectiveValue === option.id}
+                            data-theme-part="option"
                             className={`${styles.menuItem}${
                                 effectiveValue === option.id ? ` ${styles.menuItemActive}` : ''
                             }`}

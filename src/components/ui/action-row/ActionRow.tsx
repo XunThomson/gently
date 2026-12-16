@@ -66,7 +66,7 @@ export function ActionRow({
         .join(' ');
 
     return (
-        <div className={className} dir={dir}>
+        <div className={className} dir={dir} data-theme-component="actionRow">
             {children}
         </div>
     );

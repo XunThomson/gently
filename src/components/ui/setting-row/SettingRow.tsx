@@ -32,13 +32,24 @@ export function SettingRow({
             type="button"
             className={[styles.row, className].filter(Boolean).join(' ')}
             onClick={onClick}
+            data-theme-component="settingRow"
             {...rest}
         >
             <span className={styles.rowText}>
-                <span className={styles.rowLabel}>{label}</span>
-                {hint && <span className={styles.rowHint}>{hint}</span>}
+                <span className={styles.rowLabel} data-theme-part="label">
+                    {label}
+                </span>
+                {hint && (
+                    <span className={styles.rowHint} data-theme-part="hint">
+                        {hint}
+                    </span>
+                )}
             </span>
-            {value !== undefined && <span className={styles.rowValue}>{value}</span>}
+            {value !== undefined && (
+                <span className={styles.rowValue} data-theme-part="value">
+                    {value}
+                </span>
+            )}
             {right}
         </button>
     );

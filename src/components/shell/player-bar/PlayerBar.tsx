@@ -138,9 +138,9 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
             {/* 音源/音质在窄窗会从播放条收进这里；始终提供入口，避免「隐藏后无处可点」 */}
             {panel === 'actions' && <ActionsPanel onClose={() => setPanel(null)} showSourceQuality/>}
 
-            <div className={styles.row}>
+            <div className={styles.row} data-theme-part="row">
                 {/* ---------- 左：歌曲信息 ---------- */}
-                <div className={styles.left}>
+                <div className={styles.left} data-theme-part="left">
                     <Pressable
                         type="button"
                         className={styles.coverButton}
@@ -219,7 +219,7 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                 </div>
 
                 {/* ---------- 中：传输控制 ---------- */}
-                <div className={styles.center}>
+                <div className={styles.center} data-theme-part="center">
                     <Pressable
                         type="button"
                         className={styles.ctrl}
@@ -259,7 +259,7 @@ export function PlayerBar({compact = false}: {compact?: boolean}) {
                 </div>
 
                 {/* ---------- 右：音源 / 音质 / 模式 / 抽屉 / 音量 ---------- */}
-                <div className={styles.right}>
+                <div className={styles.right} data-theme-part="right">
                     <span className={styles.pickers}>
                         <SourcePicker/>
                         <QualityPicker/>

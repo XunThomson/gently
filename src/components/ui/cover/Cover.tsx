@@ -33,11 +33,13 @@ export function Cover({artwork, gradient, title, artist, className, children}: P
         <span
             aria-hidden="true"
             className={box}
+            data-theme-component="cover"
             style={coverStyle(gradient, `${title}|${artist}`)}
         >
             {url && (
                 <img
                     className={styles.image}
+                    data-theme-part="image"
                     src={url}
                     alt=""
                     loading="lazy"

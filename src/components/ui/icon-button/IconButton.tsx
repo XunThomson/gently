@@ -38,6 +38,9 @@ export function IconButton({
             className={[styles.button, styles[variant], styles[size], className]
                 .filter(Boolean)
                 .join(' ')}
+            data-theme-component="iconButton"
+            data-theme-variant={variant}
+            data-theme-size={size}
             {...rest}
         >
             {icon}

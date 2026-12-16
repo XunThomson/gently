@@ -36,6 +36,7 @@ export function RangeField({
                 value={value}
                 aria-label={label}
                 onChange={(event) => onChange(Number(event.target.value))}
+                data-theme-component="range"
             />
             <span className={styles.valueText}>{valueText}</span>
         </Field>

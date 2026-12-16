@@ -56,7 +56,7 @@ export function MiniPlayer({onExpand}: MiniPlayerProps) {
             : t('common.play');
 
     return (
-        <div className={styles.page}>
+        <div className={styles.page} data-theme-region="miniPlayer">
             {artwork?.artwork && (
                 <div
                     className={styles.backdrop}

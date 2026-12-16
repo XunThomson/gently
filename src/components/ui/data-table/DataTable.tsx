@@ -201,17 +201,24 @@ export function DataTable<T>({
     };
 
     return (
-        <div className={styles.container} data-layout={mobile ? 'mobile' : 'desktop'} ref={containerRef}>
+        <div
+            className={styles.container}
+            data-layout={mobile ? 'mobile' : 'desktop'}
+            ref={containerRef}
+            data-theme-component="dataTable"
+        >
             <div
                 className={styles.table}
                 data-layout={mobile ? 'mobile' : 'desktop'}
+                data-theme-part="table"
                 style={{'--grid-template': gridTemplate} as React.CSSProperties}
             >
-                <div className={styles.headerRow}>
+                <div className={styles.headerRow} data-theme-part="header">
                     {visibleColumns.map((col) => (
                         <div
                             key={col.key}
                             className={`${styles.headerCell} ${styles[col.align ?? 'left']}`}
+                            data-theme-part="headerCell"
                         >
                             {col.title}
                         </div>
@@ -234,6 +241,7 @@ export function DataTable<T>({
                             <div
                                 key={key}
                                 className={`${styles.row}${active ? ` ${styles.active}` : ''}`}
+                                data-theme-part="row"
                                 onClick={() => onRowClick?.(record)}
                             >
                                 {visibleColumns.map((col) => {
@@ -243,6 +251,7 @@ export function DataTable<T>({
                                             key={col.key}
                                             className={`${styles.bodyCell} ${styles[col.align ?? 'left']}`}
                                             title={isActions ? undefined : cellTitle(col, record)}
+                                            data-theme-part="cell"
                                         >
                                             {isActions && col.actions ? (
                                                 <div className={styles.actionsCell}>

@@ -68,6 +68,7 @@ export function ChoiceField({label, hint, options, value, onChange}: ChoiceField
                         <div
                             className={styles.sheet}
                             ref={sheetRef}
+                            data-theme-component="choiceFieldSheet"
                             role="dialog"
                             aria-modal="true"
                             aria-label={label}
@@ -91,6 +92,7 @@ export function ChoiceField({label, hint, options, value, onChange}: ChoiceField
                                             role="radio"
                                             aria-checked={active}
                                             className={styles.option}
+                                            data-theme-part="option"
                                             data-active={active}
                                             onClick={() => {
                                                 onChange(option.value);

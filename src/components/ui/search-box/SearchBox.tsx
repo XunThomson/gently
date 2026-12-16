@@ -241,6 +241,7 @@ const SearchBox: React.FC<SearchBoxProps> = ({
                 <input
                     ref={inputRef}
                     className={styles.sbInput}
+                    data-theme-part="input"
                     type="text"
                     value={value}
                     placeholder={placeholder ?? t('search.placeholder')}
@@ -266,6 +267,7 @@ const SearchBox: React.FC<SearchBoxProps> = ({
                     <button
                         type="button"
                         className={styles.sbClear}
+                        data-theme-part="clear"
                         aria-label={t('search.clearInput')}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={handleClear}
@@ -277,6 +279,7 @@ const SearchBox: React.FC<SearchBoxProps> = ({
                 <button
                     type="button"
                     className={styles.sbSubmit}
+                    data-theme-part="submit"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => commit(value)}
                 >

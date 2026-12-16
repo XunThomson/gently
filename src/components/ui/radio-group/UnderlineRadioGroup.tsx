@@ -43,14 +43,17 @@ export function UnderlineRadioGroup<T extends string | number>({
     };
 
     return (
-        <div className={[styles.root, className].filter(Boolean).join(' ')}>
+        <div
+            className={[styles.root, className].filter(Boolean).join(' ')}
+            data-theme-component="radioGroup"
+        >
             {options.map((option) => {
                 const optionValue = isRadioOption(option) ? option.value : option;
                 const optionLabel = isRadioOption(option) ? option.label : String(option);
                 const key = String(optionValue);
 
                 return (
-                    <label key={key} className={styles.item}>
+                    <label key={key} className={styles.item} data-theme-part="option">
                         <input
                             type="radio"
                             name={name}

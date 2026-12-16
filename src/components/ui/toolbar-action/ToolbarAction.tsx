@@ -51,6 +51,7 @@ export function ToolbarAction({
                 className={[styles.toolbarButton, className].filter(Boolean).join(' ')}
                 data-slot={dataSlot}
                 data-tone={tone}
+                data-theme-component="toolbarAction"
                 aria-label={label}
                 title={label}
                 aria-pressed={pressed}

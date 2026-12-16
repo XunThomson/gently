@@ -15,6 +15,8 @@ export function TextArea({className, variant = 'default', ...rest}: TextAreaProp
             className={[variant === 'default' ? styles.textarea : '', className]
                 .filter(Boolean)
                 .join(' ')}
+            data-theme-component="textArea"
+            data-theme-variant={variant}
         />
     );
 }

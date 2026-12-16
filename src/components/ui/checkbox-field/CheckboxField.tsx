@@ -19,6 +19,7 @@ export function CheckboxField({label, checked, onChange, hint}: CheckboxFieldPro
                 checked={checked}
                 aria-label={label}
                 onChange={(event) => onChange(event.target.checked)}
+                data-theme-component="checkbox"
             />
         </Field>
     );

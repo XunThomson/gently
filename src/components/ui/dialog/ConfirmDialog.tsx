@@ -114,12 +114,13 @@ export function ConfirmDialog({
     }, []);
 
     return (
-        <div className={styles.scrim} onMouseDown={handleScrimMouseDown}>
+        <div className={styles.scrim} onMouseDown={handleScrimMouseDown} data-theme-component="dialog">
             <div
                 ref={dialogRef}
                 className={[styles.dialog, isDanger && styles.isDanger]
                     .filter(Boolean)
                     .join(' ')}
+                data-theme-part="panel"
                 role="alertdialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
@@ -127,7 +128,7 @@ export function ConfirmDialog({
                 onClick={handleDialogClick}
                 onKeyDown={handleKeyDown}
             >
-                <div className={styles.head}>
+                <div className={styles.head} data-theme-part="header">
                     {isDanger && (
                         <span className={styles.icon} aria-hidden="true">
                             <IconTrash size={20}/>
@@ -144,7 +145,7 @@ export function ConfirmDialog({
                     </p>
                 )}
 
-                <div className={styles.actions}>
+                <div className={styles.actions} data-theme-part="actions">
                     <Button variant="ghost" onClick={onCancel}>
                         {cancelLabel}
                     </Button>

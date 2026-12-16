@@ -158,9 +158,16 @@ CSS 里 `thumb.png` / `assets/thumb.png` 会改写为 `--gently-theme-asset-<has
 当前只支持栅格图片（png/jpg/webp/gif/avif）；字体、完整主题包导出与 hook 清单/检查器待后续。
 
 组件一次性暴露稳定主题钩子（不依赖 CSS Modules 哈希类名）：`data-theme-region` / `data-theme-component` /
-`data-theme-part` / `data-theme-slot` / `data-theme-item`。首批覆盖 titleBar/sidebar/playerBar/mobileShell/
-mobileHeader/mobileContent/mobileNav/mobilePlayerBar/searchBox/section/button/input/seekBar（track/fill/thumb/preview）。
-普通用户仍只用 token / 层级 / 背景 / 歌词窗口界面；CSS 是主题作者能力。完整主题包导出与 hook 清单/检查器待后续。
+`data-theme-part` / `data-theme-slot` / `data-theme-item`；`.app` 另带 `data-theme-route`（当前 pathname）用于页面级选择器。
+当前覆盖：
+- region：titleBar/sidebar/playerBar/miniPlayer/mobileShell/mobileHeader/mobileContent/mobileNav/mobilePlayerBar
+- component：page/section/sectionHeader/segmentedHeader/field/settingRow/radioGroup/button/iconButton/toolbarAction/input/
+  textArea/select/checkbox/range/toggleSwitch/choiceFieldSheet/searchBox/cover/dataTable/dialog/sourceFilter/albumGrid/
+  playlistGrid/emptyState/hint/actionRow/sidebarItem/seekBar
+- part/slot：seekBar track/fill/thumb/preview；searchBox field/panel/input/clear/submit；page header/title/subtitle/toolbar/content；
+  field label/value/hint；settingRow label/hint/value；dialog panel/header/actions；sidebarItem/mobileNavItem 的 icon/label 与 data-theme-item
+
+普通用户仍只用 token / 层级 / 背景 / 歌词窗口界面；CSS 是主题作者能力。完整主题包导出与 hook 检查器待后续。
 
 主题 CSS 是高级能力，不是普通用户 UI 编辑器；外部资源边界（仅包内文件，禁止网络）属于安全约束，
 可读性与布局破坏只警告，不做硬性钳制。

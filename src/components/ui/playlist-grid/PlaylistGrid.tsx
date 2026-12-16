@@ -36,13 +36,14 @@ export function PlaylistGrid({playlists, onSelect, onPlay}: PlaylistGridProps): 
     };
 
     return (
-        <div className={styles.grid}>
+        <div className={styles.grid} data-theme-component="playlistGrid">
             {playlists.map((playlist) => (
                 <div
                     key={playlist.id}
                     role="button"
                     tabIndex={0}
                     className={styles.card}
+                    data-theme-part="card"
                     onClick={() => onSelect(playlist)}
                     onKeyDown={(event) => activate(event, playlist)}
                 >

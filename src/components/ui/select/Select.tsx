@@ -20,6 +20,7 @@ export function Select({options, value, onChange, className, ...rest}: SelectPro
         <select
             {...rest}
             className={[styles.select, className].filter(Boolean).join(' ')}
+            data-theme-component="select"
             value={value}
             onChange={(event) => onChange(event.target.value)}
         >

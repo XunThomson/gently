@@ -15,16 +15,28 @@ export interface PageProps {
  */
 export function Page({title, subtitle, toolbar, children}: PageProps) {
     return (
-        <section className={styles.page}>
-            <header className={styles.header}>
+        <section className={styles.page} data-theme-component="page">
+            <header className={styles.header} data-theme-part="header">
                 <div className={styles.heading}>
-                    <h1 className={styles.title}>{title}</h1>
-                    {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
+                    <h1 className={styles.title} data-theme-part="title">
+                        {title}
+                    </h1>
+                    {subtitle && (
+                        <p className={styles.subtitle} data-theme-part="subtitle">
+                            {subtitle}
+                        </p>
+                    )}
                 </div>
-                {toolbar && <div className={styles.toolbar}>{toolbar}</div>}
+                {toolbar && (
+                    <div className={styles.toolbar} data-theme-part="toolbar">
+                        {toolbar}
+                    </div>
+                )}
             </header>
 
-            <div className={styles.content}>{children}</div>
+            <div className={styles.content} data-theme-part="content">
+                {children}
+            </div>
         </section>
     );
 }

@@ -11,10 +11,23 @@ export interface EmptyStateProps {
 /** 统一空态：替换各视图中重复的空列表提示。 */
 export function EmptyState({icon, title, hint, className}: EmptyStateProps) {
     return (
-        <div className={[styles.root, className].filter(Boolean).join(' ')}>
-            {icon && <div className={styles.icon}>{icon}</div>}
-            <p className={styles.title}>{title}</p>
-            {hint && <p className={styles.hint}>{hint}</p>}
+        <div
+            className={[styles.root, className].filter(Boolean).join(' ')}
+            data-theme-component="emptyState"
+        >
+            {icon && (
+                <div className={styles.icon} data-theme-part="icon">
+                    {icon}
+                </div>
+            )}
+            <p className={styles.title} data-theme-part="title">
+                {title}
+            </p>
+            {hint && (
+                <p className={styles.hint} data-theme-part="hint">
+                    {hint}
+                </p>
+            )}
         </div>
     );
 }

@@ -17,14 +17,25 @@ export interface FieldProps {
  */
 export function Field({label, hint, align = 'end', children}: FieldProps) {
     return (
-        <div className={styles.fieldGroup}>
+        <div className={styles.fieldGroup} data-theme-component="field">
             <div className={styles.field}>
-                <span className={styles.label}>{label}</span>
-                <div className={[styles.value, align === 'start' ? styles.valueStart : ''].filter(Boolean).join(' ')}>
+                <span className={styles.label} data-theme-part="label">
+                    {label}
+                </span>
+                <div
+                    className={[styles.value, align === 'start' ? styles.valueStart : '']
+                        .filter(Boolean)
+                        .join(' ')}
+                    data-theme-part="value"
+                >
                     {children}
                 </div>
             </div>
-            {hint && <p className={styles.hint}>{hint}</p>}
+            {hint && (
+                <p className={styles.hint} data-theme-part="hint">
+                    {hint}
+                </p>
+            )}
         </div>
     );
 }

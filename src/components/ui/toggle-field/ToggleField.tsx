@@ -46,8 +46,13 @@ export function ToggleField({label, hint, checked, onChange}: ToggleFieldProps) 
             aria-checked={checked}
             onClick={() => onChange(!checked)}
             right={
-                <span className={styles.switch} data-on={checked} aria-hidden="true">
-                    <i className={styles.switchKnob}/>
+                <span
+                    className={styles.switch}
+                    data-on={checked}
+                    data-theme-component="toggleSwitch"
+                    aria-hidden="true"
+                >
+                    <i className={styles.switchKnob} data-theme-part="knob"/>
                 </span>
             }
         />

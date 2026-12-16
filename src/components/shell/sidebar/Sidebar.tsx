@@ -45,12 +45,20 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
             <NavLink
                 to={item.path}
                 title={compact ? t(item.labelKey) : undefined}
+                data-theme-component="sidebarItem"
+                data-theme-item={item.key}
                 className={({isActive}) =>
                     [styles.item, isActive ? styles.itemActive : ''].filter(Boolean).join(' ')
                 }
             >
-                {item.icon && <span className={styles.itemIcon}>{item.icon}</span>}
-                <span className={styles.itemLabel}>{t(item.labelKey)}</span>
+                {item.icon && (
+                    <span className={styles.itemIcon} data-theme-slot="icon">
+                        {item.icon}
+                    </span>
+                )}
+                <span className={styles.itemLabel} data-theme-slot="label">
+                    {t(item.labelKey)}
+                </span>
             </NavLink>
         </li>
     );
@@ -103,16 +111,20 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
                             <NavLink
                                 to="/favorites"
                                 title={compact ? t('sidebar.favorites') : undefined}
+                                data-theme-component="sidebarItem"
+                                data-theme-item="favorites"
                                 className={({isActive}) =>
                                     [styles.item, isActive ? styles.itemActive : '']
                                         .filter(Boolean)
                                         .join(' ')
                                 }
                             >
-                                <span className={styles.itemIcon}>
+                                <span className={styles.itemIcon} data-theme-slot="icon">
                                     <IconHeart size={16}/>
                                 </span>
-                                <span className={styles.itemLabel}>{t('sidebar.favorites')}</span>
+                                <span className={styles.itemLabel} data-theme-slot="label">
+                                    {t('sidebar.favorites')}
+                                </span>
                                 <span
                                     className={styles.count}
                                     title={t('sidebar.trackCount', {count: favorites.length})}
@@ -182,16 +194,20 @@ export function Sidebar({mainMenu, compact = false}: SidebarProps) {
                                         <NavLink
                                             to={`/playlist/${playlist.id}`}
                                             title={compact ? playlist.name : undefined}
+                                            data-theme-component="sidebarItem"
+                                            data-theme-item="playlist"
                                             className={({isActive}) =>
                                                 [styles.item, isActive ? styles.itemActive : '']
                                                     .filter(Boolean)
                                                     .join(' ')
                                             }
                                         >
-                                            <span className={styles.itemIcon}>
+                                            <span className={styles.itemIcon} data-theme-slot="icon">
                                                 <IconMusic size={16}/>
                                             </span>
-                                            <span className={styles.itemLabel}>{playlist.name}</span>
+                                            <span className={styles.itemLabel} data-theme-slot="label">
+                                                {playlist.name}
+                                            </span>
                                             <span
                                                 className={styles.count}
                                                 title={t('sidebar.trackCount', {

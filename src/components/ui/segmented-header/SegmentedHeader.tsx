@@ -141,7 +141,11 @@ export function SegmentedHeader({
     };
 
     return (
-        <div className={cx(styles.root, className)} style={rootStyle}>
+        <div
+            className={cx(styles.root, className)}
+            style={rootStyle}
+            data-theme-component="segmentedHeader"
+        >
             {items.map((node, index) => {
                 const grow = pick(segmentFlex, index) ?? 1;
                 // 节点自带 key 时复用到分区容器，避免动态增删分区导致 React 复用错误的状态
@@ -152,6 +156,7 @@ export function SegmentedHeader({
                         key={key}
                         className={cx(styles.segment, pick(segmentClassName, index))}
                         style={{flex: `${grow} 1 0`, minWidth: 0}}
+                        data-theme-part="segment"
                     >
                         {node}
                     </div>
