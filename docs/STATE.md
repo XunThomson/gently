@@ -19,7 +19,7 @@ tldr: 桌面端与安卓均已落地；当前在 Electron 宿主分支收口，�
 - **开发内容隔离**：`src/config/devFeatures.ts` 是唯一名单（`hot` / `immersion` / `pet`），构建期常量裁掉路由/菜单/设置分组/窗口/chunk；生产实测无 Pet/VinylStage chunk。
 - **宠物**：独立 crate/库/窗口。Pet 2.0（运行时、设置、Studio）属开发态 `pet`，生产前端不注册入口/不产出 chunk，Tauri/Electron 只在 debug/dev 建窗；`pet-core 1.1.0` + schema v2 支持 GIF/APNG/WebP。
 - **路径与安装根**：桌面默认走系统目录对话框（Tauri `IFileOpenDialog` / Electron `dialog`），自制 IDEA 选择器保留为 `VITE_CUSTOM_PICKER=1` 分支；`gently-root.json` 让「安装目录 = root」。
-- **登录与设置页**：登录收成一张卡（OAuth2 / Cookie / 二维码）；主题模式回设置，主题市场管主题包（CSS/图片/钩子/目录导出），层级/背景/歌词外观在自定义主题项；开发者模式默认关闭，诊断进开发者分区。
+- **登录与设置页**：登录收成一张卡（OAuth2 / Cookie / 二维码）；主题模式回设置，主题市场管主题包（CSS/图片/钩子/目录导出），层级/背景/歌词外观在自定义主题项；开发者模式默认关，诊断进开发者区。
 - **UI 组合**：`src/design` Slot 注册表；标题栏默认动作、设置 10 个分区已迁入，导航由注册项 `meta.titleKey` 生成（pet 仅开发态）；`pnpm check:ui` 已入 verify；旧视图裸 HTML 基线已清空。
 - **调试与观测**：`utils/debugLog.ts` 记录 boot/DOM/Profiler/focus/命令与宿主事件（脱敏 + 耗时 + traceId），诊断日志在设置页「开发者」分区（`developerMode` 默认关闭）复制/下载；核心侧 `GENTLY_DEBUG=1` 打开 tracing。
 - **验证口径**：`pnpm verify` 全绿（含 `check:ui`；冒烟 699）；生产构建无 Studio/Pet 前端 chunk。
